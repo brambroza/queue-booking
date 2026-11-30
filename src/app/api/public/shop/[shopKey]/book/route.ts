@@ -8,7 +8,7 @@ import { packBookingMessages } from '@/lib/line/booking-delivery';
 import { refreshLineQuota } from '@/lib/line/quota-server';
 import { claimBookingDelivery, releaseBookingDelivery } from '@/lib/line/booking-messages-server';
 import { assertFeatureQuota, SubscriptionInactiveError, SubscriptionQuotaError } from '@/lib/subscription/enforcement';
-import { monthBounds } from '@/lib/subscription/usage';
+import { excludeFromQuota, getQuotaExcludedServiceId, monthBounds } from '@/lib/subscription/usage';
 import { quotaPeriod } from '@/lib/subscription/quota-alerts';
 import { safeNotifyQuotaExceeded, safeNotifyQuotaThreshold } from '@/lib/subscription/quota-alerts-server';
 import { createNotification } from '@/lib/notifications/createNotification';
@@ -261,13 +261,21 @@ async function createBooking(
 
   const bounds = monthBounds(payload.booking_date);
   if (!bounds) return NextResponse.json({ error: invalidFieldMessage('booking_date') }, { status: 400 });
-  const { count: monthlyCount, error: monthlyError } = await admin
-    .from('bookings')
-    .select('id', { count: 'exact', head: true })
-    .eq('shop_id', shop.id)
-    .eq('is_deleted', false)
-    .gte('booking_date', bounds.from)
-    .lte('booking_date', bounds.to);
+  // null for every shop unless a super_admin excluded pickup bookings from its
+  // quota; cached so a booking rush does not add reads.
+  const quotaExcludedServiceId = await cached(`quota-excluded:${shop.id}`, { ttlSeconds: 60 }, async () => ({ id: await getQuotaExcludedServiceId(shop.id) }))
+    .then((v) => v.id)
+    .catch(() => null);
+  const { count: monthlyCount, error: monthlyError } = await excludeFromQuota(
+    admin
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .eq('shop_id', shop.id)
+      .eq('is_deleted', false)
+      .gte('booking_date', bounds.from)
+      .lte('booking_date', bounds.to),
+    quotaExcludedServiceId,
+  );
   // A failed count must not read as "0 used" — that silently disables the quota.
   if (monthlyError) {
     console.error('[public/book] monthly quota count failed', monthlyError.message);

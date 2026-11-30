@@ -95,6 +95,7 @@ async function fulfillJson(route: Route, body: unknown): Promise<void> {
  * @param patches Functions that rewrite a read endpoint's body (paths may contain `{shopKey}`).
  * @param writes Answers for write requests the shot walks past; never sent to the server.
  * @param me Body for LIFF `POST /me` in place of the default fixture.
+ * @param day Day the sample data is built for (YYYY-MM-DD); today when omitted.
  */
 async function guardApi(
   context: BrowserContext,
@@ -105,8 +106,9 @@ async function guardApi(
   patches?: Record<string, BodyPatch>,
   writes?: Record<string, FixtureBody>,
   me?: FixtureBody,
+  day?: string,
 ): Promise<void> {
-  const today = bangkokToday();
+  const today = day ?? bangkokToday();
   const ctx = { today, shopKey: env.SCREENSHOT_SHOP_KEY };
   const listBody = (rows: unknown[]) => ({ data: rows, pagination: { page: 1, page_size: rows.length, total: rows.length } });
   const withShopKey = (p: string) => p.replace('{shopKey}', encodeURIComponent(env.SCREENSHOT_SHOP_KEY));
@@ -334,9 +336,11 @@ async function capture(
   sample?: BusinessCatalog,
 ): Promise<{ file: string; bytes: number }> {
   const context = await newContext(browser, shot, shot.kind === 'portal' ? statePath : undefined);
-  await guardApi(context, env, sample ?? (await loadCatalog(context, env)), sample, shot.routes, shot.patch, shot.writes, shot.me);
+  await guardApi(context, env, sample ?? (await loadCatalog(context, env)), sample, shot.routes, shot.patch, shot.writes, shot.me, shot.fixedDate);
   if (shot.kind === 'liff') await stubLiff(context);
-  if (shot.fixedTime) await context.clock.setFixedTime(new Date(`${bangkokToday()}T${shot.fixedTime}+07:00`));
+  if (shot.fixedTime || shot.fixedDate) {
+    await context.clock.setFixedTime(new Date(`${shot.fixedDate ?? bangkokToday()}T${shot.fixedTime ?? '12:00:00'}+07:00`));
+  }
 
   try {
     const page = await context.newPage();

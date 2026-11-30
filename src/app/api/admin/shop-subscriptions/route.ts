@@ -4,6 +4,7 @@ import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { writeAuditLog } from '@/lib/audit/activity-log';
 import { isLineConnected, loadSetupStatuses, type SetupStatus } from '@/lib/onboarding/status';
+import { invalidateCache } from '@/lib/cache/kv';
 
 const updateSchema = z.object({
   shop_id: z.string().uuid(),
@@ -17,6 +18,11 @@ const updateSchema = z.object({
   expires_at: z.string().optional().nullable(),
   is_active: z.coerce.boolean().default(true),
   note: z.string().trim().max(500).optional().nullable(),
+  /**
+   * true = bookings of the shop's pickup service do not use the monthly booking
+   * quota. Omitted = leave as stored (default false: every booking counts).
+   */
+  exclude_pickup_from_quota: z.boolean().optional(),
 });
 
 /** Owner contact per shop, for the renewal call the package editor exists to support. */
@@ -245,6 +251,19 @@ export async function PATCH(req: Request) {
 
     if (error) throw error;
 
+    // Column from 202611300001, written apart so saving a package still works
+    // on a database where that migration has not run.
+    let pickupQuotaSaved: boolean | null = null;
+    if (payload.exclude_pickup_from_quota !== undefined) {
+      const { error: quotaError } = await admin
+        .from('shop_subscriptions')
+        .update({ exclude_pickup_from_quota: payload.exclude_pickup_from_quota })
+        .eq('shop_id', payload.shop_id);
+      pickupQuotaSaved = !quotaError;
+      if (quotaError) console.error('[admin/shop-subscriptions] exclude_pickup_from_quota not saved', quotaError.message);
+      void invalidateCache([`quota-excluded:${payload.shop_id}`]);
+    }
+
     await writeAuditLog({
       companyId: shop.company_id,
       shopId: payload.shop_id,
@@ -265,10 +284,14 @@ export async function PATCH(req: Request) {
           max_resources_override: payload.max_resources_override ?? null,
           max_monthly_bookings_override: payload.max_monthly_bookings_override ?? null,
           note: payload.note ?? null,
+          ...(pickupQuotaSaved ? { exclude_pickup_from_quota: payload.exclude_pickup_from_quota } : {}),
         },
       },
     });
 
+    if (pickupQuotaSaved === false) {
+      return NextResponse.json({ data: true, warning: 'บันทึกแพ็กเกจแล้ว แต่ยังบันทึกตัวเลือก "ไม่นับออเดอร์มารับเอง" ไม่ได้ (ฐานข้อมูลยังไม่อัปเดต)' });
+    }
     return NextResponse.json({ data: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });

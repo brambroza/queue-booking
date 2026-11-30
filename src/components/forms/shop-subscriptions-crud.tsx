@@ -141,6 +141,8 @@ type Sub = {
   max_resources_override?: number | null;
   max_monthly_bookings_override?: number | null;
   note?: string | null;
+  /** Absent before migration 202611300001; then the checkbox is hidden. */
+  exclude_pickup_from_quota?: boolean | null;
   subscription_plans?: ({ name?: string; code?: string } & Partial<PlanLimits>) | null;
 };
 
@@ -593,6 +595,7 @@ export function ShopSubscriptionsCrud() {
     max_resources_override: '',
     max_monthly_bookings_override: '',
     note: '',
+    exclude_pickup_from_quota: false,
   });
 
   const subMap = useMemo(() => new Map(subs.map((s) => [s.shop_id, s])), [subs]);
@@ -789,6 +792,7 @@ export function ShopSubscriptionsCrud() {
       max_resources_override: sub?.max_resources_override != null ? String(sub.max_resources_override) : '',
       max_monthly_bookings_override: sub?.max_monthly_bookings_override != null ? String(sub.max_monthly_bookings_override) : '',
       note: sub?.note ?? '',
+      exclude_pickup_from_quota: sub?.exclude_pickup_from_quota === true,
     });
     setDrawerOpen(true);
     void loadUsage(shop.id);
@@ -818,6 +822,11 @@ export function ShopSubscriptionsCrud() {
       max_resources_override: draft.max_resources_override ? Number(draft.max_resources_override) : null,
       max_monthly_bookings_override: draft.max_monthly_bookings_override ? Number(draft.max_monthly_bookings_override) : null,
       note: draft.note ? String(draft.note) : null,
+      // Sent only when the column exists (or the box was ticked), so saving a
+      // package on an older database is the same request as before.
+      ...(editingSub?.exclude_pickup_from_quota !== undefined || draft.exclude_pickup_from_quota
+        ? { exclude_pickup_from_quota: Boolean(draft.exclude_pickup_from_quota) }
+        : {}),
     };
 
     const res = await fetch('/api/admin/shop-subscriptions', {
@@ -829,7 +838,7 @@ export function ShopSubscriptionsCrud() {
     setSaving(false);
     if (!res.ok) return push(json.error ?? 'บันทึกแพ็กเกจไม่สำเร็จ', 'error');
 
-    push('บันทึกแพ็กเกจแล้ว');
+    push(json.warning ?? 'บันทึกแพ็กเกจแล้ว', json.warning ? 'info' : undefined);
     closeDrawer();
     void load();
   }
@@ -1242,6 +1251,21 @@ export function ShopSubscriptionsCrud() {
                   onChange={(e) => setDraft((p) => ({ ...p, is_active: e.target.checked }))}
                 />
                 เปิดใช้งาน subscription (ปิด = ระงับร้าน ลูกค้าจองไม่ได้)
+              </label>
+
+              <label className="flex items-start gap-2 text-sm sm:col-span-2" style={{ color: 'var(--text)' }}>
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={Boolean(draft.exclude_pickup_from_quota)}
+                  onChange={(e) => setDraft((p) => ({ ...p, exclude_pickup_from_quota: e.target.checked }))}
+                />
+                <span>
+                  ไม่นับออเดอร์ “มารับเอง” ในโควตาการจองต่อเดือนของร้านนี้
+                  <span className="block text-xs" style={{ color: 'var(--muted)' }}>
+                    ปิด (ค่าเริ่มต้น) = นับเหมือนการจองปกติ · มีผลเมื่อร้านเปิด “มารับเอง” และเลือกบริการสำหรับมารับเองแล้ว
+                  </span>
+                </span>
               </label>
 
               <div className="text-xs sm:col-span-2" style={{ color: 'var(--muted)' }}>

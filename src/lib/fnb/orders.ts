@@ -1,12 +1,15 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
-import { FNB_ORDERABLE_BOOKING_STATUSES, type FnbOrderCreateInput, type FnbOrderStatus } from '@/lib/fnb/schemas';
+import { type FnbOrderCreateInput, type FnbOrderStatus } from '@/lib/fnb/schemas';
+import { FNB_OPTIONS_OFF, type FnbOptions } from '@/lib/fnb/options';
+import { kitchenStartTime, orderModeFor } from '@/lib/fnb/preorder';
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 export type PlaceOrderResult =
-  | { ok: true; orderId: string; total: number }
+  /** `scheduled` is set only for a pre-order (held until released to the kitchen). */
+  | { ok: true; orderId: string; total: number; scheduled?: true }
   | {
       ok: false;
       reason: 'line_user_not_found' | 'booking_not_found' | 'booking_not_orderable' | 'item_unavailable' | 'insert_failed';
@@ -28,12 +31,17 @@ type MenuRow = {
  * the booking's branch. Unit prices and the total always come from the
  * database, never from the request.
  *
+ * With `options` (the shop's switches in effect) a booking that has not
+ * arrived yet may pre-order: the order is stored as `scheduled` and reaches
+ * the kitchen later (`release.ts`). Without `options`, or with every switch
+ * off, only the standard on-site order exists.
+ *
  * supabase-js has no multi-statement transaction, so if the line insert fails
  * the just-created order is soft-deleted rather than left empty on the board.
  */
 export async function placeFnbOrder(
   admin: AdminClient,
-  args: { shopId: string; companyId: string; externalLineUserId: string; todayIso: string; input: FnbOrderCreateInput },
+  args: { shopId: string; companyId: string; externalLineUserId: string; todayIso: string; input: FnbOrderCreateInput; options?: FnbOptions },
 ): Promise<PlaceOrderResult> {
   const { data: lineUser } = await admin
     .from('line_users')
@@ -46,16 +54,22 @@ export async function placeFnbOrder(
 
   const { data: booking } = await admin
     .from('bookings')
-    .select('id,queue_number,booking_date,status,branch_id,resource_id,resource_name')
+    .select('id,queue_number,booking_date,start_time,status,branch_id,resource_id,resource_name,service_id')
     .eq('id', args.input.booking_id)
     .eq('shop_id', args.shopId)
     .eq('line_user_id', lineUser.id)
     .eq('is_deleted', false)
     .maybeSingle();
   if (!booking) return { ok: false, reason: 'booking_not_found' };
-  if (String(booking.booking_date) !== args.todayIso || !FNB_ORDERABLE_BOOKING_STATUSES.includes(String(booking.status))) {
-    return { ok: false, reason: 'booking_not_orderable' };
-  }
+  // The caller already checked that F&B is on for this shop.
+  const mode = orderModeFor(
+    { status: String(booking.status), booking_date: String(booking.booking_date), service_id: (booking.service_id as string | null) ?? null },
+    args.todayIso,
+    true,
+    args.options ?? FNB_OPTIONS_OFF,
+  );
+  if (!mode) return { ok: false, reason: 'booking_not_orderable' };
+  const scheduled = mode === 'preorder';
 
   // Merge duplicate lines so one item appears once on the ticket.
   const wanted = new Map<string, { quantity: number; note: string | null }>();
@@ -99,7 +113,7 @@ export async function placeFnbOrder(
       booking_id: booking.id,
       resource_id: booking.resource_id ?? null,
       line_user_id: lineUser.id,
-      status: 'new',
+      status: scheduled ? 'scheduled' : 'new',
       total_amount: total,
       note: args.input.note ?? null,
     })
@@ -117,6 +131,8 @@ export async function placeFnbOrder(
 
   const where = (booking.resource_name as string | null) || (booking.queue_number as string | null) || 'ลูกค้า';
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
+  const startTime = String(booking.start_time ?? '').slice(0, 5);
+  const leadMinutes = (args.options ?? FNB_OPTIONS_OFF).leadMinutes;
   await safeCreateNotification(admin, {
     companyId: args.companyId,
     shopId: args.shopId,
@@ -124,9 +140,12 @@ export async function placeFnbOrder(
     userId: null,
     type: 'booking_updated',
     category: 'bookings',
-    priority: 'high',
-    title: `ออเดอร์ใหม่ — ${where}`,
-    message: `${count} รายการ รวม ${total.toLocaleString('th-TH')} บาท`,
+    // A pre-order is for later: it must not ring like an order to cook now.
+    priority: scheduled ? 'medium' : 'high',
+    title: scheduled ? `ออเดอร์ล่วงหน้า — ${(booking.queue_number as string | null) || where}` : `ออเดอร์ใหม่ — ${where}`,
+    message: scheduled
+      ? `${count} รายการ รวม ${total.toLocaleString('th-TH')} บาท · ${String(booking.booking_date)} ${startTime}${startTime ? ` (เริ่มทำ ${kitchenStartTime(startTime, leadMinutes)} เมื่อชำระแล้ว)` : ''}`
+      : `${count} รายการ รวม ${total.toLocaleString('th-TH')} บาท`,
     relatedType: 'booking',
     relatedId: String(booking.id),
     actionUrl: '/portal/fnb-orders',
@@ -136,7 +155,7 @@ export async function placeFnbOrder(
     createdBy: null,
   });
 
-  return { ok: true, orderId: String(order.id), total };
+  return scheduled ? { ok: true, orderId: String(order.id), total, scheduled: true } : { ok: true, orderId: String(order.id), total };
 }
 
 const STATUS_NOTICE: Partial<Record<FnbOrderStatus, string>> = {

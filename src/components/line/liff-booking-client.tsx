@@ -39,8 +39,10 @@ import { resourceHistoryBadge, sortResourcesByHistory, summarizeResourceHistory 
 import { NICKNAME_MAX } from '@/lib/booking/customer-label';
 import { buildBookingEchoText } from '@/lib/line/booking-echo';
 import { CUSTOMER_CANCELLABLE_STATUSES, checkInEligibility } from '@/lib/booking/status-flow';
-import { canOrderFoodFor, orderEntryMessage, resolveOrderEntry } from '@/lib/fnb/order-entry';
+import { orderEntryMessage, resolveOrderEntry } from '@/lib/fnb/order-entry';
 import { LiffFnbOrderSheet } from '@/components/line/liff-fnb-order-sheet';
+import { effectiveFnbOptions, toFnbOptions } from '@/lib/fnb/options';
+import { isPickupBooking, kitchenStartTime, orderModeFor } from '@/lib/fnb/preorder';
 import { DAILY_LIMIT_CODE, dailyLimitMessage, findSameDayBooking } from '@/lib/booking/daily-limit';
 import { BOOKING_WINDOW_CODE } from '@/lib/booking/booking-window';
 import { firstBookableDay, isDayBookable, type BookableDayRules } from '@/lib/booking/bookable-days';
@@ -171,6 +173,15 @@ type ShopMeta = {
   liff_show_consecutive_discount?: boolean;
   /** On when the shop lets checked-in customers order food and drinks (plan + owner switch). */
   fnb_enabled?: boolean;
+  /** Optional F&B switches; absent or false = the standard flow only. */
+  fnb_preorder_enabled?: boolean;
+  fnb_pickup_enabled?: boolean;
+  fnb_pickup_service_id?: string | null;
+  fnb_pay_enabled?: boolean;
+  fnb_preorder_require_prepay?: boolean;
+  fnb_preorder_lead_minutes?: number;
+  /** Display only: the menu shows large photo cards instead of the plain list. */
+  fnb_photo_menu_enabled?: boolean;
   /** True while the shop's LINE OA is out of monthly push quota: chat cards will not arrive, the screen is the source. */
   line_delivery_paused?: boolean;
   /** Shop sells / has sold prepaid hour packages; LIFF loads them only then. */
@@ -183,6 +194,8 @@ type MyBooking = {
   start_time: string;
   status: string;
   note?: string | null;
+  /** Lets the page tell a pickup booking (the shop's pickup service) from a table booking. */
+  service_id?: string | null;
   resource_id?: string | null;
   resource_name?: string | null;
   branches?: { branch_name?: string } | null;
@@ -509,6 +522,37 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     () => (shop?.one_booking_per_day && date ? findSameDayBooking([...upcoming, ...history], date) : null),
     [shop?.one_booking_per_day, date, upcoming, history],
   );
+
+  // Optional F&B switches from /meta. All off (the default) makes `fnbModeOf`
+  // exactly the standard rule, `canOrderFoodFor`.
+  const fnbOptions = effectiveFnbOptions(
+    toFnbOptions({
+      fnb_preorder_enabled: shop?.fnb_preorder_enabled,
+      fnb_pickup_enabled: shop?.fnb_pickup_enabled,
+      fnb_pickup_service_id: shop?.fnb_pickup_service_id,
+      fnb_pay_enabled: shop?.fnb_pay_enabled,
+      fnb_preorder_require_prepay: shop?.fnb_preorder_require_prepay,
+      fnb_preorder_lead_minutes: shop?.fnb_preorder_lead_minutes,
+      fnb_photo_menu_enabled: shop?.fnb_photo_menu_enabled,
+    }),
+    Boolean(shop?.fnb_enabled),
+  );
+  /** How food can be ordered on a queue right now: on site, ahead of time, or not at all. */
+  const fnbModeOf = (b: MyBooking) => orderModeFor(b, todayIso, Boolean(shop?.fnb_enabled), fnbOptions);
+  /** Extra order-sheet props for a queue that orders ahead; empty for the standard on-site order. */
+  const fnbSheetProps = (b: MyBooking | null | undefined) => {
+    if (!b || fnbModeOf(b) !== 'preorder') return {};
+    const time = String(b.start_time ?? '').slice(0, 5);
+    return {
+      mode: 'preorder' as const,
+      preorder: {
+        whenLabel: [formatDateDMY(b.booking_date), time].filter(Boolean).join(' '),
+        kitchenTime: kitchenStartTime(time || '00:00', fnbOptions.leadMinutes),
+        pickup: isPickupBooking(b, fnbOptions),
+        requirePrepay: fnbOptions.requirePrepay,
+      },
+    };
+  };
 
   const releaseAt = branches.find((b) => b.id === branchId)?.booking_release_at ?? null;
   const waitingForRelease = Boolean(releaseAt) && !isReleased(releaseAt, nowMs + clockOffsetMs);
@@ -1526,8 +1570,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   // no member card, no queue list. Same LIFF login and `/me` as the account tab.
   if (initialTab === 'order') {
     const fnbOn = Boolean(shop?.fnb_enabled);
-    const orderable = upcoming.filter((b) => canOrderFoodFor(b, todayIso, fnbOn));
-    const entry = resolveOrderEntry(upcoming, todayIso, fnbOn);
+    const orderable = upcoming.filter((b) => fnbModeOf(b) !== null);
+    const entry = resolveOrderEntry(upcoming, todayIso, fnbOn, (b) => fnbModeOf(b) !== null);
     const activeId = entry.kind === 'open' ? entry.bookingId : orderingFor;
     const active = orderable.find((b) => b.id === activeId) ?? null;
     const checkInToday = upcoming.filter(
@@ -1561,6 +1605,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               placeLabel={placeOf(active)}
               lineUserId={lineUserId}
               getIdToken={currentIdToken}
+              photoMenu={fnbOptions.photoMenu}
+              {...fnbSheetProps(active)}
             />
           </Stack>
         ) : entry.kind === 'choose' ? (
@@ -1702,8 +1748,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     // Same rule as the API: only on the booking day and while still waiting.
     const canCheckIn = Boolean(todayIso) && checkInEligibility({ status: b.status, booking_date: b.booking_date }, todayIso).ok;
     const isCalled = b.status === 'called';
-    // Same rule as the API: on site today and the shop has F&B on.
-    const canOrderFood = canOrderFoodFor(b, todayIso, Boolean(shop?.fnb_enabled));
+    // Same rule as the API: on site today and the shop has F&B on — or, when the
+    // shop turned pre-order / pickup on, before arriving.
+    const fnbMode = fnbModeOf(b);
+    const canOrderFood = fnbMode !== null;
     return (
       <Box
         key={b.id}
@@ -1761,7 +1809,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           <Stack spacing={1} sx={{ mt: 1.25 }}>
             {canOrderFood ? (
               <Button variant="contained" color="warning" fullWidth onClick={() => setOrderingFor(b.id)}>
-                สั่งอาหาร / เครื่องดื่ม
+                {fnbMode === 'preorder' ? 'สั่งอาหารล่วงหน้า' : 'สั่งอาหาร / เครื่องดื่ม'}
               </Button>
             ) : null}
             {canCheckIn ? (
@@ -2270,6 +2318,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           placeLabel={upcoming.find((x) => x.id === orderingFor)?.resource_name || upcoming.find((x) => x.id === orderingFor)?.queue_number || 'ที่นั่งของคุณ'}
           lineUserId={lineUserId}
           getIdToken={currentIdToken}
+          photoMenu={fnbOptions.photoMenu}
+          {...fnbSheetProps(upcoming.find((x) => x.id === orderingFor))}
         />
       ) : null}
     </LiffShell>

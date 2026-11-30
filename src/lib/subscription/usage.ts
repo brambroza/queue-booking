@@ -32,6 +32,50 @@ export function monthBounds(iso: string): { from: string; to: string } | null {
   }
 }
 
+/** Minimal shape of a Supabase filter builder this module needs. */
+type NeqFilterable<Q> = { or(filters: string): Q };
+
+/**
+ * Service whose bookings are left out of the monthly booking quota, or null.
+ *
+ * Only when a super_admin set `shop_subscriptions.exclude_pickup_from_quota`
+ * for this shop AND the shop named a pickup service. The default (and any read
+ * failure, including a database without migration 202611300001) is null:
+ * every booking counts, exactly as before.
+ *
+ * @param shopId - Tenant scope.
+ */
+export async function getQuotaExcludedServiceId(shopId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const { data: sub, error: subError } = await admin
+    .from('shop_subscriptions')
+    .select('exclude_pickup_from_quota')
+    .eq('shop_id', shopId)
+    .eq('is_deleted', false)
+    .maybeSingle();
+  if (subError || (sub as { exclude_pickup_from_quota?: boolean } | null)?.exclude_pickup_from_quota !== true) return null;
+
+  const { data: shop, error: shopError } = await admin.from('shops').select('fnb_pickup_service_id').eq('id', shopId).maybeSingle();
+  if (shopError) return null;
+  const id = (shop as { fnb_pickup_service_id?: string | null } | null)?.fnb_pickup_service_id ?? null;
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+}
+
+/**
+ * Narrows a monthly booking count to the bookings that use quota. With no
+ * excluded service the query is returned untouched.
+ *
+ * `or(... is null ...)` rather than a bare `neq`: in SQL `service_id <> x` is
+ * not true for a NULL service, which would silently drop those bookings too.
+ *
+ * @param query - The count query on `bookings`.
+ * @param excludedServiceId - From `getQuotaExcludedServiceId`.
+ */
+export function excludeFromQuota<Q extends NeqFilterable<Q>>(query: Q, excludedServiceId: string | null): Q {
+  if (!excludedServiceId) return query;
+  return query.or(`service_id.is.null,service_id.neq.${excludedServiceId}`);
+}
+
 /**
  * Counts what the shop is currently consuming, so the UI can show
  * "3 / 3 บริการ" instead of only telling the owner after they hit the wall.
@@ -57,13 +101,18 @@ export async function countShopUsage(shopId: string): Promise<ShopUsage> {
     return count ?? 0;
   };
 
-  const { count: bookingCount, error: bookingError } = await admin
-    .from('bookings')
-    .select('id', { count: 'exact', head: true })
-    .eq('shop_id', shopId)
-    .eq('is_deleted', false)
-    .gte('booking_date', from)
-    .lte('booking_date', to);
+  // Same rule as the booking routes, so the plan card shows what the quota enforces.
+  const excludedServiceId = await getQuotaExcludedServiceId(shopId);
+  const { count: bookingCount, error: bookingError } = await excludeFromQuota(
+    admin
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .eq('shop_id', shopId)
+      .eq('is_deleted', false)
+      .gte('booking_date', from)
+      .lte('booking_date', to),
+    excludedServiceId,
+  );
   if (bookingError) console.error('[subscription/usage] count bookings failed', bookingError.message);
 
   const [branches, services, staff, resources] = await Promise.all([

@@ -10,7 +10,8 @@ import { isLineDeliveryPausedCached } from '@/lib/line/quota-server';
 import { getLiffBookingHints, isLiffPackagesAlwaysShown, isMultiSlotEnabled, isOneBookingPerDay, isResourceCapacityVisible, isResourceChoiceRequired, isServiceDurationVisible } from '@/lib/booking/display-settings';
 import { getShopBookingWindows, resolveMaxBookingDate, resolveMinBookingDate } from '@/lib/booking/booking-window';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
-import { getFnbAccess } from '@/lib/subscription/features';
+import { getFnbAccessWithOptions } from '@/lib/fnb/options-server';
+import { FNB_OPTIONS_OFF } from '@/lib/fnb/options';
 import { getShopReleaseTimes } from '@/lib/booking/booking-release';
 import { loadShopPricingForMeta } from '@/lib/pricing/pricing-server';
 import { loadShopPackagesPublic, shopUsesPackages } from '@/lib/packages/packages-server';
@@ -77,7 +78,7 @@ async function loadMeta(admin: ReturnType<typeof createAdminClient>, shop: Resol
     // database where migration 202609290002 has not run.
     getShopBookingWindows(admin, shop.id),
     // Plan AND owner switch; false on any failure so the booking page never breaks.
-    getFnbAccess(admin, shop.id).catch(() => ({ enabled: false })),
+    getFnbAccessWithOptions(admin, shop.id).catch(() => ({ enabled: false, options: FNB_OPTIONS_OFF })),
     // Defensive read: {} before migration 202610220001.
     getShopReleaseTimes(admin, shop.id),
     // True while the shop's LINE OA is out of monthly push quota (202611110001);
@@ -130,6 +131,14 @@ async function loadMeta(admin: ReturnType<typeof createAdminClient>, shop: Resol
       // Hides "N ที่นั่ง" on LIFF resource cards (display only).
       show_resource_capacity: showResourceCapacity,
       fnb_enabled: fnbAccess.enabled,
+      // Optional F&B switches (202611300001); all false unless the owner turned them on.
+      fnb_preorder_enabled: fnbAccess.options.preorderEnabled,
+      fnb_pickup_enabled: fnbAccess.options.pickupEnabled,
+      fnb_pickup_service_id: fnbAccess.options.pickupServiceId,
+      fnb_pay_enabled: fnbAccess.options.payEnabled,
+      fnb_preorder_require_prepay: fnbAccess.options.requirePrepay,
+      fnb_preorder_lead_minutes: fnbAccess.options.leadMinutes,
+      fnb_photo_menu_enabled: fnbAccess.options.photoMenu,
       line_delivery_paused: lineDeliveryPaused,
       packages_enabled: packagesEnabled || packagesAlwaysShown,
       // Display only: hide helper lines under the LIFF time grid.

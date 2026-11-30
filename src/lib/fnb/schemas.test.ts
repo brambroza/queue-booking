@@ -42,6 +42,15 @@ describe('fnbMenuItemSchema', () => {
     expect(parsed).toMatchObject({ item_name: 'Singha', price: 60, description: null, image_url: null, branch_id: null, category: 'ทั่วไป' });
   });
 
+  it('leaves the badges out unless they are sent, so an older database sees the same write', () => {
+    const plain = fnbMenuItemSchema.parse({ item_name: 'Singha', price: 60 });
+    expect('is_recommended' in plain).toBe(false);
+    expect('is_bestseller' in plain).toBe(false);
+    expect(fnbMenuItemSchema.parse({ item_name: 'Singha', price: 60, is_recommended: true, is_bestseller: false })).toMatchObject({ is_recommended: true, is_bestseller: false });
+    // A string is not a tick: "false" must not turn a badge on.
+    expect(fnbMenuItemSchema.safeParse({ item_name: 'Singha', price: 60, is_bestseller: 'false' }).success).toBe(false);
+  });
+
   it('rejects a negative price and a missing name', () => {
     expect(fnbMenuItemSchema.safeParse({ item_name: 'a', price: -1 }).success).toBe(false);
     expect(fnbMenuItemSchema.safeParse({ item_name: '  ', price: 10 }).success).toBe(false);

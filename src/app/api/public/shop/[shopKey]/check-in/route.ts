@@ -7,6 +7,7 @@ import { checkInDenialMessage } from '@/lib/booking/status-flow';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import { resolveLiffCaller } from '@/lib/line/liff-identity';
 import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
+import { sweepScheduledFnbOrders } from '@/lib/fnb/release';
 
 const schema = z.object({
   line_user_id: z.string().min(1).max(64).optional(),
@@ -47,5 +48,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     }
     return NextResponse.json({ error: checkInDenialMessage(result.reason) }, { status: 400 });
   }
+  // The customer is here: food they ordered ahead goes to the kitchen now.
+  // Never throws, and is one indexed read for a booking without a pre-order.
+  await sweepScheduledFnbOrders(admin, { shopId: shop.id, bookingId: payload.booking_id });
   return NextResponse.json({ data: { ok: true, already: result.already } });
 }

@@ -6,8 +6,41 @@ import { assertFnbPlan } from '@/lib/subscription/features';
 import { subscriptionErrorResponse } from '@/lib/subscription/response';
 import { writeAuditLog } from '@/lib/audit/activity-log';
 import { findForeignAssetUrl } from '@/lib/storage/shop-assets-server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { readFnbOptions } from '@/lib/fnb/options-server';
+import { getAutoBestsellerIds } from '@/lib/fnb/bestsellers-server';
 
 const WRITE_ROLES = ['super_admin', 'shop_owner', 'branch_manager'] as const;
+
+/**
+ * Writes the "แนะนำ" / "ขายดี" badges of one item, apart from the item itself.
+ *
+ * The columns ship in migration 202611300001. Kept out of the main insert /
+ * update so saving a menu item keeps working on a database where it has not
+ * run; there the badges are simply not saved and, when the owner asked for one,
+ * the caller gets a message to show.
+ *
+ * @returns A warning for the owner, or null when saved (or nothing to save).
+ */
+async function saveMenuBadges(
+  supabase: Awaited<ReturnType<typeof requireAuthContext>>['supabase'],
+  shopId: string,
+  id: string,
+  d: { is_recommended?: boolean; is_bestseller?: boolean },
+): Promise<string | null> {
+  if (d.is_recommended === undefined && d.is_bestseller === undefined) return null;
+  const { error } = await supabase
+    .from('fnb_menu_items')
+    .update({
+      ...(d.is_recommended !== undefined ? { is_recommended: d.is_recommended } : {}),
+      ...(d.is_bestseller !== undefined ? { is_bestseller: d.is_bestseller } : {}),
+    })
+    .eq('id', id)
+    .eq('shop_id', shopId);
+  if (!error) return null;
+  console.error('[fnb_menu_badges_not_saved]', error.message);
+  return d.is_recommended || d.is_bestseller ? 'บันทึกเมนูแล้ว แต่ยังบันทึกป้ายแนะนำ/ขายดีไม่ได้ กรุณาติดต่อผู้ดูแลระบบ' : null;
+}
 
 /** Menu items of this shop, grouped order (category, sort_order, name). */
 export async function GET(req: Request) {
@@ -25,7 +58,22 @@ export async function GET(req: Request) {
     query = applyNullableBranchScope(query, branchScope, branchId);
     const { data, error } = await query.limit(500);
     if (error) throw error;
-    return NextResponse.json({ data: data ?? [] });
+
+    // With "ติดป้ายขายดีอัตโนมัติ" on, mark the dishes that carry the badge
+    // from sales, so the owner can see why a dish says "ขายดี" without having
+    // ticked it. Same rule and same cache as the customer's menu.
+    const rows = (data ?? []) as Array<{ id: string; active?: boolean } & Record<string, unknown>>;
+    const options = await readFnbOptions(supabase, profile.shop_id as string);
+    if (options.autoBestseller && rows.length > 0) {
+      const auto = await getAutoBestsellerIds(
+        createAdminClient(),
+        profile.shop_id as string,
+        rows.filter((r) => r.active !== false).map((r) => r.id),
+        { top: options.bestsellerTop, days: options.bestsellerDays },
+      );
+      if (auto.size > 0) return NextResponse.json({ data: rows.map((r) => (auto.has(r.id) ? { ...r, auto_bestseller: true } : r)) });
+    }
+    return NextResponse.json({ data: rows });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
@@ -87,6 +135,7 @@ export async function POST(req: Request) {
       .select('id')
       .single();
     if (error) throw error;
+    const warning = await saveMenuBadges(supabase, shopId, data.id as string, d);
     await writeAuditLog({
       companyId: profile.company_id,
       shopId,
@@ -96,7 +145,7 @@ export async function POST(req: Request) {
       targetId: data.id as string,
       payload: { item_name: d.item_name, price: d.price },
     });
-    return NextResponse.json({ data: { id: data.id } });
+    return NextResponse.json({ data: { id: data.id }, ...(warning ? { warning } : {}) });
   } catch (e) {
     const paywall = subscriptionErrorResponse(e);
     if (paywall) return paywall;
@@ -168,6 +217,7 @@ export async function PATCH(req: Request) {
       .eq('id', id)
       .eq('shop_id', shopId);
     if (error) throw error;
+    const warning = await saveMenuBadges(supabase, shopId, id, d);
     await writeAuditLog({
       companyId: profile.company_id,
       shopId,
@@ -177,7 +227,7 @@ export async function PATCH(req: Request) {
       targetId: id,
       payload: { item_name: d.item_name, price: d.price },
     });
-    return NextResponse.json({ data: true });
+    return NextResponse.json({ data: true, ...(warning ? { warning } : {}) });
   } catch (e) {
     const paywall = subscriptionErrorResponse(e);
     if (paywall) return paywall;

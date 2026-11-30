@@ -61,6 +61,9 @@ Per-shot options beyond the basics:
   relative to today (booking windows, release countdowns). `{shopKey}` in the path
   is replaced at run time.
 - `scrollMargin` — pixels kept above `scrollToText`.
+- `fixedDate` — pretend the capture day is this Bangkok date (`YYYY-MM-DD`): the page's
+  clock and the sample data (`ctx.today`) both use it, so a document's screens share one
+  date on every run. Combine with `fixedTime` for the hour.
 
 ## Blog: booking window (`window-*`)
 
@@ -139,4 +142,23 @@ with the `badminton` sample and fictional payee details. Two more per-shot optio
 ```bash
 npm run screenshots -- pay-portal-settings pay-portal-services pay-liff-pick-slot pay-liff-awaiting-payment pay-liff-my-queue-unpaid pay-liff-slip-review pay-portal-slip-inbox pay-portal-slip-review
 ./docs/guides/build-payment-guide.sh
+```
+
+## Restaurant booking flow (`rf-*`)
+
+Ten shots for `docs/guides/restaurant-booking-flow.html`, the proposal document that
+walks a restaurant owner through one customer booking a table (built into
+`public/docs/restaurant-booking-flow.pdf` by `docs/guides/build-restaurant-flow.sh`),
+written to `public/images/product/restaurant-flow/`. Defined in
+`shots-restaurant-flow.mts` with the `restaurant` sample and a fixed story day
+(Friday 4 Dec 2026, queue A012 at โต๊ะ 3), so no portal login is needed. The queue
+screen is answered from a sample feed, like `scene-*`.
+
+The LINE cards and the rich menu of the same story are not web pages; they are drawn
+with the app's own builders by `docs/guides/restaurant-flow-line.mjs`.
+
+```bash
+npm run screenshots -- rf-liff-service rf-liff-table rf-liff-date rf-liff-time rf-liff-success rf-liff-my-queue rf-liff-checked-in rf-liff-called rf-liff-order rf-signage-tv
+node docs/guides/restaurant-flow-line.mjs
+./docs/guides/build-restaurant-flow.sh
 ```

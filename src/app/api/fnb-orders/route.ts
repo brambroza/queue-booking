@@ -5,13 +5,18 @@ import { applyNullableBranchScope, assertBranchAllowed } from '@/lib/auth/branch
 import { createAdminClient } from '@/lib/supabase/admin';
 import { FNB_ORDER_STATUSES, canTransitionFnbOrder, type FnbOrderStatus } from '@/lib/fnb/schemas';
 import { safeNotifyFnbOrderStatus } from '@/lib/fnb/orders';
+import { sweepScheduledFnbOrders } from '@/lib/fnb/release';
 import { writeAuditLog } from '@/lib/audit/activity-log';
 
 const PatchSchema = z.object({ id: z.string().uuid(), status: z.enum(FNB_ORDER_STATUSES) });
 
 /**
  * Order board. Default = open orders (new, preparing); `status=all` adds the
- * last day of served/cancelled so staff can still look back at a closed ticket.
+ * last day of served/cancelled so staff can still look back at a closed ticket;
+ * `status=scheduled` lists pre-orders that are not in the kitchen yet.
+ *
+ * Pre-orders that are due are released first, so the board that staff watch is
+ * also what moves them (one indexed read when the shop has none).
  */
 export async function GET(req: Request) {
   try {
@@ -20,9 +25,11 @@ export async function GET(req: Request) {
     const status = sp.get('status');
     const bookingId = sp.get('booking_id');
 
+    await sweepScheduledFnbOrders(createAdminClient(), { shopId: profile.shop_id as string });
+
     let query = supabase
       .from('fnb_orders')
-      .select('*, fnb_order_items(id,item_name,unit_price,quantity,note), bookings(queue_number,resource_name,customers(full_name,nickname)), booking_resources(resource_name,resource_code)')
+      .select('*, fnb_order_items(id,item_name,unit_price,quantity,note), bookings(queue_number,resource_name,booking_date,start_time,status,service_id,customers(full_name,nickname)), booking_resources(resource_name,resource_code)')
       .eq('shop_id', profile.shop_id)
       .eq('is_deleted', false)
       .order('created_at', { ascending: true });

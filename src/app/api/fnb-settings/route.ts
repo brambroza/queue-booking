@@ -1,23 +1,36 @@
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
-import { assertFnbPlan, getFnbAccess } from '@/lib/subscription/features';
+import { assertFnbPlan } from '@/lib/subscription/features';
 import { subscriptionErrorResponse } from '@/lib/subscription/response';
 import { writeAuditLog } from '@/lib/audit/activity-log';
+import { getShopPaymentConfig } from '@/lib/payments/settings';
+import { fnbOptionsPatchSchema } from '@/lib/fnb/schemas';
+import { getFnbAccessWithOptions, readFnbOptions } from '@/lib/fnb/options-server';
+import { isFnbPaymentLinkReady } from '@/lib/fnb/payments-server';
 
-const PatchSchema = z.object({ fnb_enabled: z.boolean() });
-
-/** F&B availability for this shop: plan gate, owner switch and the effective result. */
+/**
+ * F&B availability for this shop: plan gate, owner switch and the effective
+ * result, plus the optional switches (pre-order, pickup, pay in LIFF) as the
+ * owner left them (`options`) and as they are in effect (`effective`).
+ */
 export async function GET() {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
-    const access = await getFnbAccess(supabase, profile.shop_id as string);
+    const shopId = profile.shop_id as string;
+    const [access, payment] = await Promise.all([
+      getFnbAccessWithOptions(supabase, shopId),
+      getShopPaymentConfig(supabase, shopId).catch(() => null),
+    ]);
     return NextResponse.json({
       data: {
         fnb_enabled: access.switchOn,
         plan_allowed: access.planAllowed,
         enabled: access.enabled,
         plan_code: access.planCode,
+        options: access.storedOptions,
+        effective: access.options,
+        /** In-LIFF food payment needs the shop's PromptPay id. */
+        promptpay_ready: Boolean(payment?.promptpayId),
       },
     });
   } catch (e) {
@@ -26,25 +39,106 @@ export async function GET() {
 }
 
 /**
- * Turn F&B ordering on or off. Turning it off is always allowed (a shop whose
- * plan lapsed must still be able to stop it); turning it on needs Professional+.
+ * Turn F&B ordering, or one of its optional switches, on or off. Turning
+ * anything off is always allowed (a shop whose plan lapsed must still be able
+ * to stop it); turning anything on needs Professional+.
+ *
+ * The optional switches depend on each other, and the checks run against the
+ * stored value merged with this request: pickup needs a pickup service, paying
+ * in LIFF needs the shop's PromptPay id, and "must prepay" needs paying in LIFF.
  */
 export async function PATCH(req: Request) {
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
-    const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
+    const parsed = fnbOptionsPatchSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
     const shopId = profile.shop_id as string;
+    const input = parsed.data;
 
-    if (parsed.data.fnb_enabled) await assertFnbPlan(supabase, shopId);
+    const turnsOn =
+      input.fnb_enabled === true ||
+      input.fnb_preorder_enabled === true ||
+      input.fnb_pickup_enabled === true ||
+      input.fnb_pay_enabled === true ||
+      input.fnb_preorder_require_prepay === true ||
+      input.fnb_photo_menu_enabled === true ||
+      input.fnb_auto_bestseller_enabled === true;
+    if (turnsOn) await assertFnbPlan(supabase, shopId);
+
+    const update: Record<string, unknown> = {};
+    if (input.fnb_enabled !== undefined) update.fnb_enabled = input.fnb_enabled;
+
+    const touchesOptions = Object.keys(input).some((k) => k !== 'fnb_enabled' && input[k as keyof typeof input] !== undefined);
+    if (touchesOptions) {
+      const stored = await readFnbOptions(supabase, shopId);
+      const next = {
+        preorderEnabled: input.fnb_preorder_enabled ?? stored.preorderEnabled,
+        pickupEnabled: input.fnb_pickup_enabled ?? stored.pickupEnabled,
+        pickupServiceId: input.fnb_pickup_service_id !== undefined ? input.fnb_pickup_service_id : stored.pickupServiceId,
+        payEnabled: input.fnb_pay_enabled ?? stored.payEnabled,
+        requirePrepay: input.fnb_preorder_require_prepay ?? stored.requirePrepay,
+      };
+
+      if (input.fnb_pickup_service_id) {
+        const { data: service } = await supabase
+          .from('services')
+          .select('id')
+          .eq('id', input.fnb_pickup_service_id)
+          .eq('shop_id', shopId)
+          .eq('is_deleted', false)
+          .maybeSingle();
+        if (!service) return NextResponse.json({ error: 'ไม่พบบริการที่เลือกสำหรับมารับเอง' }, { status: 400 });
+      }
+      if (next.pickupEnabled && !next.pickupServiceId) {
+        return NextResponse.json({ error: 'กรุณาเลือกบริการที่ใช้สำหรับ "มารับเอง" ก่อนเปิด' }, { status: 400 });
+      }
+      if (input.fnb_pay_enabled === true) {
+        // Without the link secret the customer would get a QR that does not load.
+        if (!isFnbPaymentLinkReady()) {
+          console.error('[fnb_settings] PAYMENT_LINK_SECRET is not set — in-LIFF food payment cannot be turned on');
+          return NextResponse.json({ error: 'ระบบยังไม่พร้อมรับชำระค่าอาหารในระบบ กรุณาติดต่อผู้ดูแลระบบ' }, { status: 503 });
+        }
+        const payment = await getShopPaymentConfig(supabase, shopId).catch(() => null);
+        if (!payment?.promptpayId) {
+          return NextResponse.json({ error: 'กรุณาตั้งค่าพร้อมเพย์ของร้านที่หน้า "ตั้งค่าการชำระเงิน" ก่อนเปิดชำระค่าอาหารในระบบ' }, { status: 400 });
+        }
+      }
+      // "Must prepay" without a way to pay would block every pre-order.
+      if (next.requirePrepay && !next.payEnabled) {
+        if (input.fnb_preorder_require_prepay === true) {
+          return NextResponse.json({ error: 'ต้องเปิด "ชำระค่าอาหารในระบบ" ก่อน จึงจะบังคับชำระก่อนได้' }, { status: 400 });
+        }
+        next.requirePrepay = false;
+        update.fnb_preorder_require_prepay = false;
+      }
+
+      if (input.fnb_preorder_enabled !== undefined) update.fnb_preorder_enabled = input.fnb_preorder_enabled;
+      if (input.fnb_pickup_enabled !== undefined) update.fnb_pickup_enabled = input.fnb_pickup_enabled;
+      if (input.fnb_pickup_service_id !== undefined) update.fnb_pickup_service_id = input.fnb_pickup_service_id;
+      if (input.fnb_pay_enabled !== undefined) update.fnb_pay_enabled = input.fnb_pay_enabled;
+      if (input.fnb_preorder_require_prepay !== undefined) update.fnb_preorder_require_prepay = next.requirePrepay;
+      if (input.fnb_preorder_lead_minutes !== undefined) update.fnb_preorder_lead_minutes = input.fnb_preorder_lead_minutes;
+      // Display only: no dependency on the other switches.
+      if (input.fnb_photo_menu_enabled !== undefined) update.fnb_photo_menu_enabled = input.fnb_photo_menu_enabled;
+      if (input.fnb_auto_bestseller_enabled !== undefined) update.fnb_auto_bestseller_enabled = input.fnb_auto_bestseller_enabled;
+      if (input.fnb_bestseller_top !== undefined) update.fnb_bestseller_top = input.fnb_bestseller_top;
+      if (input.fnb_bestseller_days !== undefined) update.fnb_bestseller_days = input.fnb_bestseller_days;
+      // Pickup cannot stay on without its service.
+      if (input.fnb_pickup_service_id === null && stored.pickupEnabled && input.fnb_pickup_enabled === undefined) update.fnb_pickup_enabled = false;
+    }
 
     const { error } = await supabase
       .from('shops')
-      .update({ fnb_enabled: parsed.data.fnb_enabled, updated_by: user.id })
+      .update({ ...update, updated_by: user.id })
       .eq('id', shopId);
     if (error) {
       console.error('[fnb_settings_update_failed]', error.message);
-      return NextResponse.json({ error: 'บันทึกการตั้งค่าไม่สำเร็จ' }, { status: 400 });
+      // 42703 = column missing: the optional switches ship in migration 202611300001.
+      const notMigrated = touchesOptions && (error.code === '42703' || error.code === 'PGRST204');
+      return NextResponse.json(
+        { error: notMigrated ? 'ระบบยังไม่พร้อมสำหรับตัวเลือกนี้ กรุณาติดต่อผู้ดูแลระบบ' : 'บันทึกการตั้งค่าไม่สำเร็จ' },
+        { status: notMigrated ? 503 : 400 },
+      );
     }
     await writeAuditLog({
       companyId: profile.company_id,
@@ -53,9 +147,9 @@ export async function PATCH(req: Request) {
       action: 'data_updated',
       targetTable: 'shops',
       targetId: shopId,
-      payload: { fnb_enabled: parsed.data.fnb_enabled },
+      payload: update,
     });
-    return NextResponse.json({ data: { fnb_enabled: parsed.data.fnb_enabled } });
+    return NextResponse.json({ data: update });
   } catch (e) {
     const paywall = subscriptionErrorResponse(e);
     if (paywall) return paywall;

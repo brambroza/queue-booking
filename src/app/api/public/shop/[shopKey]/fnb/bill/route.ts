@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
 import { resolveLiffCaller } from '@/lib/line/liff-identity';
-import { getFnbAccess } from '@/lib/subscription/features';
+import { getFnbAccessWithOptions } from '@/lib/fnb/options-server';
+import { loadOpenFnbPayment, toPublicFnbPayment } from '@/lib/fnb/payments-server';
 import { loadBill } from '@/lib/fnb/bill';
 import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
 
@@ -27,7 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
   if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
-  const access = await getFnbAccess(admin, shop.id);
+  const access = await getFnbAccessWithOptions(admin, shop.id);
   if (!access.enabled) return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดบริการสั่งอาหารผ่าน LINE' }, { status: 403 });
 
   const caller = await resolveLiffCaller(admin, shop.id, parsed.data.line_user_id, parsed.data.id_token);
@@ -55,5 +56,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   const bill = await loadBill(admin, { shopId: shop.id, bookingId: parsed.data.booking_id });
   if (!bill) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
-  return NextResponse.json({ data: bill });
+  if (!access.options.payEnabled) return NextResponse.json({ data: bill });
+
+  // Shop takes food payments in LIFF: say so, and return the payment already in flight.
+  const open = await loadOpenFnbPayment(admin, { shopId: shop.id, bookingId: parsed.data.booking_id });
+  return NextResponse.json({ data: { ...bill, pay_enabled: true, payment: open ? toPublicFnbPayment(open, shop.shop_key) : null } });
 }

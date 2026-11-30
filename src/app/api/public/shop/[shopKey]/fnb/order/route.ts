@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
 import { resolveLiffCaller } from '@/lib/line/liff-identity';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
-import { getFnbAccess } from '@/lib/subscription/features';
+import { getFnbAccessWithOptions } from '@/lib/fnb/options-server';
 import { fnbOrderCreateSchema } from '@/lib/fnb/schemas';
 import { placeFnbOrder } from '@/lib/fnb/orders';
 import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
@@ -16,7 +16,10 @@ const DENIAL: Record<'line_user_not_found' | 'booking_not_found' | 'booking_not_
   insert_failed: { status: 500, error: 'ส่งออเดอร์ไม่สำเร็จ กรุณาลองใหม่' },
 };
 
-/** LIFF: the checked-in customer sends an order for their booking. */
+/**
+ * LIFF: the customer sends an order for their booking — on site (standard), or
+ * before arriving when the shop turned pre-order / pickup on.
+ */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
   const { shopKey } = await params;
   const parsed = fnbOrderCreateSchema.safeParse(await req.json().catch(() => null));
@@ -31,7 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   const shop = await resolveShopByKeyOrId(admin, shopKey);
   if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
 
-  const access = await getFnbAccess(admin, shop.id);
+  const access = await getFnbAccessWithOptions(admin, shop.id);
   if (!access.enabled) return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดให้สั่งอาหารผ่าน LINE' }, { status: 403 });
 
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
@@ -43,10 +46,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     externalLineUserId: caller.lineUserId,
     todayIso: toBangkokStamp(new Date()).date,
     input: payload,
+    // All off unless the shop turned pre-order / pickup on: then only on-site orders exist.
+    options: access.options,
   });
   if (!result.ok) {
     const d = DENIAL[result.reason];
     return NextResponse.json({ error: d.error }, { status: d.status });
   }
-  return NextResponse.json({ data: { order_id: result.orderId, total: result.total } });
+  return NextResponse.json({ data: { order_id: result.orderId, total: result.total, ...(result.scheduled ? { scheduled: true } : {}) } });
 }

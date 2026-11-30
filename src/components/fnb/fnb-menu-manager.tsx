@@ -25,6 +25,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ImageUploader } from '@/components/forms/image-uploader';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
+import { FnbOptionsCard } from '@/components/fnb/fnb-options-card';
 
 type MenuItem = {
   id: string;
@@ -36,6 +37,11 @@ type MenuItem = {
   is_available: boolean;
   active: boolean;
   sort_order: number;
+  /** Menu badges; absent before migration 202611300001. */
+  is_recommended?: boolean | null;
+  is_bestseller?: boolean | null;
+  /** Carries "ขายดี" from sales right now (shop switch on); never stored. */
+  auto_bestseller?: boolean;
 };
 
 type Access = { fnb_enabled: boolean; plan_allowed: boolean; enabled: boolean };
@@ -49,9 +55,11 @@ type Draft = {
   image_url: string;
   sort_order: string;
   active: boolean;
+  is_recommended: boolean;
+  is_bestseller: boolean;
 };
 
-const EMPTY_DRAFT: Draft = { id: null, category: 'ทั่วไป', item_name: '', description: '', price: '', image_url: '', sort_order: '0', active: true };
+const EMPTY_DRAFT: Draft = { id: null, category: 'ทั่วไป', item_name: '', description: '', price: '', image_url: '', sort_order: '0', active: true, is_recommended: false, is_bestseller: false };
 
 /**
  * Portal: F&B on/off switch (Professional+) and the menu editor.
@@ -126,9 +134,14 @@ export function FnbMenuManager() {
       image_url: item.image_url ?? '',
       sort_order: String(item.sort_order),
       active: item.active,
+      is_recommended: item.is_recommended === true,
+      is_bestseller: item.is_bestseller === true,
     });
     setDrawerOpen(true);
   }
+
+  /** True once the database has the badge columns: every loaded item then carries them. */
+  const badgesSupported = items.some((i) => i.is_recommended !== undefined);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -147,6 +160,11 @@ export function FnbMenuManager() {
         sort_order: draft.sort_order,
         active: draft.active,
         is_available: original?.is_available ?? true,
+        // Sent when the database has the badge columns (any loaded item carries
+        // them) or the owner ticked one; otherwise the request is as before.
+        ...(badgesSupported || draft.is_recommended || draft.is_bestseller
+          ? { is_recommended: draft.is_recommended, is_bestseller: draft.is_bestseller }
+          : {}),
       }),
     });
     const json = await res.json();
@@ -156,7 +174,7 @@ export function FnbMenuManager() {
       if (paywall) return openPaywall(paywall);
       return push(json.error ?? 'บันทึกเมนูไม่สำเร็จ', 'error');
     }
-    push('บันทึกเมนูแล้ว');
+    push(json.warning ?? 'บันทึกเมนูแล้ว', json.warning ? 'info' : undefined);
     setDrawerOpen(false);
     await load();
   }
@@ -227,6 +245,9 @@ export function FnbMenuManager() {
         </CardContent>
       </Card>
 
+      {/* Optional switches (pre-order, pickup, pay in LIFF); hidden while F&B itself is off. */}
+      <FnbOptionsCard masterOn={Boolean(access?.enabled) && !locked} />
+
       <Card>
         <CardContent>
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
@@ -259,6 +280,9 @@ export function FnbMenuManager() {
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                         <Typography fontWeight={600} noWrap>{item.item_name}</Typography>
+                        {item.is_bestseller ? <Chip size="small" color="error" label="ขายดี" /> : null}
+                        {item.auto_bestseller && !item.is_bestseller ? <Chip size="small" color="error" variant="outlined" label="ขายดี · อัตโนมัติ" /> : null}
+                        {item.is_recommended ? <Chip size="small" color="primary" label="แนะนำ" /> : null}
                         {!item.active ? <Chip size="small" label="ซ่อน" /> : null}
                       </Stack>
                       <Typography variant="body2" color="text.secondary">{item.price.toLocaleString('th-TH')} บาท</Typography>
@@ -297,6 +321,14 @@ export function FnbMenuManager() {
               label="รูปเมนู"
               hint="ลูกค้าเห็นรูปนี้ตอนเลือกสั่งใน LINE"
             />
+            <Box>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>ป้ายบนเมนู</Typography>
+              <Stack direction="row" spacing={2} flexWrap="wrap">
+                <FormControlLabel control={<Switch checked={draft.is_recommended} onChange={(e) => setDraft({ ...draft, is_recommended: e.target.checked })} />} label="แนะนำ" />
+                <FormControlLabel control={<Switch checked={draft.is_bestseller} onChange={(e) => setDraft({ ...draft, is_bestseller: e.target.checked })} />} label="ขายดี" />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" display="block">ลูกค้าเห็นป้ายนี้ข้างชื่อเมนูหรือบนรูป ร้านเป็นคนเลือกเอง ระบบไม่ได้คำนวณจากยอดขาย</Typography>
+            </Box>
             <FormControlLabel control={<Switch checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} />} label="แสดงในเมนู" />
             <Button type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
               {saving ? 'กำลังบันทึก…' : 'บันทึก'}

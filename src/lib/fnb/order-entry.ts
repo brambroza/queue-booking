@@ -35,10 +35,17 @@ export type OrderEntryResult =
  * @param bookings - The customer's own upcoming queues (`/me`).
  * @param today - Bangkok date from `/me`.
  * @param fnbEnabled - `shop.fnb_enabled` from `/meta`.
+ * @param canOrder - Optional wider rule (pre-order / pickup switches). Omitted = the
+ *   standard on-site rule, `canOrderFoodFor`.
  */
-export function resolveOrderEntry(bookings: readonly OrderableBooking[], today: string, fnbEnabled: boolean): OrderEntryResult {
+export function resolveOrderEntry<B extends OrderableBooking>(
+  bookings: readonly B[],
+  today: string,
+  fnbEnabled: boolean,
+  canOrder?: (booking: B) => boolean,
+): OrderEntryResult {
   if (!fnbEnabled) return { kind: 'disabled' };
-  const orderable = bookings.filter((b) => canOrderFoodFor(b, today, true));
+  const orderable = bookings.filter((b) => (canOrder ? canOrder(b) : canOrderFoodFor(b, today, true)));
   if (orderable.length === 1) return { kind: 'open', bookingId: orderable[0].id };
   if (orderable.length > 1) return { kind: 'choose' };
   return { kind: 'none' };

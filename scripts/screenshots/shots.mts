@@ -10,7 +10,9 @@ import { addDays } from './fixtures.mts';
 import type { BusinessKey } from './catalogs.mts';
 import { BLOG_SERVICES } from './shots-blog-services.mts';
 import { FNB_ORDER_GUIDE } from './shots-fnb-order.mts';
+import { FNB_OPTIONS } from './shots-fnb-options.mts';
 import { PAYMENT_GUIDE } from './shots-payment.mts';
+import { RESTAURANT_FLOW } from './shots-restaurant-flow.mts';
 import { SIGNAGE_SCENES } from './shots-signage-scenes.mts';
 
 export type ShotKind = 'portal' | 'liff' | 'display';
@@ -86,6 +88,12 @@ export type Shot = {
   delayMs?: number;
   /** Freeze the page's clock at this Bangkok time today ('HH:MM:SS'), so a board that reads the time always looks the same. */
   fixedTime?: string;
+  /**
+   * Pretend the capture day is this Bangkok date ('YYYY-MM-DD'): the page's clock
+   * and the sample data (`ctx.today`) both use it, so a document's screens share
+   * one date on every run. Noon unless `fixedTime` is set.
+   */
+  fixedDate?: string;
 };
 
 export const DESKTOP: Viewport = { width: 1440, height: 900 };
@@ -284,6 +292,8 @@ export const SHOTS: Shot[] = [
   ...FNB_ORDER_GUIDE,
   ...SIGNAGE_SCENES,
   ...BLOG_SERVICES,
+  ...RESTAURANT_FLOW,
+  ...FNB_OPTIONS,
   { name: 'portal-dashboard', kind: 'portal', path: '/portal/dashboard', viewport: DESKTOP },
   { name: 'portal-queue-board', kind: 'portal', path: '/portal/queue-board', viewport: DESKTOP },
   { name: 'portal-bookings', kind: 'portal', path: '/portal/bookings', viewport: DESKTOP_TALL, clipSelector: PORTAL_CONTENT },

@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ขั้นตอนลูกค้าจองโต๊ะผ่าน LINE</title>
+<style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+/* Layout: a cover with one evening's timeline, then one block per step — what the customer does on the left, the real screens on the right. */
+:root{
+  --paper:#ffffff; --ink:#14211a; --muted:#56655d; --line:#d9e3dc; --tint:#f1f7f3;
+  --brand:#0e9f5a; --brand-deep:#0a6b3d; --brand-soft:#e4f5ec;
+  --chat:#8fa9d6; --chat-ink:#1d2b45; --device:#17211c;
+  --text:'Kanit','Sarabun','Noto Sans Thai',sans-serif;
+  color-scheme:light;
+}
+@page{size:A4;margin:13mm 13mm 14mm}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--text);font-weight:400;font-size:15px;line-height:1.6}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+h1,h2,h3{font-weight:700;line-height:1.25;text-wrap:balance}
+b{font-weight:700}
+img{display:block;max-width:100%}
+.doc{max-width:860px;margin:0 auto;padding-block:28px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:22px}
+
+/* cover */
+.cover{background:var(--brand-deep);color:#fff;border-radius:20px;padding:30px 30px 32px;display:flex;flex-direction:column;gap:12px}
+.cover .brand{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:14px}
+.cover .brand b{font-size:17px;letter-spacing:.01em}
+.cover .brand span{color:#cfe9db}
+.cover h1{font-size:clamp(26px,4.6vw,36px);max-width:19em;margin-top:14px}
+.cover .sub{color:#e3f3ea;max-width:38em}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.facts div{background:var(--tint);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.facts b{font-size:16px;color:var(--brand-deep)}
+.facts span{color:var(--muted);font-size:14px}
+
+/* the evening at a glance */
+.evening{border:1px solid var(--line);border-radius:16px;padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.evening h2{font-size:17px}
+.evening p{color:var(--muted);font-size:14px}
+.evening ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.evening li{position:relative;padding-top:16px;font-size:13px;line-height:1.4;min-width:0}
+.evening li::before{content:"";position:absolute;top:4px;left:0;right:-6px;height:2px;background:var(--line)}
+.evening li:last-child::before{right:0}
+.evening li::after{content:"";position:absolute;top:0;left:0;width:10px;height:10px;border-radius:50%;background:var(--brand)}
+.evening time{display:block;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;color:var(--brand-deep)}
+
+/* steps */
+.step{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:22px;align-items:start;border-top:2px solid var(--ink);padding-top:16px;break-inside:avoid}
+.step.below{grid-template-columns:minmax(0,1fr)}
+.step .say{display:flex;flex-direction:column;gap:11px;min-width:0}
+.step .tag{display:flex;gap:10px;align-items:baseline;font-size:14px;color:var(--muted)}
+.step .tag b{font-size:26px;line-height:1;color:var(--brand);font-variant-numeric:tabular-nums}
+.step .tag time{margin-left:auto;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.step h2{font-size:21px}
+.step ul{padding-left:19px;display:flex;flex-direction:column;gap:5px}
+.shop{background:var(--brand-soft);border-radius:12px;padding:10px 13px;font-size:14px;break-inside:avoid}
+.shop b{color:var(--brand-deep)}
+.plan{align-self:flex-start;border:1px solid var(--brand);color:var(--brand-deep);border-radius:999px;padding:1px 11px;font-size:13px;font-weight:700}
+
+/* figures: real screens of the product */
+.shots{display:flex;gap:14px;justify-content:center;align-items:flex-start;min-width:0}
+.step.below .shots{justify-content:flex-start;flex-wrap:wrap}
+figure{display:flex;flex-direction:column;gap:7px;min-width:0;flex:0 1 208px}
+figure.tv{flex:1 1 320px}
+figcaption{font-size:12.5px;line-height:1.4;color:var(--muted);text-align:center}
+.phone{border:5px solid var(--device);border-radius:22px;overflow:hidden;background:#fff}
+.phone img{width:100%}
+.chat{border:5px solid var(--device);border-radius:22px;overflow:hidden;background:var(--chat);display:flex;flex-direction:column}
+.chat .bar{background:#fff;color:var(--chat-ink);font-size:12.5px;font-weight:700;padding:8px 11px;display:flex;align-items:center;gap:7px}
+.chat .bar i{flex:none;width:20px;height:20px;border-radius:50%;background:#f07d29;color:#fff;font-style:normal;font-size:11px;display:grid;place-items:center}
+.chat .talk{padding:11px 10px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.chat .when{align-self:center;font-size:10.5px;color:#fff;background:rgba(29,43,69,.32);border-radius:999px;padding:0 9px}
+.chat .msg{background:#fff;color:var(--chat-ink);border-radius:14px;padding:7px 10px;font-size:12px;line-height:1.45;max-width:88%}
+.chat .msg.me{align-self:flex-end;background:#a8e58f}
+.chat .card{width:86%;border-radius:15px}
+.chat .menu{background:#fff}
+.chat .menu span{display:block;text-align:center;font-size:11.5px;font-weight:700;color:var(--chat-ink);padding:6px}
+.screen{border:6px solid var(--device);border-radius:10px;overflow:hidden;background:#000}
+.screen img{width:100%}
+
+/* closing */
+.settings{border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;break-inside:avoid}
+.settings h2{font-size:19px}
+.settings dl{margin:0;display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:7px 18px;font-size:14.5px}
+.settings dt{font-weight:700}
+.settings dd{margin:0;color:var(--muted)}
+.next{background:var(--tint);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:6px;break-inside:avoid}
+.next h2{font-size:19px}
+.next .url{font-weight:700;color:var(--brand-deep);overflow-wrap:anywhere;user-select:all}
+.source{color:var(--muted);font-size:12.5px;line-height:1.55;border-top:1px solid var(--line);padding-top:12px}
+
+@media (max-width:640px){
+  .facts{grid-template-columns:minmax(0,1fr)}
+  .evening ol{grid-template-columns:minmax(0,1fr);gap:0}
+  .evening li{padding:0 0 12px 22px}
+  .evening li::before{top:6px;bottom:-6px;left:4px;right:auto;width:2px;height:auto}
+  .evening li:last-child::before{display:none}
+  .evening li::after{top:5px}
+  .evening time{display:inline;margin-right:8px}
+  .step{grid-template-columns:minmax(0,1fr)}
+  .settings dl{grid-template-columns:minmax(0,1fr);gap:0}
+  .settings dd{margin-bottom:9px}
+  .cover{padding:24px 20px 26px}
+}
+@media print{
+  body{font-size:10.4pt}
+  .doc{max-width:none;padding:0;gap:16px}
+  .cover{padding:24px 26px 26px}
+  .cover h1{font-size:25pt}
+  figure{flex-basis:172px}
+  figure.tv{flex-basis:300px}
+  .step.below figure{flex-basis:150px}
+  .step.below figure.tv{flex-basis:290px}
+  .settings{break-before:page}
+  .step{gap:18px;padding-top:12px}
+  .step h2{font-size:15pt}
+}
+</style>
+</head>
+<body>
+<main class="doc">
+
+<header class="cover">
+  <p class="brand"><b>QueueBooking</b><span>เอกสารนำเสนอสำหรับร้านอาหาร</span></p>
+  <h1>ลูกค้าจองโต๊ะร้านคุณผ่าน LINE ตั้งแต่กดเมนูจนถึงนั่งโต๊ะ</h1>
+  <p class="sub">เอกสารนี้พาดูทีละหน้าจอว่าลูกค้าเห็นอะไร กดอะไร และร้านได้อะไรในแต่ละขั้น ทุกภาพเป็นหน้าจอจริงของระบบ ใช้ร้านตัวอย่างชื่อ “ครัวคุณแม่”</p>
+</header>
+
+<section class="facts" aria-label="สรุปสั้น">
+  <div><b>ลูกค้าไม่ต้องโหลดแอปเพิ่ม</b><span>ใช้ LINE ที่มีอยู่แล้ว เปิดจากห้องแชตของร้าน</span></div>
+  <div><b>ไม่ต้องโทรถามคิว</b><span>ลูกค้าเห็นรอบว่างเอง จองเอง และยกเลิกเองได้</span></div>
+  <div><b>ร้านเห็นคิวทันที</b><span>คิวใหม่ขึ้นที่หลังร้านพร้อมแจ้งเตือน</span></div>
+</section>
+
+<section class="evening">
+  <h2>ตัวอย่างในเอกสาร: หนึ่งเย็นวันศุกร์ของคุณมะลิ</h2>
+  <p>คุณมะลิจองโต๊ะ 2 ที่นั่ง ร้านครัวคุณแม่ สาขาลาดพร้าว วันศุกร์ที่ 4 ธ.ค. 2569 รอบ 18:00</p>
+  <ol>
+    <li><time>14:20</time>เปิด LINE ร้าน กดจองโต๊ะ</li>
+    <li><time>14:21</time>เลือกโต๊ะ วัน เวลา ได้เลขคิว A012</li>
+    <li><time>17:00</time>LINE เตือนล่วงหน้า 1 ชั่วโมง</li>
+    <li><time>17:50</time>มาถึงร้าน กดเช็คอิน</li>
+    <li><time>18:01</time>ร้านเรียกคิว เชิญที่โต๊ะ 3</li>
+    <li><time>18:10</time>สั่งอาหารจากโต๊ะ</li>
+    <li><time>หลังมื้อ</time>ข้อความขอบคุณ</li>
+  </ol>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>1</b>ลูกค้าเริ่มที่ LINE ของร้าน<time>14:20</time></p>
+    <h2>เปิด LINE ของร้าน แล้วกด “จองโต๊ะ”</h2>
+    <ul>
+      <li>ลูกค้าเพิ่มเพื่อน LINE ของร้านครั้งเดียว เช่น สแกน QR ที่หน้าร้าน บนโต๊ะ หรือจากเพจ</li>
+      <li>เมนูใต้ห้องแชตมีปุ่มจองโต๊ะ เช็คคิว เมนู โปรโมชัน แผนที่ และติดต่อร้าน</li>
+      <li>กด “จองโต๊ะ” หน้าจองจะเปิดขึ้นใน LINE เลย</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> เมนูนี้สร้างจากหลังร้าน เลือกแบบสำหรับร้านอาหาร แล้วปรับปุ่ม สี และข้อความเองได้</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="chat">
+        <div class="bar"><i>ค</i>ครัวคุณแม่</div>
+        <div class="talk">
+          <p class="msg">สวัสดีค่ะ จองโต๊ะหรือเช็คคิวได้จากเมนูด้านล่างเลยนะคะ</p>
+        </div>
+        <div class="menu">
+          <img src="../../public/images/product/restaurant-flow/rf-line-rich-menu.webp" alt="Rich Menu ร้านอาหาร 6 ปุ่ม: จองโต๊ะ เช็คคิว เมนู โปรโมชัน แผนที่ ติดต่อ">
+          <span>จองโต๊ะ ▾</span>
+        </div>
+      </div>
+      <figcaption>Rich Menu แบบร้านอาหารที่ระบบสร้างให้</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>2</b>หน้าจองใน LINE ขั้นที่ 1</p>
+    <h2>เลือกขนาดโต๊ะ และโต๊ะที่อยากนั่ง</h2>
+    <ul>
+      <li>ครั้งแรกกรอกชื่อและเบอร์โทร ครั้งต่อไประบบเติมให้เอง</li>
+      <li>เลือกบริการ เช่น โต๊ะ 2 ที่นั่ง 4 ที่นั่ง 6-8 ที่นั่ง</li>
+      <li>เลือกโต๊ะหรือโซนที่ชอบ หรือเลือก “ไม่ระบุโต๊ะ” ให้ร้านจัดให้ โต๊ะที่เคยจองจะขึ้นมาก่อน</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> ชื่อบริการ เวลาต่อรอบ จำนวนที่นั่ง และโซนของแต่ละโต๊ะ ร้านตั้งเองทั้งหมด จะบังคับให้ลูกค้าเลือกโต๊ะหรือไม่ก็ได้</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-service.webp" alt="หน้าจองคิว ขั้นเลือกบริการ: ข้อมูลผู้จองและรายการขนาดโต๊ะ"></div>
+      <figcaption>ข้อมูลผู้จอง และขนาดโต๊ะ</figcaption>
+    </figure>
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-table.webp" alt="รายการโต๊ะ เลือกโต๊ะ 3 โซนริมหน้าต่าง"></div>
+      <figcaption>เลือกโต๊ะ 3 ริมหน้าต่าง</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>3</b>หน้าจองใน LINE ขั้นที่ 2</p>
+    <h2>เลือกวันและรอบเวลา</h2>
+    <ul>
+      <li>ปฏิทินกดได้เฉพาะวันที่ร้านเปิดรับจอง</li>
+      <li>รอบที่ว่างกดได้ รอบที่เต็มเป็นสีเทาและขึ้นว่า “เต็ม” รอบที่เลยเวลาไปแล้วกดไม่ได้</li>
+      <li>ในภาพ คุณมะลิเลือกรอบ 18:00</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> ระบบไม่รับจองซ้อนโต๊ะเดียวกันในเวลาเดียวกัน ร้านกำหนดวันเวลาเปิดรับจอง วันหยุด และให้จองล่วงหน้าได้ไกลแค่ไหน</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-date.webp" alt="ปฏิทินเดือนธันวาคม เลือกวันที่ 4 และตารางรอบเวลา"></div>
+      <figcaption>ปฏิทิน และรอบเวลาของวันนั้น</figcaption>
+    </figure>
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-time.webp" alt="เลือกรอบ 18:00 รอบ 19:00 ถึง 20:30 ขึ้นว่าเต็ม"></div>
+      <figcaption>เลือก 18:00 รอบหลัง 19:00 เต็มแล้ว</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>4</b>จองเสร็จ<time>14:21</time></p>
+    <h2>กดยืนยัน ได้เลขคิวทันที</h2>
+    <ul>
+      <li>หน้าจอขึ้นเลขคิว พร้อมสรุปวัน เวลา สาขา และโต๊ะ</li>
+      <li>LINE ส่งการ์ดยืนยันเข้าห้องแชตของร้าน เปิดดูย้อนหลังได้ตลอด</li>
+      <li>ลูกค้ากด “ดูคิวของฉัน” หรือ “ยกเลิกคิว” จากการ์ดได้เอง</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> คิวใหม่ขึ้นที่หลังร้านพร้อมแจ้งเตือน ถ้าลูกค้ายกเลิก ร้านได้รับแจ้งและรอบนั้นกลับมาเปิดให้คนอื่นจอง</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-success.webp" alt="หน้าจองคิวสำเร็จ เลขคิว A012 โต๊ะ 3 เวลา 18:00"></div>
+      <figcaption>หน้าจองคิวสำเร็จ</figcaption>
+    </figure>
+    <figure>
+      <div class="chat">
+        <div class="bar"><i>ค</i>ครัวคุณแม่</div>
+        <div class="talk">
+          <span class="when">14:21</span>
+          <img class="card" src="../../public/images/product/restaurant-flow/rf-line-confirm.webp" alt="การ์ด LINE จองคิวสำเร็จ เลขคิว A012 พร้อมปุ่มดูคิวของฉันและยกเลิกคิว">
+        </div>
+      </div>
+      <figcaption>การ์ดยืนยันในห้องแชต</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>5</b>ก่อนถึงเวลา<time>17:00</time></p>
+    <h2>LINE เตือนก่อนถึงคิว</h2>
+    <ul>
+      <li>การ์ดเตือนบอกเลขคิว วัน เวลา และโต๊ะ</li>
+      <li>ถ้าไม่สะดวกมา ลูกค้ากด “ยกเลิกคิว” จากการ์ดได้เลย ร้านรู้ก่อนถึงเวลา</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> เปิดหรือปิดการเตือนได้ และตั้งได้ว่าจะเตือนล่วงหน้ากี่นาที ในภาพตั้งไว้ 1 ชั่วโมง</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="chat">
+        <div class="bar"><i>ค</i>ครัวคุณแม่</div>
+        <div class="talk">
+          <span class="when">17:00</span>
+          <img class="card" src="../../public/images/product/restaurant-flow/rf-line-reminder.webp" alt="การ์ด LINE ถึงคิวของคุณในอีก 1 ชั่วโมง เลขคิว A012">
+        </div>
+      </div>
+      <figcaption>การ์ดเตือนล่วงหน้า 1 ชั่วโมง</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>6</b>ถึงหน้าร้าน<time>17:50</time></p>
+    <h2>มาถึงร้าน กด “ฉันมาถึงแล้ว”</h2>
+    <ul>
+      <li>กด “เช็คคิว” ในเมนู จะเห็นคิวของตัวเอง</li>
+      <li>กด “ฉันมาถึงแล้ว” สถานะเปลี่ยนเป็น “เช็คอินแล้ว” แล้วรอร้านเรียก</li>
+      <li>เช็คอินได้เฉพาะวันที่จอง</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> คิวที่หลังร้านเปลี่ยนเป็นเช็คอินแล้ว ร้านรู้ว่าใครมาถึงโดยไม่ต้องขานชื่อหน้าร้าน</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-my-queue.webp" alt="หน้าคิวของฉัน คิว A012 สถานะยืนยันแล้ว มีปุ่มฉันมาถึงแล้ว"></div>
+      <figcaption>คิวของฉัน ก่อนเช็คอิน</figcaption>
+    </figure>
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-checked-in.webp" alt="คิว A012 สถานะเช็คอินแล้ว รอร้านเรียกคิว"></div>
+      <figcaption>เช็คอินแล้ว รอร้านเรียก</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step below">
+  <div class="say">
+    <p class="tag"><b>7</b>ถึงคิว<time>18:01</time></p>
+    <h2>ร้านกดเรียกคิว ลูกค้ารู้ทันทีใน LINE</h2>
+    <ul>
+      <li>พนักงานกด “เรียกคิว” ที่หลังร้าน LINE ของลูกค้าขึ้นการ์ด “ถึงคิวของคุณแล้ว” พร้อมบอกโต๊ะ</li>
+      <li>หน้าคิวของลูกค้าเปลี่ยนเป็น “กำลังเรียก”</li>
+      <li>ถ้าร้านมีจอ TV หน้าร้าน เลขคิวและโต๊ะจะขึ้นจอด้วย</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> ลูกค้ารอที่ไหนก็ได้ ไม่ต้องยืนรอหน้าร้าน จอ TV เปิดจากเบราว์เซอร์ด้วยลิงก์ของร้าน</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="chat">
+        <div class="bar"><i>ค</i>ครัวคุณแม่</div>
+        <div class="talk">
+          <span class="when">18:01</span>
+          <img class="card" src="../../public/images/product/restaurant-flow/rf-line-called.webp" alt="การ์ด LINE ถึงคิวของคุณแล้ว เลขคิว A012 เชิญที่โต๊ะ 3">
+        </div>
+      </div>
+      <figcaption>การ์ดเรียกคิวในห้องแชต</figcaption>
+    </figure>
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-called.webp" alt="หน้าคิวของฉัน คิว A012 สถานะกำลังเรียก กรุณามาที่โต๊ะ 3"></div>
+      <figcaption>หน้าคิวของลูกค้า</figcaption>
+    </figure>
+    <figure class="tv">
+      <div class="screen"><img src="../../public/images/product/restaurant-flow/rf-signage-tv.webp" alt="จอคิวหน้าร้าน กำลังเรียกคิว A012 เชิญที่โต๊ะ 3 และคิวถัดไป 5 คิว"></div>
+      <figcaption>จอ TV หน้าร้าน เวลา 18:02</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>8</b>นั่งโต๊ะแล้ว<time>18:10</time></p>
+    <h2>สั่งอาหารจากโต๊ะผ่าน LINE</h2>
+    <span class="plan">แพ็กเกจ Professional ขึ้นไป</span>
+    <ul>
+      <li>หลังเช็คอิน ลูกค้ากด “สั่งอาหาร / เครื่องดื่ม” เลือกเมนู ใส่จำนวน แล้วส่งออเดอร์</li>
+      <li>มีปุ่ม “เรียกพนักงาน” และ “เช็คบิล” ในหน้าเดียวกัน</li>
+      <li>เมนูที่หมดขึ้นว่า “หมด” และกดสั่งไม่ได้</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> ออเดอร์เข้าหน้ารับออเดอร์ของร้านพร้อมบอกโต๊ะ รายการอาหารและราคาร้านตั้งเอง</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="phone"><img src="../../public/images/product/restaurant-flow/rf-liff-order.webp" alt="หน้าสั่งอาหาร เสิร์ฟที่โต๊ะ 3 เลือกต้มยำกุ้ง 2 รายการ รวม 440 บาท"></div>
+      <figcaption>หน้าสั่งอาหารของโต๊ะ 3</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="step">
+  <div class="say">
+    <p class="tag"><b>9</b>หลังใช้บริการ<time>หลังมื้อ</time></p>
+    <h2>ข้อความขอบคุณ และชวนกลับมาอีก</h2>
+    <ul>
+      <li>เมื่อร้านปิดคิวว่าให้บริการเสร็จ LINE ส่งข้อความขอบคุณให้ลูกค้า</li>
+      <li>มีปุ่ม “ให้คะแนนร้าน” และ “จองครั้งถัดไป” กดแล้วกลับมาที่หน้าจองเดิม</li>
+    </ul>
+    <p class="shop"><b>ฝั่งร้าน</b> เลือกเปิดใช้ได้ทุกแพ็กเกจ ตั้งได้ว่าจะส่งหลังเสร็จกี่นาที ปุ่มให้คะแนนจะแสดงเมื่อร้านใส่ลิงก์รีวิว Google ของร้าน</p>
+  </div>
+  <div class="shots">
+    <figure>
+      <div class="chat">
+        <div class="bar"><i>ค</i>ครัวคุณแม่</div>
+        <div class="talk">
+          <img class="card" src="../../public/images/product/restaurant-flow/rf-line-thanks.webp" alt="การ์ด LINE ขอบคุณที่มาใช้บริการ พร้อมปุ่มให้คะแนนร้านและจองครั้งถัดไป">
+        </div>
+      </div>
+      <figcaption>การ์ดขอบคุณหลังใช้บริการ</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="settings">
+  <h2>สิ่งที่ร้านตั้งค่าเองได้จากหลังร้าน</h2>
+  <dl>
+    <dt>บริการและเวลาต่อรอบ</dt><dd>เช่น โต๊ะ 2 ที่นั่ง 90 นาที โต๊ะ 6-8 ที่นั่ง 120 นาที คิวหน้าร้าน</dd>
+    <dt>โต๊ะและโซน</dt><dd>ชื่อโต๊ะ จำนวนที่นั่ง โซน ใส่รูปโต๊ะและผังร้านให้ลูกค้าดูได้</dd>
+    <dt>วันเวลาเปิดรับจอง</dt><dd>เวลาทำการรายวัน วันหยุด และระยะที่ให้จองล่วงหน้า</dd>
+    <dt>คิวที่ต้องรอร้านยืนยัน</dt><dd>เลือกได้ว่าบริการไหนต้องให้ร้านกดยืนยันก่อน ลูกค้าจะได้รับแจ้งผลใน LINE</dd>
+    <dt>จำกัดการจอง</dt><dd>ให้ลูกค้าหนึ่งคนจองได้วันละหนึ่งคิว</dd>
+    <dt>การเตือนก่อนถึงคิว</dt><dd>เปิดหรือปิด และจำนวนนาทีที่เตือนล่วงหน้า</dd>
+    <dt>Rich Menu และจอ TV</dt><dd>ปุ่ม สี ข้อความของเมนู และหน้าตาของจอคิวหน้าร้าน</dd>
+  </dl>
+</section>
+
+<section class="next">
+  <h2>ลองจองเองได้ โดยไม่ต้องสมัคร</h2>
+  <p>หน้าทดลองของร้านอาหารเดินตามขั้นตอนเดียวกับในเอกสารนี้ เปิดได้จากมือถือ</p>
+  <p class="url">queuebooking.com/sandbox-demo/restaurant</p>
+</section>
+
+<p class="source">ภาพหน้าจองใน LINE หน้าสั่งอาหาร และจอ TV ถ่ายจากระบบ QueueBooking เมื่อวันที่ 30 พ.ย. 2569 การ์ด LINE และ Rich Menu วาดจากชุดคำสั่งเดียวกับที่ระบบใช้ส่งเข้า LINE กรอบห้องแชตรอบการ์ดเป็นภาพประกอบของเอกสาร ชื่อร้าน ชื่อลูกค้า เบอร์โทร และรายการอาหารเป็นข้อมูลตัวอย่าง · QueueBooking โดย บริษัท โก อะลอง จำกัด</p>
+
+</main>
+</body>
+</html>

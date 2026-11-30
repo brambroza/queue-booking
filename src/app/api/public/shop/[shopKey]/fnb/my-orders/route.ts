@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
 import { resolveLiffCaller } from '@/lib/line/liff-identity';
 import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
+import { sweepScheduledFnbOrders } from '@/lib/fnb/release';
 
 const schema = z.object({
   line_user_id: z.string().min(1).max(64).optional(),
@@ -63,5 +64,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     console.error('[fnb_my_orders_failed]', error.message);
     return NextResponse.json({ data: [], requests: [] });
   }
-  return NextResponse.json({ data: data ?? [], requests: requests ?? [] });
+
+  let orders = (data ?? []) as Array<{ id: string; status: string } & Record<string, unknown>>;
+  // Only a shop that takes pre-orders ever has these; the standard flow skips all of this.
+  if (orders.some((o) => o.status === 'scheduled')) {
+    const swept = await sweepScheduledFnbOrders(admin, { shopId: shop.id, bookingId: parsed.data.booking_id });
+    if (swept.released + swept.cancelled > 0) {
+      const { data: fresh } = await admin.from('fnb_orders').select('id,status').eq('shop_id', shop.id).eq('booking_id', parsed.data.booking_id).eq('is_deleted', false);
+      const statusById = new Map(((fresh ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]));
+      orders = orders.map((o) => ({ ...o, status: statusById.get(o.id) ?? o.status }));
+    }
+  }
+  // Paid marker (202611300001), read apart so an older database still lists the orders.
+  if (orders.length > 0) {
+    const { data: paidRows, error: paidError } = await admin
+      .from('fnb_orders')
+      .select('id,paid_at')
+      .eq('shop_id', shop.id)
+      .eq('booking_id', parsed.data.booking_id)
+      .eq('is_deleted', false);
+    if (!paidError) {
+      const paid = new Set(((paidRows ?? []) as Array<{ id: string; paid_at: string | null }>).filter((r) => r.paid_at).map((r) => r.id));
+      if (paid.size > 0) orders = orders.map((o) => (paid.has(o.id) ? { ...o, paid: true } : o));
+    }
+  }
+  return NextResponse.json({ data: orders, requests: requests ?? [] });
 }

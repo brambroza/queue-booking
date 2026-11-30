@@ -7,7 +7,7 @@ import { pushMessage } from '@/lib/line/client';
 import { bookingConfirmFlex } from '@/lib/line/messages';
 import { assertFeatureQuota, SubscriptionInactiveError, SubscriptionQuotaError } from '@/lib/subscription/enforcement';
 import { subscriptionErrorResponse } from '@/lib/subscription/response';
-import { monthBounds } from '@/lib/subscription/usage';
+import { excludeFromQuota, getQuotaExcludedServiceId, monthBounds } from '@/lib/subscription/usage';
 import { quotaPeriod } from '@/lib/subscription/quota-alerts';
 import { safeNotifyQuotaExceeded, safeNotifyQuotaThreshold } from '@/lib/subscription/quota-alerts-server';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
@@ -171,13 +171,18 @@ export async function POST(req: Request) {
 
     const bounds = monthBounds(payload.booking_date);
     if (!bounds) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง: booking_date' }, { status: 400 });
-    const { count: monthlyCount, error: monthlyError } = await supabase
-      .from('bookings')
-      .select('id', { count: 'exact', head: true })
-      .eq('shop_id', profile.shop_id)
-      .eq('is_deleted', false)
-      .gte('booking_date', bounds.from)
-      .lte('booking_date', bounds.to);
+    // null unless a super_admin excluded pickup bookings from this shop's quota.
+    const quotaExcludedServiceId = await getQuotaExcludedServiceId(profile.shop_id).catch(() => null);
+    const { count: monthlyCount, error: monthlyError } = await excludeFromQuota(
+      supabase
+        .from('bookings')
+        .select('id', { count: 'exact', head: true })
+        .eq('shop_id', profile.shop_id)
+        .eq('is_deleted', false)
+        .gte('booking_date', bounds.from)
+        .lte('booking_date', bounds.to),
+      quotaExcludedServiceId,
+    );
     // A failed count must not read as "0 used" — that silently disables the quota.
     if (monthlyError) {
       console.error('[bookings] monthly quota count failed', monthlyError.message);
