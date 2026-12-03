@@ -7,6 +7,7 @@ import { CustomerGuideCard } from '@/components/line-settings/customer-guide-car
 import { OwnerLineCard } from '@/components/line-settings/owner-line-card';
 import { LineQuotaCard } from '@/components/line-settings/line-quota-card';
 import { LiffAutoCard } from '@/components/line-settings/liff-auto-card';
+import { LiffThemeCard } from '@/components/line-settings/liff-theme-card';
 import { WebhookAutoStatus, type WebhookAutoResult } from '@/components/line-settings/webhook-auto-status';
 import { useToast } from '@/components/ui/toast';
 import { track } from '@/lib/analytics/track';
@@ -310,6 +311,8 @@ export default function LineSettingsPage() {
       <LineQuotaCard />
 
       <OwnerLineCard />
+
+      <LiffThemeCard />
 
       <CustomerGuideCard refreshKey={guideKey} />
 

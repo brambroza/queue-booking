@@ -1,4 +1,4 @@
-import { createTheme, type Theme } from '@mui/material/styles';
+import { alpha, createTheme, type Theme } from '@mui/material/styles';
 import {
   brand,
   neutral,
@@ -11,24 +11,45 @@ import {
   type ColorMode,
 } from './tokens';
 
+/** Optional per-scope overrides — used by LIFF to apply a shop's own colour and font. */
+export type AppThemeOverrides = {
+  /** Replaces the brand green everywhere the theme uses it (buttons, hover, selection, glow). */
+  primary?: { main: string; light: string; dark: string; contrastText: string };
+  /** Full CSS `font-family` value. */
+  fontFamily?: string;
+};
+
 /**
  * สร้าง MUI theme ตามโหมดสี (light/dark)
  * component overrides ทำครั้งเดียวที่นี่ ให้ทั้งระบบดูพรีเมียมและสม่ำเสมอ
+ *
+ * @param mode - โหมดสี
+ * @param overrides - สี/ฟอนต์เฉพาะ scope (เช่น ธีม LIFF ของร้าน); ไม่ส่ง = ธีมระบบเดิมทุกค่า
  */
-export function createAppTheme(mode: ColorMode): Theme {
+export function createAppTheme(mode: ColorMode, overrides: AppThemeOverrides = {}): Theme {
   const isDark = mode === 'dark';
-  const surface = isDark ? darkSurface : lightSurface;
-  const shadow = isDark ? shadowDark : shadowLight;
+  const custom = overrides.primary;
+  const baseSurface = isDark ? darkSurface : lightSurface;
+  const baseShadow = isDark ? shadowDark : shadowLight;
+  // Tints derived from the brand colour; with a shop colour they must follow it, not stay green.
+  const surface = custom
+    ? { ...baseSurface, hover: alpha(custom.main, 0.06), selected: alpha(custom.main, 0.12) }
+    : baseSurface;
+  const shadow = custom ? { ...baseShadow, brand: `0 8px 24px ${alpha(custom.main, isDark ? 0.4 : 0.28)}` } : baseShadow;
+  const primary = custom ?? {
+    main: isDark ? brand[400] : brand[500],
+    light: isDark ? brand[300] : brand[400],
+    dark: isDark ? brand[500] : brand[700],
+    contrastText: isDark ? '#04140c' : '#ffffff',
+  };
+  const selectedText = custom ? (isDark ? custom.light : custom.dark) : isDark ? brand[300] : brand[600];
+  const inputHoverBorder = custom ? custom.light : brand[400];
+  const selectionBg = custom ? alpha(custom.main, isDark ? 0.35 : 0.18) : isDark ? 'rgba(46,195,124,0.35)' : 'rgba(18,168,98,0.18)';
 
   return createTheme({
     palette: {
       mode,
-      primary: {
-        main: isDark ? brand[400] : brand[500],
-        light: isDark ? brand[300] : brand[400],
-        dark: isDark ? brand[500] : brand[700],
-        contrastText: isDark ? '#04140c' : '#ffffff',
-      },
+      primary,
       success: { main: status.success },
       warning: { main: status.warning },
       error: { main: status.error },
@@ -44,7 +65,7 @@ export function createAppTheme(mode: ColorMode): Theme {
     },
     shape: { borderRadius: radius.md },
     typography: {
-      fontFamily: 'var(--font-sans), ui-sans-serif, system-ui, sans-serif',
+      fontFamily: overrides.fontFamily ?? 'var(--font-sans), ui-sans-serif, system-ui, sans-serif',
       h1: { fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.15 },
       h2: { fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.18 },
       h3: { fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.2 },
@@ -62,7 +83,7 @@ export function createAppTheme(mode: ColorMode): Theme {
           ':root': { colorScheme: mode },
           body: { backgroundColor: surface.bg, color: surface.text },
           '::selection': {
-            backgroundColor: isDark ? 'rgba(46,195,124,0.35)' : 'rgba(18,168,98,0.18)',
+            backgroundColor: selectionBg,
           },
           // scrollbar ให้เข้ากับโทน
           '*::-webkit-scrollbar': { width: 10, height: 10 },
@@ -139,7 +160,7 @@ export function createAppTheme(mode: ColorMode): Theme {
             borderRadius: radius.md,
             '&.Mui-selected': {
               backgroundColor: surface.selected,
-              color: isDark ? brand[300] : brand[600],
+              color: selectedText,
               '&:hover': { backgroundColor: surface.selected },
             },
             '&:hover': { backgroundColor: surface.hover },
@@ -154,7 +175,7 @@ export function createAppTheme(mode: ColorMode): Theme {
             backgroundColor: isDark ? 'rgba(255,255,255,0.02)' : neutral[0],
             '& .MuiOutlinedInput-notchedOutline': { borderColor: surface.divider },
             '&:hover .MuiOutlinedInput-notchedOutline': {
-              borderColor: isDark ? brand[400] : brand[400],
+              borderColor: inputHoverBorder,
             },
           },
         },

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คู่มือตั้งค่า LINE OA แบบใหม่ (6 ขั้น) QueueBooking</title>
+<style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+/* One tall picture (1080px wide) that shows a shop owner how to connect a LINE OA
+   the new way: paste token + secret (webhook set by the system) and paste the
+   LINE Login channel ID + secret (both LIFF apps created by the system).
+   Read on a phone, fitted to the screen, so nothing is smaller than 24px.
+   Rebuild with docs/guides/build-line-setup-infographic.sh. */
+:root{
+  --ink:#14211a; --muted:#56665d; --line:#d7e3db; --bg:#f3f8f5; --card:#ffffff;
+  --brand:#0e9f5a; --brand-deep:#0a6b3d; --brand-soft:#e2f4ea; --gold:#f6c343;
+  --line-green:#06c755; --blue:#1b5aa6; --blue-soft:#e6effa; --amber:#8a4b00; --amber-soft:#fdf1dc;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1080px;background:var(--bg);font-family:'Kanit',sans-serif;color:var(--ink);font-size:28px;line-height:1.4}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+ul,ol{list-style:none}
+.poster{padding:36px 36px 30px;display:flex;flex-direction:column;gap:22px}
+
+header{background:var(--brand-deep);color:#fff;border-radius:36px;padding:32px 40px 34px;position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-110px;top:-120px;width:420px;height:420px;border-radius:50%;background:var(--brand);opacity:.45}
+header > *{position:relative;z-index:1}
+.brandline{display:flex;align-items:center;gap:18px}
+.brandline img{width:84px;height:84px;border-radius:50%;background:#fff;flex:none}
+.brandline b{display:block;font-size:34px;line-height:1.15}
+.brandline span{display:block;font-size:24px;opacity:.9}
+header h1{font-size:66px;line-height:1.15;margin-top:18px;letter-spacing:-.01em}
+header h1 em{font-style:normal;color:var(--gold)}
+header p{font-size:29px;margin-top:8px;opacity:.95}
+.pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.pills span{background:rgba(255,255,255,.16);border:1.5px solid rgba(255,255,255,.4);border-radius:999px;padding:7px 20px;font-size:25px}
+
+/* what you need */
+.need{background:var(--card);border:1.5px solid var(--line);border-radius:30px;padding:20px 28px 22px}
+.need h2{font-size:32px}
+.need ul{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;margin-top:12px}
+.need li{display:flex;gap:12px;align-items:flex-start;background:var(--bg);border-radius:18px;padding:10px 16px;font-size:26px;line-height:1.3}
+.need li svg{flex:none;width:28px;height:28px;margin-top:5px}
+
+/* steps */
+.step{display:grid;grid-template-columns:92px 1fr;gap:20px;background:var(--card);border:1.5px solid var(--line);border-radius:30px;padding:22px 26px 24px;position:relative}
+.step .n{width:92px;height:92px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;font-size:48px;display:grid;place-items:center;line-height:1}
+.step.auto{border:3px solid var(--brand)}
+.step.auto .n{background:var(--brand-deep)}
+.step .where{position:absolute;right:26px;top:-18px;font-size:23px;font-weight:700;border-radius:999px;padding:4px 18px;line-height:1.3}
+.where.line{background:var(--line-green);color:#fff}
+.where.dev{background:var(--ink);color:#fff}
+.where.portal{background:var(--brand-deep);color:#fff}
+.step h2{font-size:34px;line-height:1.25;margin-top:4px}
+.step h2 small{display:block;font-size:25px;font-weight:400;color:var(--muted);margin-top:2px}
+.acts{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.acts li{display:flex;gap:12px;align-items:flex-start;font-size:27px;line-height:1.35}
+.acts li::before{content:"";flex:none;width:14px;height:14px;border-radius:50%;background:var(--brand);margin-top:15px}
+.acts b{font-weight:700}
+.chip{display:inline-block;background:var(--blue-soft);color:var(--blue);border-radius:12px;padding:1px 14px;font-weight:700;white-space:nowrap}
+.auto-note{margin-top:14px;display:flex;gap:14px;align-items:flex-start;background:var(--brand-soft);border-radius:20px;padding:12px 18px;font-size:26px;line-height:1.35;color:var(--brand-deep)}
+.auto-note svg{flex:none;width:34px;height:34px;margin-top:4px}
+.auto-note b{font-weight:700}
+.warn{margin-top:12px;display:flex;gap:12px;align-items:flex-start;background:var(--amber-soft);color:var(--amber);border-radius:20px;padding:10px 18px;font-size:25px;line-height:1.35}
+.warn svg{flex:none;width:30px;height:30px;margin-top:5px}
+.fields{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{background:var(--bg);border:1.5px dashed #b9cdc1;border-radius:18px;padding:10px 16px}
+.field span{display:block;font-size:23px;color:var(--muted);line-height:1.2}
+.field b{display:block;font-size:27px;line-height:1.3;margin-top:2px}
+.toggles{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tg{display:flex;justify-content:space-between;align-items:center;background:var(--bg);border-radius:18px;padding:10px 18px;font-size:26px}
+.tg i{font-style:normal;font-weight:700;border-radius:999px;padding:2px 16px;font-size:24px}
+.tg i.on{background:var(--brand);color:#fff}
+.tg i.off{background:#c9d3cd;color:#2b3a31}
+
+/* done */
+.done{background:var(--brand);color:#fff;border-radius:32px;padding:24px 34px 26px}
+.done h2{font-size:42px;line-height:1.2}
+.done p{font-size:27px;line-height:1.4;margin-top:8px;opacity:.95}
+.done .row{display:flex;gap:16px;margin-top:16px;flex-wrap:wrap;align-items:center}
+.done .url{display:inline-block;background:#fff;color:var(--brand-deep);font-weight:700;font-size:30px;border-radius:999px;padding:6px 26px}
+.done .or{font-size:26px;opacity:.95}
+footer{display:flex;justify-content:space-between;gap:20px;color:var(--muted);font-size:24px;line-height:1.3;padding:0 6px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="tick" viewBox="0 0 26 26"><circle cx="13" cy="13" r="13" fill="#0e9f5a"/><path d="M7.2 13.4l3.9 3.9 7.8-8.2" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="#0a6b3d"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 3 2 21h20z" fill="#f0a500"/><path d="M12 9v5.5M12 17.4v.4" stroke="#3b2c00" stroke-width="2.4" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="poster" id="poster">
+  <header>
+    <div class="brandline">
+      <img src="../../public/apple-touch-icon.png" alt="">
+      <div><b>QueueBooking</b><span>ระบบจองคิวผ่าน LINE OA</span></div>
+    </div>
+    <h1>เชื่อม LINE OA <em>แบบใหม่</em><br>ง่ายขึ้น ไม่ต้องพิมพ์ URL เอง</h1>
+    <p>แค่คัดลอก 4 ค่าจาก LINE มาวางใน Portal ระบบตั้ง Webhook และสร้าง LIFF ให้อัตโนมัติ</p>
+    <div class="pills"><span>6 ขั้นตอน</span><span>ประมาณ 15 นาที</span><span>ทำบนคอมพิวเตอร์</span></div>
+  </header>
+
+  <section class="need">
+    <h2>สิ่งที่ต้องมีก่อนเริ่ม</h2>
+    <ul>
+      <li><svg><use href="#tick"/></svg><span>บัญชี LINE ส่วนตัว (ใช้ล็อกอิน LINE Business ID)</span></li>
+      <li><svg><use href="#tick"/></svg><span>บัญชีร้านใน QueueBooking ที่ล็อกอิน Portal ได้</span></li>
+      <li><svg><use href="#tick"/></svg><span>ชื่อร้าน และเวลาเปิด-ปิด ที่ตั้งไว้ใน Portal แล้ว</span></li>
+      <li><svg><use href="#tick"/></svg><span>เปิด 2 หน้าต่างคู่กัน: LINE Developers กับ Portal</span></li>
+    </ul>
+  </section>
+
+  <section class="step">
+    <span class="where line">LINE OA Manager</span>
+    <div class="n">1</div>
+    <div>
+      <h2>สร้าง LINE Official Account <small>manager.line.biz</small></h2>
+      <ol class="acts">
+        <li><span>กด <b>สร้างบัญชี LINE Official Account</b> กรอกชื่อร้าน ประเภทธุรกิจ อีเมล</span></li>
+        <li><span>ถ้าร้านมี LINE OA อยู่แล้ว ข้ามไปขั้นที่ 2 ได้เลย</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="where line">LINE OA Manager</span>
+    <div class="n">2</div>
+    <div>
+      <h2>เปิด Messaging API <small>ตั้งค่า → Messaging API</small></h2>
+      <ol class="acts">
+        <li><span>กด <b>เปิดใช้งาน Messaging API</b> แล้วตั้งชื่อ <b>Provider</b> เป็นชื่อร้าน (จำชื่อนี้ไว้ ใช้ในขั้นที่ 5)</span></li>
+        <li><span>หน้าเดียวกัน ไปที่ <b>ตั้งค่าการตอบกลับ</b> แล้วตั้งสวิตช์ตามนี้</span></li>
+      </ol>
+      <div class="toggles">
+        <div class="tg"><span>แชท</span><i class="on">เปิด</i></div>
+        <div class="tg"><span>Webhook</span><i class="on">เปิด</i></div>
+        <div class="tg"><span>ข้อความตอบกลับอัตโนมัติ</span><i class="off">ปิด</i></div>
+        <div class="tg"><span>ข้อความทักทายเพื่อนใหม่</span><i class="on">เปิด</i></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="where dev">LINE Developers</span>
+    <div class="n">3</div>
+    <div>
+      <h2>คัดลอก 2 ค่าจาก Messaging API channel <small>developers.line.biz → Provider ของร้าน → channel ของ OA</small></h2>
+      <div class="fields">
+        <div class="field"><span>แท็บ Basic settings</span><b>Channel secret</b></div>
+        <div class="field"><span>แท็บ Messaging API → กด Issue</span><b>Channel access token (long-lived)</b></div>
+      </div>
+      <div class="warn"><svg><use href="#warn"/></svg><span>ค่าทั้งสองเป็นความลับของร้าน ไม่ส่งให้ใครทางแชท ไม่ถ่ายรูปหน้าจอที่เห็นค่าเต็ม</span></div>
+    </div>
+  </section>
+
+  <section class="step auto">
+    <span class="where portal">Portal</span>
+    <div class="n">4</div>
+    <div>
+      <h2>วางค่าใน Portal แล้วกดบันทึก <small>Portal → LINE Settings → ข้อมูลเชื่อมต่อ LINE OA</small></h2>
+      <ol class="acts">
+        <li><span>วาง <span class="chip">Channel Access Token</span> และ <span class="chip">Channel Secret</span> จากขั้นที่ 3</span></li>
+        <li><span>กด <b>บันทึก</b> แล้วรอดูเครื่องหมาย ✓ 3 บรรทัดใต้ Webhook URL</span></li>
+      </ol>
+      <div class="auto-note"><svg><use href="#bolt"/></svg><span><b>ระบบทำให้เอง:</b> ตั้ง Webhook URL ใน LINE, ตรวจว่า Use webhook เปิดอยู่ และให้ LINE ยิงทดสอบ ไม่ต้องคัดลอก URL ไปวางใน LINE อีกแล้ว</span></div>
+      <div class="warn"><svg><use href="#warn"/></svg><span>ถ้าขึ้น ✕ "ยังไม่ได้เปิด Use webhook" ให้กลับไปเปิดสวิตช์ Webhook ในขั้นที่ 2 แล้วกดปุ่ม <b>ตั้งค่า Webhook ให้อัตโนมัติ</b> อีกครั้ง</span></div>
+    </div>
+  </section>
+
+  <section class="step auto">
+    <span class="where dev">LINE Developers + Portal</span>
+    <div class="n">5</div>
+    <div>
+      <h2>สร้าง LINE Login channel แล้วให้ระบบสร้าง LIFF <small>developers.line.biz → Provider เดิม → Create a new channel</small></h2>
+      <ol class="acts">
+        <li><span>เลือก <b>LINE Login</b> ตั้งชื่อ เลือก App type <b>Web app</b> แล้วกดสร้าง</span></li>
+        <li><span>คัดลอก <span class="chip">Channel ID</span> และ <span class="chip">Channel secret</span> จากแท็บ Basic settings</span></li>
+        <li><span>ใน Portal หน้าเดียวกัน การ์ด <b>สร้าง LIFF อัตโนมัติ</b> วางค่าทั้งสอง แล้วกด <b>สร้าง LIFF ให้อัตโนมัติ</b></span></li>
+      </ol>
+      <div class="auto-note"><svg><use href="#bolt"/></svg><span><b>ระบบทำให้เอง:</b> สร้าง LIFF 2 ตัว (จองคิว + สมาชิก) พร้อม Endpoint และ Scope ที่ถูกต้อง แล้วบันทึก LIFF ID ให้ ไม่เก็บ Channel secret ไว้</span></div>
+      <div class="warn"><svg><use href="#warn"/></svg><span>LINE Login channel ต้องอยู่ใน <b>Provider เดียวกับ LINE OA</b> เท่านั้น คนละ Provider ระบบจะส่งข้อความหาลูกค้าไม่ถึง</span></div>
+    </div>
+  </section>
+
+  <section class="step">
+    <span class="where portal">Portal + มือถือ</span>
+    <div class="n">6</div>
+    <div>
+      <h2>เผยแพร่ Rich Menu แล้วลองจองเอง <small>Portal → Rich Menu</small></h2>
+      <ol class="acts">
+        <li><span>เลือกประเภทธุรกิจและแบบเมนู กด <b>เผยแพร่</b> ส่งเมนูเข้า LINE OA</span></li>
+        <li><span>มือถือ: แอดเพื่อน LINE OA ของร้าน กดเมนู <b>จองคิว</b> เลือกบริการ วัน เวลา แล้วยืนยัน</span></li>
+        <li><span>กลับมาที่ Portal หน้า <b>การจอง</b> ต้องเห็นคิวที่เพิ่งจอง ลองกด <b>เรียกคิว</b> ให้ LINE เด้งที่มือถือ</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="done">
+    <h2>ติดตรงไหน ให้ทีมงานตั้งค่าให้ฟรี</h2>
+    <p>แอดเพื่อน LINE ทีมแอดมิน บอกชื่อร้าน ทีมงานช่วยเชื่อม LINE OA ให้ทีละขั้นจนใช้งานได้ หรือเปิดคู่มือฉบับเต็มที่ลิงก์ด้านล่าง</p>
+    <div class="row"><span class="url">queuebooking.com/docs/line-setup-guide.pdf</span><span class="or">ปุ่ม "ให้แอดมินช่วยตั้งค่า" อยู่บนสุดของหน้า LINE Settings</span></div>
+  </section>
+
+  <footer>
+    <span>คู่มือ ณ ธันวาคม 2569 · หน้าจอ LINE อาจเปลี่ยนตามเวอร์ชัน</span>
+    <span>บริษัท โก อะลอง จำกัด</span>
+  </footer>
+</div>
+</body>
+</html>

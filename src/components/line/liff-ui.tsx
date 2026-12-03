@@ -16,7 +16,8 @@ import { alpha, useTheme, type Theme } from '@mui/material/styles';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
-import { lineGreen, shadowLight } from '@/theme/tokens';
+import { lineGreen } from '@/theme/tokens';
+import { useLiffBranding } from '@/components/line/liff-theme-scope';
 
 /** Width of the LIFF column — a phone screen, centred when opened on desktop. */
 const LIFF_MAX_WIDTH = 480;
@@ -30,7 +31,8 @@ export function brandGradient(primaryLight: string, primaryDark: string) {
 }
 
 /**
- * Page frame for every LIFF screen: shop header on a white bar, then the
+ * Page frame for every LIFF screen: shop header (logo or initial at the top
+ * left, on a white or shop-coloured bar per the shop's LIFF theme), then the
  * screen content stacked in a single phone-width column.
  */
 export function LiffShell({
@@ -47,14 +49,19 @@ export function LiffShell({
   const theme = useTheme();
   const name = shopName?.trim() || 'ร้านค้า';
   const subtitle = [name, branchName?.trim()].filter(Boolean).join(' · ');
+  const { theme: liffTheme, logoUrl } = useLiffBranding();
+  const logo = liffTheme.show_logo ? logoUrl : null;
+  const brandHeader = liffTheme.header === 'brand';
+  const logoRadius = liffTheme.logo_shape === 'circle' ? '50%' : '12px';
   return (
     <Box component="main" sx={{ minHeight: '100dvh', bgcolor: 'background.default', pb: 4 }}>
       <Box
         component="header"
         sx={{
-          bgcolor: 'background.paper',
+          bgcolor: brandHeader ? 'primary.main' : 'background.paper',
+          color: brandHeader ? 'primary.contrastText' : 'text.primary',
           borderBottom: 1,
-          borderColor: 'divider',
+          borderColor: brandHeader ? 'transparent' : 'divider',
         }}
       >
         <Stack
@@ -63,22 +70,36 @@ export function LiffShell({
           spacing={1.5}
           sx={{ maxWidth: LIFF_MAX_WIDTH, mx: 'auto', px: 2, py: 1.5 }}
         >
+          {/* A logo that fails to load falls back to the initial (Avatar renders its children). */}
           <Avatar
             variant="rounded"
+            src={logo ?? undefined}
+            alt={logo ? name : undefined}
+            slotProps={{ img: { style: { objectFit: 'contain' } } }}
             sx={{
               width: 40,
               height: 40,
-              borderRadius: '12px',
+              borderRadius: logoRadius,
               fontWeight: 800,
               fontSize: 15,
               color: theme.palette.primary.contrastText,
-              background: brandGradient(theme.palette.primary.light, theme.palette.primary.dark),
+              ...(logo
+                ? { bgcolor: '#fff', border: 1, borderColor: brandHeader ? 'transparent' : 'divider' }
+                : {
+                    background: brandGradient(theme.palette.primary.light, theme.palette.primary.dark),
+                    // On a shop-coloured bar the gradient tile would vanish; outline it.
+                    boxShadow: brandHeader ? `0 0 0 1.5px ${alpha(theme.palette.primary.contrastText, 0.45)}` : 'none',
+                  }),
             }}
           >
             {name.slice(0, 1).toUpperCase()}
           </Avatar>
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, display: 'block' }} noWrap>
+            <Typography
+              variant="caption"
+              sx={{ fontWeight: 500, display: 'block', color: brandHeader ? 'inherit' : 'text.secondary', opacity: brandHeader ? 0.85 : 1 }}
+              noWrap
+            >
               {subtitle}
             </Typography>
             <Typography variant="h6" sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2 }} noWrap>
@@ -94,7 +115,7 @@ export function LiffShell({
               fontSize: 11,
               fontWeight: 600,
               color: lineGreen,
-              bgcolor: alpha(lineGreen, 0.1),
+              bgcolor: brandHeader ? 'rgba(255,255,255,0.94)' : alpha(lineGreen, 0.1),
             }}
           >
             LINE
@@ -480,7 +501,7 @@ export function SlotButton({
         borderColor: selected ? 'primary.main' : past ? 'divider' : disabled ? 'transparent' : 'divider',
         bgcolor: selected ? 'primary.main' : past ? 'transparent' : disabled ? 'grey.100' : 'background.paper',
         color: selected ? 'primary.contrastText' : disabled ? 'text.disabled' : 'text.primary',
-        boxShadow: selected ? shadowLight.brand : 'none',
+        boxShadow: selected ? (t) => `0 8px 24px ${alpha(t.palette.primary.main, 0.28)}` : 'none',
         '&:hover': { bgcolor: selected ? 'primary.dark' : 'action.hover' },
         '&.Mui-disabled': { color: 'text.disabled', cursor: 'not-allowed', pointerEvents: 'auto' },
       }}
