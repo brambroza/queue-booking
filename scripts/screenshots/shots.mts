@@ -13,6 +13,7 @@ import { FNB_ORDER_GUIDE } from './shots-fnb-order.mts';
 import { FNB_OPTIONS } from './shots-fnb-options.mts';
 import { PAYMENT_GUIDE } from './shots-payment.mts';
 import { RESTAURANT_FLOW } from './shots-restaurant-flow.mts';
+import { SHOP_ORDER_GUIDE } from './shots-shop-order-guide.mts';
 import { SIGNAGE_SCENES } from './shots-signage-scenes.mts';
 
 export type ShotKind = 'portal' | 'liff' | 'display';
@@ -294,6 +295,7 @@ export const SHOTS: Shot[] = [
   ...BLOG_SERVICES,
   ...RESTAURANT_FLOW,
   ...FNB_OPTIONS,
+  ...SHOP_ORDER_GUIDE,
   { name: 'portal-dashboard', kind: 'portal', path: '/portal/dashboard', viewport: DESKTOP },
   { name: 'portal-queue-board', kind: 'portal', path: '/portal/queue-board', viewport: DESKTOP },
   { name: 'portal-bookings', kind: 'portal', path: '/portal/bookings', viewport: DESKTOP_TALL, clipSelector: PORTAL_CONTENT },

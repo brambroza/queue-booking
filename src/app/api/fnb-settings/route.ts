@@ -45,7 +45,8 @@ export async function GET() {
  *
  * The optional switches depend on each other, and the checks run against the
  * stored value merged with this request: pickup needs a pickup service, paying
- * in LIFF needs the shop's PromptPay id, and "must prepay" needs paying in LIFF.
+ * in LIFF needs the shop's PromptPay id, "must prepay" needs paying in LIFF,
+ * and ordering right after booking needs pre-order or pickup.
  */
 export async function PATCH(req: Request) {
   try {
@@ -62,6 +63,7 @@ export async function PATCH(req: Request) {
       input.fnb_pay_enabled === true ||
       input.fnb_preorder_require_prepay === true ||
       input.fnb_photo_menu_enabled === true ||
+      input.fnb_order_at_booking_enabled === true ||
       input.fnb_auto_bestseller_enabled === true;
     if (turnsOn) await assertFnbPlan(supabase, shopId);
 
@@ -103,6 +105,10 @@ export async function PATCH(req: Request) {
           return NextResponse.json({ error: 'กรุณาตั้งค่าพร้อมเพย์ของร้านที่หน้า "ตั้งค่าการชำระเงิน" ก่อนเปิดชำระค่าอาหารในระบบ' }, { status: 400 });
         }
       }
+      // Ordering right after booking opens the pre-order menu, so one kind of pre-order must be on.
+      if (input.fnb_order_at_booking_enabled === true && !next.preorderEnabled && !(next.pickupEnabled && next.pickupServiceId)) {
+        return NextResponse.json({ error: 'ต้องเปิด "ให้ลูกค้าที่จองโต๊ะสั่งอาหารล่วงหน้า" หรือ "มารับเอง" ก่อน จึงจะเปิดข้อนี้ได้' }, { status: 400 });
+      }
       // "Must prepay" without a way to pay would block every pre-order.
       if (next.requirePrepay && !next.payEnabled) {
         if (input.fnb_preorder_require_prepay === true) {
@@ -120,6 +126,7 @@ export async function PATCH(req: Request) {
       if (input.fnb_preorder_lead_minutes !== undefined) update.fnb_preorder_lead_minutes = input.fnb_preorder_lead_minutes;
       // Display only: no dependency on the other switches.
       if (input.fnb_photo_menu_enabled !== undefined) update.fnb_photo_menu_enabled = input.fnb_photo_menu_enabled;
+      if (input.fnb_order_at_booking_enabled !== undefined) update.fnb_order_at_booking_enabled = input.fnb_order_at_booking_enabled;
       if (input.fnb_auto_bestseller_enabled !== undefined) update.fnb_auto_bestseller_enabled = input.fnb_auto_bestseller_enabled;
       if (input.fnb_bestseller_top !== undefined) update.fnb_bestseller_top = input.fnb_bestseller_top;
       if (input.fnb_bestseller_days !== undefined) update.fnb_bestseller_days = input.fnb_bestseller_days;
@@ -133,7 +140,7 @@ export async function PATCH(req: Request) {
       .eq('id', shopId);
     if (error) {
       console.error('[fnb_settings_update_failed]', error.message);
-      // 42703 = column missing: the optional switches ship in migration 202611300001.
+      // 42703 = column missing: the optional switches ship in migrations 202611300001 and 202612040001.
       const notMigrated = touchesOptions && (error.code === '42703' || error.code === 'PGRST204');
       return NextResponse.json(
         { error: notMigrated ? 'ระบบยังไม่พร้อมสำหรับตัวเลือกนี้ กรุณาติดต่อผู้ดูแลระบบ' : 'บันทึกการตั้งค่าไม่สำเร็จ' },

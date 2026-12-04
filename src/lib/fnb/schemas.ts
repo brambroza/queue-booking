@@ -159,6 +159,7 @@ export const fnbOptionsPatchSchema = z
     fnb_preorder_require_prepay: z.boolean().optional(),
     fnb_preorder_lead_minutes: z.coerce.number().int().min(0).max(180).optional(),
     fnb_photo_menu_enabled: z.boolean().optional(),
+    fnb_order_at_booking_enabled: z.boolean().optional(),
     fnb_auto_bestseller_enabled: z.boolean().optional(),
     /** Same limits as `BESTSELLER_TOP_RANGE` / `BESTSELLER_DAYS_RANGE` and the database CHECKs. */
     fnb_bestseller_top: z.coerce.number().int().min(1).max(10).optional(),

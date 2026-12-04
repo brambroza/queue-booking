@@ -52,6 +52,25 @@ export function orderModeFor(booking: ModeBooking, today: string, fnbEnabled: bo
   return allowed ? 'preorder' : null;
 }
 
+/**
+ * Whether the booking page should open the pre-order menu for the booking it
+ * just created (shop switch `orderAtBooking`, default off).
+ *
+ * Only a single booking that may pre-order right now qualifies: a booking that
+ * still waits for its own payment or for the shop's approval cannot order yet,
+ * and a multi-pick order has no single queue to attach the food to.
+ *
+ * @param booking - The booking `/book` just returned.
+ * @param bookingCount - Queues created by this press (multi-pick creates several).
+ * @param today - Bangkok date (`YYYY-MM-DD`).
+ * @param fnbEnabled - Plan allows AND the main switch is on.
+ * @param options - Switches in effect.
+ */
+export function shouldOrderAtBooking(booking: ModeBooking, bookingCount: number, today: string, fnbEnabled: boolean, options: FnbOptions): boolean {
+  if (!options.orderAtBooking || bookingCount > 1) return false;
+  return orderModeFor(booking, today, fnbEnabled, options) === 'preorder';
+}
+
 function toMinutes(time: string): number {
   const [h, m] = time.split(':').map(Number);
   return (h || 0) * 60 + (m || 0);

@@ -31,6 +31,12 @@ export type FnbOptions = {
   bestsellerTop: number;
   /** How many days of orders the automatic badge counts (shop setting, 7-90). */
   bestsellerDays: number;
+  /**
+   * The LIFF booking page opens the pre-order menu (and payment) right after a
+   * booking is confirmed (migration 202612040001). Off = the customer opens it
+   * from "คิวของฉัน" as before.
+   */
+  orderAtBooking: boolean;
 };
 
 export const FNB_LEAD_MINUTES_DEFAULT = 20;
@@ -48,10 +54,17 @@ export const FNB_OPTIONS_OFF: FnbOptions = Object.freeze({
   autoBestseller: false,
   bestsellerTop: BESTSELLER_TOP,
   bestsellerDays: BESTSELLER_WINDOW_DAYS,
+  orderAtBooking: false,
 });
 
 export const FNB_OPTION_COLUMNS =
   'fnb_preorder_enabled,fnb_pickup_enabled,fnb_pickup_service_id,fnb_pay_enabled,fnb_preorder_require_prepay,fnb_preorder_lead_minutes,fnb_photo_menu_enabled,fnb_auto_bestseller_enabled,fnb_bestseller_top,fnb_bestseller_days';
+
+/**
+ * Column of migration 202612040001. Kept out of `FNB_OPTION_COLUMNS` and read
+ * on its own, so a database without it still returns the other switches.
+ */
+export const FNB_ORDER_AT_BOOKING_COLUMN = 'fnb_order_at_booking_enabled';
 
 export type FnbOptionRow = {
   fnb_preorder_enabled?: boolean | null;
@@ -64,6 +77,7 @@ export type FnbOptionRow = {
   fnb_auto_bestseller_enabled?: boolean | null;
   fnb_bestseller_top?: number | null;
   fnb_bestseller_days?: number | null;
+  fnb_order_at_booking_enabled?: boolean | null;
 };
 
 /**
@@ -86,13 +100,15 @@ export function toFnbOptions(row: FnbOptionRow | null | undefined): FnbOptions {
     autoBestseller: row.fnb_auto_bestseller_enabled === true,
     bestsellerTop: clampBestsellerTop(row.fnb_bestseller_top),
     bestsellerDays: clampBestsellerDays(row.fnb_bestseller_days),
+    orderAtBooking: row.fnb_order_at_booking_enabled === true,
   };
 }
 
 /**
  * What customers and staff actually get. Everything is off while F&B itself is
- * off (owner switch or plan), pickup needs a service to be named, and "must
- * prepay" means nothing without a way to pay.
+ * off (owner switch or plan), pickup needs a service to be named, "must
+ * prepay" means nothing without a way to pay, and ordering right after booking
+ * needs a kind of pre-order to be on.
  *
  * @param stored - Switches as stored (`toFnbOptions`).
  * @param fnbEnabled - `FnbAccess.enabled`: plan allows AND the main switch is on.
@@ -111,6 +127,7 @@ export function effectiveFnbOptions(stored: FnbOptions, fnbEnabled: boolean): Fn
     autoBestseller: stored.autoBestseller,
     bestsellerTop: stored.bestsellerTop,
     bestsellerDays: stored.bestsellerDays,
+    orderAtBooking: stored.orderAtBooking && (stored.preorderEnabled || pickupEnabled),
   };
 }
 

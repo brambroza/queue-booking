@@ -139,6 +139,8 @@ async function loadMeta(admin: ReturnType<typeof createAdminClient>, shop: Resol
       fnb_preorder_require_prepay: fnbAccess.options.requirePrepay,
       fnb_preorder_lead_minutes: fnbAccess.options.leadMinutes,
       fnb_photo_menu_enabled: fnbAccess.options.photoMenu,
+      // 202612040001: open the pre-order menu right after a booking is confirmed.
+      fnb_order_at_booking_enabled: fnbAccess.options.orderAtBooking,
       line_delivery_paused: lineDeliveryPaused,
       packages_enabled: packagesEnabled || packagesAlwaysShown,
       // Display only: hide helper lines under the LIFF time grid.

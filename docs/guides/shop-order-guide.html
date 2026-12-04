@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>วิธีจองโต๊ะและสั่งอาหารผ่าน LINE (8 ขั้น) Chopper's Cafe</title>
+<style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+/* One tall picture (1080px wide) a shop sends its customers: book a table in
+   LINE, pick food and pay by QR in the menu that opens right after booking
+   (shop switches "order right after booking" + "pay food in LINE"), check in
+   at the shop, order more and ask for the bill.
+   The screens are the shop's real LIFF pages (theme, logo, menu photos) from
+   scripts/screenshots/shots-shop-order-guide.mts; the customer, the queue
+   and the QR (a sample that pays nobody) are fictional. Read on a phone, so no text is smaller than 24px.
+   Each .phone shows a 390x560 window of a 390-wide screenshot: --top is where
+   the window starts, and a .hl box (x, y, w, h in the same 390 space, y counted
+   from the window top) rings the button to press.
+   Rebuild with docs/guides/build-shop-order-guide.sh. */
+:root{
+  --ink:#2b1730; --muted:#6d5873; --line:#f3cfe8; --bg:#fff4fb; --card:#ffffff;
+  --brand:#ffb5f1; --brand-soft:#ffe3f9; --accent:#c2187f; --accent-deep:#8f0f5c; --gold:#de8f0a;
+  --s:1.1487; /* 448px phone / 390px screenshot */
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1080px;background:var(--bg);font-family:'Kanit',sans-serif;color:var(--ink);font-size:27px;line-height:1.4}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+.poster{padding:34px 34px 30px;display:flex;flex-direction:column;gap:22px}
+
+header{background:var(--brand);border-radius:38px;padding:30px 38px 32px;position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-120px;top:-130px;width:440px;height:440px;border-radius:50%;background:#fff;opacity:.35}
+header > *{position:relative;z-index:1}
+.brandline{display:flex;align-items:center;gap:20px}
+.brandline img{width:112px;height:112px;border-radius:50%;background:#fff;object-fit:cover;flex:none;border:4px solid #fff}
+.brandline b{display:block;font-size:42px;line-height:1.15}
+.brandline span{display:block;font-size:26px;color:#4d2a50}
+header h1{font-size:68px;line-height:1.15;margin-top:18px;letter-spacing:-.01em}
+header h1 em{font-style:normal;color:var(--accent-deep)}
+header p{font-size:30px;margin-top:8px;color:#3d2040}
+.pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.pills span{background:rgba(255,255,255,.75);border-radius:999px;padding:7px 22px;font-size:25px;font-weight:700;color:var(--accent-deep)}
+
+.part{display:flex;align-items:center;gap:16px;margin-top:6px}
+.part b{background:var(--accent);color:#fff;border-radius:999px;padding:6px 26px;font-size:30px;line-height:1.3;white-space:nowrap}
+.part span{font-size:26px;color:var(--muted);line-height:1.3}
+.part::after{content:"";flex:1;height:3px;border-radius:3px;background:var(--line)}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.step{background:var(--card);border:1.5px solid var(--line);border-radius:30px;padding:20px 24px 24px;display:flex;flex-direction:column;gap:14px}
+.step .top{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:start;min-height:150px}
+.step .n{width:64px;height:64px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:36px;display:grid;place-items:center;line-height:1}
+.step h2{font-size:31px;line-height:1.25}
+.step p{font-size:25px;line-height:1.35;color:var(--muted);margin-top:4px}
+.step p b{color:var(--ink);font-weight:700}
+
+.phone{position:relative;width:448px;height:calc(560px * var(--s));border-radius:26px;overflow:hidden;border:3px solid #ecc3df;background:#f5f6f8;align-self:center}
+.phone img{position:absolute;left:0;width:100%;top:calc(var(--top,0) * var(--s) * -1px)}
+.hl{position:absolute;left:calc(var(--x) * var(--s) * 1px);top:calc(var(--y) * var(--s) * 1px);width:calc(var(--w) * var(--s) * 1px);height:calc(var(--h) * var(--s) * 1px);border:5px solid var(--accent);border-radius:20px;box-shadow:0 0 0 7px rgba(194,24,127,.22)}
+.hl i{position:absolute;right:-10px;top:-24px;background:var(--accent);color:#fff;font-style:normal;font-weight:700;font-size:23px;line-height:1.3;border-radius:999px;padding:2px 16px;white-space:nowrap}
+
+.hl.up i{top:-46px;right:-30px}
+.nw{white-space:nowrap}
+
+.tip{display:flex;gap:16px;align-items:flex-start;background:var(--brand-soft);border-radius:28px;padding:20px 26px;font-size:27px;line-height:1.4}
+.tip svg{flex:none;width:40px;height:40px;margin-top:2px}
+.tip b{font-weight:700}
+footer{background:var(--brand);border-radius:32px;padding:24px 30px 26px;display:grid;grid-template-columns:96px 1fr;gap:20px;align-items:center}
+footer img{width:96px;height:96px;border-radius:50%;background:#fff;object-fit:cover;border:4px solid #fff}
+footer b{display:block;font-size:36px;line-height:1.2}
+
+</style>
+</head>
+<body>
+<div class="poster" id="poster">
+  <header>
+    <div class="brandline">
+      <img src="images/shop-order-guide/shop-logo.png" alt="">
+      <div><b>Chopper's Cafe</b><span>จองโต๊ะ สั่งอาหาร และชำระเงินผ่าน LINE</span></div>
+    </div>
+    <h1>จองโต๊ะ สั่งอาหาร<br><em>จ่ายเงินจบใน LINE</em></h1>
+    <p>จองเสร็จเมนูเปิดให้เลือกต่อทันที จ่ายด้วย QR แล้วมาถึงร้านแค่กดเช็คอิน</p>
+    <div class="pills"><span>8 ขั้นตอน</span><span>ไม่ต้องโหลดแอป</span><span>จ่ายด้วย QR พร้อมเพย์</span></div>
+  </header>
+
+  <div class="part"><b>ช่วงที่ 1 จองโต๊ะ</b><span>ทำที่ไหนก็ได้</span></div>
+  <div class="grid">
+    <section class="step">
+      <div class="top"><div class="n">1</div><div>
+        <h2>เปิด LINE ของร้าน กด <span class="nw">"จองคิว"</span></h2>
+        <p>เลือก <b>จองโต๊ะ</b> แล้วกด <b>ถัดไป: เลือกคิว</b></p>
+      </div></div>
+      <div class="phone"><img src="images/shop-order-guide/sog-liff-service.webp" alt="">
+        <span class="hl" style="--x:12;--y:480;--w:366;--h:56"><i>กดตรงนี้</i></span></div>
+    </section>
+    <section class="step">
+      <div class="top"><div class="n">2</div><div>
+        <h2>เลือกวันและเวลา</h2>
+        <p>แตะวันที่ แตะเวลาที่ว่าง แล้วกด <b>ยืนยันจองคิว</b> ด้านล่าง</p>
+      </div></div>
+      <div class="phone" style="--top:50"><img src="images/shop-order-guide/sog-liff-time.webp" alt="">
+        <span class="hl up" style="--x:134;--y:482;--w:122;--h:47"><i>เลือกเวลา</i></span></div>
+    </section>
+  </div>
+
+  <div class="part"><b>ช่วงที่ 2 สั่งและจ่าย</b><span>ต่อจากการจองทันที</span></div>
+  <div class="grid">
+    <section class="step">
+      <div class="top"><div class="n">3</div><div>
+        <h2>เมนูเปิดให้เอง เลือกเมนู กด +</h2>
+        <p>ได้เลขคิวแล้วเมนูขึ้นต่อทันที เลือกครบกด <b>สั่งล่วงหน้า</b></p>
+      </div></div>
+      <div class="phone"><img src="images/shop-order-guide/sog-liff-book-order.webp" alt="">
+        <span class="hl" style="--x:12;--y:494;--w:366;--h:54"><i>กดส่งออเดอร์</i></span></div>
+    </section>
+    <section class="step">
+      <div class="top"><div class="n">4</div><div>
+        <h2>สแกน QR จ่ายค่าอาหาร</h2>
+        <p>กดปุ่ม <b>ชำระค่าอาหาร</b> บันทึกรูป QR แล้วสแกนจ่ายในแอปธนาคาร</p>
+      </div></div>
+      <div class="phone" style="--top:200"><img src="images/shop-order-guide/sog-liff-book-pay.webp" alt="">
+        <span class="hl up" style="--x:26;--y:483;--w:338;--h:54"><i>จ่ายแล้วกดตรงนี้</i></span></div>
+    </section>
+    <section class="step">
+      <div class="top"><div class="n">5</div><div>
+        <h2>ส่งสลิป รอร้านยืนยัน</h2>
+        <p>กด <b>ส่งสลิปการโอน</b> เลือกรูปสลิป ร้านตรวจแล้วแจ้งผลใน LINE</p>
+      </div></div>
+      <div class="phone" style="--top:270"><img src="images/shop-order-guide/sog-liff-book-slip.webp" alt="">
+        <span class="hl up" style="--x:14;--y:366;--w:362;--h:74"><i>ส่งสลิปแล้ว</i></span></div>
+    </section>
+    <section class="step">
+      <div class="top"><div class="n">6</div><div>
+        <h2>ถึงร้าน กด "ฉันมาถึงแล้ว"</h2>
+        <p>เปิดคิวของฉันในวันที่จอง กดเช็คอิน ร้านเตรียมอาหารที่สั่งไว้</p>
+      </div></div>
+      <div class="phone" style="--top:284"><img src="images/shop-order-guide/sog-liff-checkin.webp" alt="">
+        <span class="hl" style="--x:40;--y:253;--w:310;--h:48"><i>กดตรงนี้</i></span></div>
+    </section>
+  </div>
+
+  <div class="part"><b>ช่วงที่ 3 ที่โต๊ะ</b><span>หลังเช็คอิน</span></div>
+  <div class="grid">
+    <section class="step">
+      <div class="top"><div class="n">7</div><div>
+        <h2>สั่งเพิ่มได้จากโต๊ะ</h2>
+        <p>ออเดอร์ที่จ่ายแล้วขึ้น <b>ชำระแล้ว</b> กด + สั่งเพิ่ม หรือ <b>เรียกพนักงาน</b></p>
+      </div></div>
+      <div class="phone"><img src="images/shop-order-guide/sog-liff-onsite-paid.webp" alt="">
+        <span class="hl" style="--x:12;--y:174;--w:366;--h:88"><i>สถานะออเดอร์</i></span></div>
+    </section>
+    <section class="step">
+      <div class="top"><div class="n">8</div><div>
+        <h2>กด "เช็คบิล"</h2>
+        <p>ยอดที่จ่ายแล้วถูกหักให้ สั่งเพิ่มก็จ่ายเพิ่มได้ที่นี่ แล้วกด <b class="nw">ขอเช็คบิล</b></p>
+      </div></div>
+      <div class="phone"><img src="images/shop-order-guide/sog-liff-bill-paid.webp" alt="">
+        <span class="hl" style="--x:12;--y:488;--w:366;--h:56"><i>กดตรงนี้</i></span></div>
+    </section>
+  </div>
+
+  <div class="tip">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#c2187f"/><path d="M12 10.5v6M12 6.8v.4" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <span><b>ยังไม่อยากสั่งตอนจองก็ได้</b> กดปิดเมนู คิวยังอยู่ กลับมาสั่งได้ที่ "คิวของฉัน" หรือสั่งจากโต๊ะหลังเช็คอิน</span>
+  </div>
+
+  <footer>
+    <img src="images/shop-order-guide/shop-logo.png" alt="">
+    <div>
+      <b>แล้วพบกันที่ Chopper's Cafe</b>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

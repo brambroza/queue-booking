@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FNB_OPTIONS_OFF, effectiveFnbOptions, hasFnbExtras, toFnbOptions, type FnbOptions } from './options';
-import { decideScheduledOrder, isPickupBooking, kitchenStartTime, minutesUntil, orderModeFor } from './preorder';
+import { decideScheduledOrder, isPickupBooking, kitchenStartTime, minutesUntil, orderModeFor, shouldOrderAtBooking } from './preorder';
 import { canOrderFoodFor } from './order-entry';
 import { canTransitionFnbOrder } from './schemas';
 
@@ -150,5 +150,44 @@ describe('scheduled order transitions', () => {
     expect(canTransitionFnbOrder('scheduled', 'cancelled')).toBe(true);
     expect(canTransitionFnbOrder('scheduled', 'served')).toBe(false);
     for (const from of ['new', 'preparing', 'served', 'cancelled'] as const) expect(canTransitionFnbOrder(from, 'scheduled')).toBe(false);
+  });
+});
+
+describe('order right after booking (shop switch, default off)', () => {
+  const booked = { status: 'confirmed', booking_date: TOMORROW, service_id: TABLE_SERVICE };
+
+  it('is off by default and for a row without the column', () => {
+    expect(FNB_OPTIONS_OFF.orderAtBooking).toBe(false);
+    expect(toFnbOptions({ fnb_preorder_enabled: true }).orderAtBooking).toBe(false);
+    expect(shouldOrderAtBooking(booked, 1, TODAY, true, opts({ preorderEnabled: true }))).toBe(false);
+  });
+
+  it('needs a kind of pre-order to be in effect', () => {
+    expect(effectiveFnbOptions(opts({ orderAtBooking: true }), true).orderAtBooking).toBe(false);
+    expect(effectiveFnbOptions(opts({ orderAtBooking: true, preorderEnabled: true }), true).orderAtBooking).toBe(true);
+    expect(effectiveFnbOptions(opts({ orderAtBooking: true, pickupEnabled: true }), true).orderAtBooking).toBe(false);
+    expect(effectiveFnbOptions(opts({ orderAtBooking: true, pickupEnabled: true, pickupServiceId: PICKUP_SERVICE }), true).orderAtBooking).toBe(true);
+    expect(effectiveFnbOptions(opts({ orderAtBooking: true, preorderEnabled: true }), false).orderAtBooking).toBe(false);
+  });
+
+  it('opens the menu for one confirmed or pending booking, today or later', () => {
+    const on = opts({ orderAtBooking: true, preorderEnabled: true });
+    expect(shouldOrderAtBooking(booked, 1, TODAY, true, on)).toBe(true);
+    expect(shouldOrderAtBooking({ ...booked, status: 'pending', booking_date: TODAY }, 1, TODAY, true, on)).toBe(true);
+  });
+
+  it('stays closed for a booking that cannot pre-order yet, a multi-pick order, or F&B off', () => {
+    const on = opts({ orderAtBooking: true, preorderEnabled: true });
+    expect(shouldOrderAtBooking({ ...booked, status: 'pending_approval' }, 1, TODAY, true, on)).toBe(false);
+    expect(shouldOrderAtBooking({ ...booked, status: '' }, 1, TODAY, true, on)).toBe(false);
+    expect(shouldOrderAtBooking(booked, 2, TODAY, true, on)).toBe(false);
+    expect(shouldOrderAtBooking(booked, 1, TODAY, false, on)).toBe(false);
+    expect(shouldOrderAtBooking(booked, 1, '', true, on)).toBe(false);
+  });
+
+  it('follows the pickup switch for a pickup booking', () => {
+    const pickupOnly = opts({ orderAtBooking: true, pickupEnabled: true, pickupServiceId: PICKUP_SERVICE });
+    expect(shouldOrderAtBooking({ ...booked, service_id: PICKUP_SERVICE }, 1, TODAY, true, pickupOnly)).toBe(true);
+    expect(shouldOrderAtBooking(booked, 1, TODAY, true, pickupOnly)).toBe(false);
   });
 });

@@ -100,6 +100,31 @@ shots use sample feeds (clock fixed at 18:30, like `scene-*`); LIFF shots use th
 npm run screenshots -- pet-display-lane pet-liff-services pet-liff-slots carcare-display-timeline carcare-liff-services sheet-display-board sheet-display-flap
 ```
 
+## Shop's own order guide (`sog-*`)
+
+Eight LIFF screens for `docs/guides/shop-order-guide.html` (built into a PNG by
+`docs/guides/build-shop-order-guide.sh`): a customer books a table, orders ahead,
+checks in, orders at the table and asks for the bill. Unlike the other sets these
+show the REAL shop named by `SCREENSHOT_SHOP_KEY` (theme, logo, services, menu
+photos); the customer, the queue and the orders are fixtures and every write is
+answered by the script. They are written to `docs/guides/images/shop-order-guide/`,
+not `public/`, because they carry one shop's menu. No portal login needed.
+
+```bash
+SCREENSHOT_SHOP_KEY=SHOP-XXXXXX npm run screenshots -- sog-liff-service sog-liff-time sog-liff-success sog-liff-queue sog-liff-preorder-menu sog-liff-checkin sog-liff-onsite-menu sog-liff-bill
+```
+
+The poster now shows the "order and pay right after booking" flow, which adds
+`sog-liff-book-order`, `sog-liff-book-pay`, `sog-liff-book-slip`,
+`sog-liff-onsite-paid` and `sog-liff-bill-paid`. Both shop switches are set in
+the `/meta` fixture only, and the QR is a sample that pays nobody.
+
+
+For another shop, change the two dishes (`DISH_A`, `DISH_B`) in
+`shots-shop-order-guide.mts` to names from its menu, and the shop name, logo and
+step text in the HTML. The story assumes the shop has pre-order on and takes
+payment at the counter.
+
 ## Before using a new image
 
 Open it and check: no real names or phone numbers, no loading state, light mode,

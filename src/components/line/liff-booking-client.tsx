@@ -42,7 +42,7 @@ import { CUSTOMER_CANCELLABLE_STATUSES, checkInEligibility } from '@/lib/booking
 import { orderEntryMessage, resolveOrderEntry } from '@/lib/fnb/order-entry';
 import { LiffFnbOrderSheet } from '@/components/line/liff-fnb-order-sheet';
 import { effectiveFnbOptions, toFnbOptions } from '@/lib/fnb/options';
-import { isPickupBooking, kitchenStartTime, orderModeFor } from '@/lib/fnb/preorder';
+import { isPickupBooking, kitchenStartTime, orderModeFor, shouldOrderAtBooking } from '@/lib/fnb/preorder';
 import { DAILY_LIMIT_CODE, dailyLimitMessage, findSameDayBooking } from '@/lib/booking/daily-limit';
 import { BOOKING_WINDOW_CODE } from '@/lib/booking/booking-window';
 import { firstBookableDay, isDayBookable, type BookableDayRules } from '@/lib/booking/bookable-days';
@@ -182,6 +182,8 @@ type ShopMeta = {
   fnb_preorder_lead_minutes?: number;
   /** Display only: the menu shows large photo cards instead of the plain list. */
   fnb_photo_menu_enabled?: boolean;
+  /** Shop switch (default off): open the pre-order menu right after a booking is confirmed. */
+  fnb_order_at_booking_enabled?: boolean;
   /** True while the shop's LINE OA is out of monthly push quota: chat cards will not arrive, the screen is the source. */
   line_delivery_paused?: boolean;
   /** Shop sells / has sold prepaid hour packages; LIFF loads them only then. */
@@ -466,6 +468,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   const [liffIdToken, setLiffIdToken] = useState('');
   const [queueNo, setQueueNo] = useState('');
   const [bookingResult, setBookingResult] = useState<BookingResult | null>(null);
+  /**
+   * Shop switch "order right after booking": the booking just made may order
+   * food ahead (`canOrder`), and whether its menu is open on the success screen.
+   * Both stay false for a shop that left the switch off.
+   */
+  const [orderAtBooking, setOrderAtBooking] = useState<{ canOrder: boolean; open: boolean }>({ canOrder: false, open: false });
   const [shopPayment, setShopPayment] = useState<ShopPaymentMeta | null>(null);
   /** Shop-level package data from /meta (null = shop does not use packages). */
   const [shopPackages, setShopPackages] = useState<ShopPackagesPublic | null>(null);
@@ -534,6 +542,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       fnb_preorder_require_prepay: shop?.fnb_preorder_require_prepay,
       fnb_preorder_lead_minutes: shop?.fnb_preorder_lead_minutes,
       fnb_photo_menu_enabled: shop?.fnb_photo_menu_enabled,
+      fnb_order_at_booking_enabled: shop?.fnb_order_at_booking_enabled,
     }),
     Boolean(shop?.fnb_enabled),
   );
@@ -1214,6 +1223,20 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     };
     setBookingResult(result);
     setResumeBooking(null);
+    // Shop switch (default off): go on to the pre-order menu for this booking.
+    // The menu is not opened on top of the booking's own payment panel — the
+    // button on the success screen opens it once the customer is ready.
+    const onScreenPayment = Boolean(paymentMethod && ON_SCREEN_PAYMENT_METHODS.has(paymentMethod));
+    const canOrderNow =
+      Boolean(lineUserId && result.booking_id) &&
+      shouldOrderAtBooking(
+        { status: result.status ?? '', booking_date: json.data?.booking_date ?? date, service_id: serviceId },
+        Math.max(1, createdQueues.length),
+        todayIso,
+        Boolean(shop?.fnb_enabled),
+        fnbOptions,
+      );
+    setOrderAtBooking({ canOrder: canOrderNow, open: canOrderNow && !onScreenPayment });
     // Remember an unfinished payment so a reload does not strand the customer.
     if (paymentMethod && ON_SCREEN_PAYMENT_METHODS.has(paymentMethod) && result.booking_id) {
       try {
@@ -1269,6 +1292,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     // Never auto-close while a payment panel is on screen — it would close the
     // only place the customer can upload their slip or reopen the bank app.
     if (paymentMethod && ON_SCREEN_PAYMENT_METHODS.has(paymentMethod)) return;
+    // Nor while the customer goes on to order food for this booking.
+    if (canOrderNow) return;
     try {
       const liff = await ensureLiffLoaded();
       if (liff?.isInClient?.() && liff?.closeWindow) {
@@ -1518,10 +1543,34 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         )}
 
         <Stack spacing={1}>
-          <Button variant="contained" size="large" fullWidth onClick={goToMyQueues}>ดูคิวของฉัน</Button>
-          <Button variant="outlined" size="large" fullWidth onClick={() => { setQueueNo(''); setBookingResult(null); }}>จองคิวอีกครั้ง</Button>
+          {orderAtBooking.canOrder ? (
+            <Button variant="contained" color="warning" size="large" fullWidth onClick={() => setOrderAtBooking({ canOrder: true, open: true })}>
+              {fnbOptions.payEnabled ? 'สั่งอาหารล่วงหน้าและชำระเงิน' : 'สั่งอาหารล่วงหน้า'}
+            </Button>
+          ) : null}
+          <Button variant={orderAtBooking.canOrder ? 'outlined' : 'contained'} size="large" fullWidth onClick={goToMyQueues}>ดูคิวของฉัน</Button>
+          <Button variant="outlined" size="large" fullWidth onClick={() => { setQueueNo(''); setBookingResult(null); setOrderAtBooking({ canOrder: false, open: false }); }}>จองคิวอีกครั้ง</Button>
           <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={() => void closeLiffOrBack()}>ปิดหน้าต่าง</Button>
         </Stack>
+        {orderAtBooking.canOrder && orderAtBooking.open && bookingResult?.booking_id && lineUserId ? (
+          <LiffFnbOrderSheet
+            open
+            onClose={() => setOrderAtBooking({ canOrder: true, open: false })}
+            shopKey={shopKey}
+            bookingId={bookingResult.booking_id}
+            placeLabel={selectedResource ? resourceDisplayName(selectedResource) : bookingResult.queue_number || 'ที่นั่งของคุณ'}
+            lineUserId={lineUserId}
+            getIdToken={currentIdToken}
+            photoMenu={fnbOptions.photoMenu}
+            mode="preorder"
+            preorder={{
+              whenLabel: [formatDateDMY(date), selectedTime].filter(Boolean).join(' '),
+              kitchenTime: kitchenStartTime(selectedTime || '00:00', fnbOptions.leadMinutes),
+              pickup: isPickupBooking({ service_id: serviceId }, fnbOptions),
+              requirePrepay: fnbOptions.requirePrepay,
+            }}
+          />
+        ) : null}
       </LiffShell>
     );
   }

@@ -26,6 +26,7 @@ type PatchBody = Partial<{
   fnb_preorder_require_prepay: boolean;
   fnb_preorder_lead_minutes: number;
   fnb_photo_menu_enabled: boolean;
+  fnb_order_at_booking_enabled: boolean;
   fnb_auto_bestseller_enabled: boolean;
   fnb_bestseller_top: number;
   fnb_bestseller_days: number;
@@ -159,6 +160,22 @@ export function FnbOptionsCard({ masterOn }: Props) {
             />
             <Typography variant="caption" color="text.secondary" display="block">
               ลูกค้าที่คิวยืนยันแล้วสั่งได้ก่อนมาถึง ออเดอร์จะรอที่แท็บ “สั่งล่วงหน้า” และเข้าครัวเองเมื่อถึงเวลาหรือเมื่อลูกค้าเช็คอิน
+            </Typography>
+          </div>
+
+          <div>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={Boolean(o.orderAtBooking) && (o.preorderEnabled || o.pickupEnabled)}
+                  disabled={saving || !(o.preorderEnabled || o.pickupEnabled)}
+                  onChange={(e) => void save({ fnb_order_at_booking_enabled: e.target.checked })}
+                />
+              }
+              label="ให้ลูกค้าเลือกอาหารและชำระเงินต่อทันทีในหน้าจอง"
+            />
+            <Typography variant="caption" color="text.secondary" display="block">
+              เมื่อลูกค้ากดยืนยันจองแล้ว หน้าจองจะเปิดเมนูให้สั่งล่วงหน้าต่อเลย และแสดง QR ชำระค่าอาหารถ้าเปิด “ชำระค่าอาหารในระบบ” ไว้ ลูกค้าปิดเพื่อข้ามได้ คิวยังอยู่ · ปิด = ลูกค้ากด “สั่งอาหารล่วงหน้า” เองที่หน้าคิวของฉันแบบเดิม · ต้องเปิดสั่งล่วงหน้าหรือมารับเองก่อน
             </Typography>
           </div>
 
