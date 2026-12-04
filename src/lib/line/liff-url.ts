@@ -2,9 +2,11 @@ import { isValidLiffId, normalizeLiffId } from '@/lib/line/liff-id';
 
 /**
  * Which LIFF tab the link should open: the booking form, the customer's own
- * queues, or the order page for today's on-site queue (`/liff/{shopKey}/order`).
+ * queues, the order page for today's on-site queue (`/liff/{shopKey}/order`),
+ * or the e-menu (`/liff/{shopKey}/menu`: the menu to look at, the order page
+ * once the customer has a queue to order on).
  */
-export type LiffTab = 'booking' | 'account' | 'order';
+export type LiffTab = 'booking' | 'account' | 'order' | 'menu';
 
 /**
  * Same URL shape the LIFF client, the rich menu and the bank-return page use
@@ -69,6 +71,6 @@ export function resolveCustomerLiffUrl(input: CustomerLiffUrlInput): string | un
   const appUrl = (input.appUrl ?? '').replace(/\/+$/, '');
   if (!appUrl) return undefined;
   const base = `${appUrl}/liff/${encodeURIComponent(shopKey)}`;
-  const path = input.tab === 'booking' ? base : input.tab === 'order' ? `${base}/order` : `${base}/member`;
+  const path = input.tab === 'booking' ? base : input.tab === 'order' ? `${base}/order` : input.tab === 'menu' ? `${base}/menu` : `${base}/member`;
   return input.bookingId ? `${path}?booking_id=${encodeURIComponent(input.bookingId)}` : path;
 }

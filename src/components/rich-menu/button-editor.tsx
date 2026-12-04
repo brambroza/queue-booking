@@ -12,6 +12,7 @@ const ACTION_LABELS: Record<ActionType, string> = {
   liff_booking: 'เปิด LIFF จองคิว',
   liff_member: 'เปิด LIFF สมาชิก / เช็คคิว',
   liff_order: 'สั่งอาหาร / เครื่องดื่ม (Professional)',
+  liff_menu: 'ดูเมนูอาหาร e-menu (Professional)',
   url: 'เปิดลิงก์',
   message: 'ส่งข้อความหาร้าน',
 };
@@ -24,6 +25,8 @@ function actionOfType(type: ActionType, previous: RichMenuAction, label: string)
     case 'liff_member':
       return { type };
     case 'liff_order':
+      return { type };
+    case 'liff_menu':
       return { type };
     case 'url':
       return { type, url: previous.type === 'url' ? previous.url : 'https://' };
@@ -52,8 +55,9 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
         const missingLiff =
           (button.action.type === 'liff_booking' && !caps.has_liff_booking) ||
           // Member buttons fall back to the booking LIFF (account tab) when no member LIFF is set.
-          ((button.action.type === 'liff_member' || button.action.type === 'liff_order') && !caps.has_liff_member && !caps.has_liff_booking);
-        const isOrder = button.action.type === 'liff_order';
+          ((button.action.type === 'liff_member' || button.action.type === 'liff_order' || button.action.type === 'liff_menu') && !caps.has_liff_member && !caps.has_liff_booking);
+        // Both F&B actions (order sheet, e-menu) follow the same plan and switch.
+        const isOrder = button.action.type === 'liff_order' || button.action.type === 'liff_menu';
         return (
           <Box
             key={index}
@@ -104,7 +108,7 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
               >
                 {(Object.keys(ACTION_LABELS) as ActionType[]).map((type) => (
                   // Starter cannot pick it; a menu that already has one still shows it.
-                  <MenuItem key={type} value={type} disabled={type === 'liff_order' && !caps.fnb_plan_allowed && !isOrder}>
+                  <MenuItem key={type} value={type} disabled={(type === 'liff_order' || type === 'liff_menu') && !caps.fnb_plan_allowed && button.action.type !== type}>
                     {ACTION_LABELS[type]}
                   </MenuItem>
                 ))}

@@ -26,6 +26,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ImageUploader } from '@/components/forms/image-uploader';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 import { FnbOptionsCard } from '@/components/fnb/fnb-options-card';
+import { FnbEmenuLinkCard, type EmenuSignInfo } from '@/components/fnb/fnb-emenu-link-card';
 
 type MenuItem = {
   id: string;
@@ -44,7 +45,16 @@ type MenuItem = {
   auto_bestseller?: boolean;
 };
 
-type Access = { fnb_enabled: boolean; plan_allowed: boolean; enabled: boolean };
+type Access = {
+  fnb_enabled: boolean;
+  plan_allowed: boolean;
+  enabled: boolean;
+  /** E-menu link for customers; absent on an older API. */
+  emenu_url?: string | null;
+  emenu_url_is_liff?: boolean;
+  /** Shop name, logo and colour for the printable table sign. */
+  emenu_sign?: EmenuSignInfo | null;
+};
 
 type Draft = {
   id: string | null;
@@ -247,6 +257,9 @@ export function FnbMenuManager() {
 
       {/* Optional switches (pre-order, pickup, pay in LIFF); hidden while F&B itself is off. */}
       <FnbOptionsCard masterOn={Boolean(access?.enabled) && !locked} />
+
+      {/* E-menu link to copy; hidden while F&B itself is off. */}
+      <FnbEmenuLinkCard masterOn={Boolean(access?.enabled) && !locked} url={access?.emenu_url ?? null} isLiff={access?.emenu_url_is_liff === true} sign={access?.emenu_sign ?? null} />
 
       <Card>
         <CardContent>

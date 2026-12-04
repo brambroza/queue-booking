@@ -326,6 +326,42 @@ export const SHOP_ORDER_GUIDE: Shot[] = [
     delayMs: 2500,
   },
   {
+    // The order page for a customer with no queue: no menu, only the hint to book and check in.
+    ...ORDER,
+    ...BEFORE,
+    name: 'sog-liff-order-none',
+    me: (ctx: PatchContext) => {
+      const me = meWith('confirmed')(ctx);
+      return { ...me, data: { ...me.data, upcoming: [] } };
+    },
+    waitForText: 'สั่งอาหารได้หลังเช็คอิน',
+    delayMs: 1500,
+  },
+  {
+    // E-menu (`/menu`) for a customer with no queue: the menu to look at, and a button to book.
+    ...LIFF,
+    ...BEFORE,
+    path: '/liff/{shopKey}/menu',
+    name: 'sog-liff-menu-browse',
+    me: (ctx: PatchContext) => {
+      const me = meWith('confirmed')(ctx);
+      return { ...me, data: { ...me.data, upcoming: [] } };
+    },
+    waitForText: 'จองโต๊ะเพื่อสั่งอาหาร',
+    delayMs: 2500,
+  },
+  {
+    // E-menu for a customer whose queue can order ahead: the same order screen as `/order`.
+    ...LIFF,
+    ...BEFORE,
+    path: '/liff/{shopKey}/menu',
+    name: 'sog-liff-menu-queue',
+    me: meWith('confirmed'),
+    writes: { [LIFF_MY_ORDERS]: NO_ORDERS },
+    waitForSelector: addButton(DISH_A.match),
+    delayMs: 2500,
+  },
+  {
     // At the door on the day: "ฉันมาถึงแล้ว".
     ...MEMBER,
     ...AT_SHOP,

@@ -7,20 +7,36 @@ import { getShopPaymentConfig } from '@/lib/payments/settings';
 import { fnbOptionsPatchSchema } from '@/lib/fnb/schemas';
 import { getFnbAccessWithOptions, readFnbOptions } from '@/lib/fnb/options-server';
 import { isFnbPaymentLinkReady } from '@/lib/fnb/payments-server';
+import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
+import { emenuSignColor } from '@/lib/fnb/emenu-sign';
 
 /**
  * F&B availability for this shop: plan gate, owner switch and the effective
  * result, plus the optional switches (pre-order, pickup, pay in LIFF) as the
- * owner left them (`options`) and as they are in effect (`effective`).
+ * owner left them (`options`) and as they are in effect (`effective`), and
+ * the e-menu link the shop hands to customers (`emenu_url`).
  */
 export async function GET() {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const shopId = profile.shop_id as string;
-    const [access, payment] = await Promise.all([
+    const [access, payment, shopRow, themeRow] = await Promise.all([
       getFnbAccessWithOptions(supabase, shopId),
       getShopPaymentConfig(supabase, shopId).catch(() => null),
+      supabase.from('shops').select('shop_key,name,logo_url,liff_id,liff_id_login_shop').eq('id', shopId).maybeSingle(),
+      // The theme column ships in 202612030001: read apart, a missing column only loses the colour.
+      supabase.from('shops').select('liff_theme').eq('id', shopId).maybeSingle(),
     ]);
+    const shop = (shopRow.data ?? null) as { shop_key?: string | null; name?: string | null; logo_url?: string | null; liff_id?: string | null; liff_id_login_shop?: string | null } | null;
+    const theme = themeRow.error ? null : ((themeRow.data as { liff_theme?: { color?: unknown } | null } | null)?.liff_theme ?? null);
+    const emenuUrl =
+      resolveCustomerLiffUrl({
+        shopKey: shop?.shop_key,
+        liffId: shop?.liff_id,
+        liffIdLoginShop: shop?.liff_id_login_shop,
+        tab: 'menu',
+        appUrl: process.env.NEXT_PUBLIC_APP_URL,
+      }) ?? null;
     return NextResponse.json({
       data: {
         fnb_enabled: access.switchOn,
@@ -31,6 +47,17 @@ export async function GET() {
         effective: access.options,
         /** In-LIFF food payment needs the shop's PromptPay id. */
         promptpay_ready: Boolean(payment?.promptpayId),
+        /** Link to the e-menu page; null when the shop has neither a LIFF ID nor an app URL to build it from. */
+        emenu_url: emenuUrl,
+        /** False = a plain web link (no LIFF ID set): it opens outside LINE's LIFF, where customers cannot order. */
+        emenu_url_is_liff: Boolean(emenuUrl?.startsWith('https://liff.line.me/')),
+        /** For the printable table sign: shop name, logo (https only) and theme colour. */
+        emenu_sign: {
+          shop_key: shop?.shop_key ?? null,
+          shop_name: shop?.name ?? '',
+          logo_url: shop?.logo_url && shop.logo_url.startsWith('https://') ? shop.logo_url : null,
+          color: emenuSignColor(theme?.color),
+        },
       },
     });
   } catch (e) {

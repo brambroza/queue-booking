@@ -26,6 +26,8 @@ export function resolveMenuTap(button: RichMenuButton, mine: Pick<SimQueue, 'que
         : { kind: 'text', customerText: button.label, botText: 'ยังไม่มีคิวของคุณค่ะ กด "จองคิว" ที่เมนูเพื่อจองได้เลย' };
     case 'liff_order':
       return { kind: 'text', customerText: button.label, botText: 'เมนูสั่งอาหารเปิดเมื่อคุณมาถึงร้านและเช็คอินแล้วค่ะ' };
+    case 'liff_menu':
+      return { kind: 'text', customerText: button.label, botText: 'ในร้านจริง ปุ่มนี้จะเปิดเมนูอาหารของร้านให้ดู และสั่งได้เมื่อมีคิวค่ะ' };
     case 'url':
       return { kind: 'text', customerText: button.label, botText: 'ในร้านจริง ปุ่มนี้จะเปิดลิงก์ของร้านค่ะ' };
     case 'message':

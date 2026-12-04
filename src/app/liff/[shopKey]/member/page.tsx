@@ -17,5 +17,9 @@ export default async function LiffMemberPage({
   if (!qs['liff.state'] && tab?.toLowerCase() === 'order') {
     redirect(`/liff/${encodeURIComponent(shopKey)}/order`);
   }
+  // Same for the e-menu link (`?tab=menu`).
+  if (!qs['liff.state'] && tab?.toLowerCase() === 'menu') {
+    redirect(`/liff/${encodeURIComponent(shopKey)}/menu`);
+  }
   return <LiffBookingClient shopKey={shopKey} initialTab="account" />;
 }

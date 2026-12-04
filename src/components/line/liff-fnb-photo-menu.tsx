@@ -31,6 +31,11 @@ type Props = {
   onChange: (id: string, delta: number) => void;
   /** Background behind the sticky category bar: the page's or the drawer's. */
   barBackground: 'background.default' | 'background.paper';
+  /**
+   * Menu to look at only (the e-menu page without a queue): no "+" buttons and
+   * no cart controls in the detail sheet. Default false = the order sheet.
+   */
+  readOnly?: boolean;
 };
 
 const price = (n: number) => `฿${Number(n).toLocaleString('th-TH')}`;
@@ -93,7 +98,7 @@ function Stepper({ qty, onMinus, onPlus, large = false, name }: { qty: number; o
  * `onChange` feeds it, so ordering, prices and the send button behave exactly
  * as with the plain list.
  */
-export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground }: Props) {
+export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readOnly = false }: Props) {
   const sections = useRef<Record<string, HTMLDivElement | null>>({});
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -232,7 +237,7 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground }: Pro
                       ) : null}
                       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 'auto', pt: 0.75, minHeight: 40 }}>
                         <Typography fontWeight={800} color="primary.main">{price(item.price)}</Typography>
-                        {!item.is_available ? null : qty > 0 ? (
+                        {!item.is_available || readOnly ? null : qty > 0 ? (
                           <Stepper qty={qty} name={item.item_name} onMinus={() => onChange(item.id, -1)} onPlus={() => onChange(item.id, 1)} />
                         ) : (
                           <IconButton
@@ -278,7 +283,9 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground }: Pro
                 <Typography variant="h6" fontWeight={800} color="primary.main" sx={{ flexShrink: 0 }}>{price(detail.price)}</Typography>
               </Stack>
               {detail.description ? <Typography color="text.secondary">{detail.description}</Typography> : null}
-              {detail.is_available ? (
+              {readOnly ? (
+                detail.is_available ? null : <Chip label="วันนี้หมดแล้ว" sx={{ alignSelf: 'flex-start', fontWeight: 700 }} />
+              ) : detail.is_available ? (
                 <Stack direction="row" alignItems="center" spacing={2} sx={{ pt: 1 }}>
                   <Stepper
                     large

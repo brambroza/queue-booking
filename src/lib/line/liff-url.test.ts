@@ -93,3 +93,26 @@ describe('resolveCustomerLiffUrl', () => {
     expect(resolveCustomerLiffUrl({ shopKey: null, liffId: BOOKING_ID, tab: 'account', appUrl: 'https://app.test' })).toBeUndefined();
   });
 });
+
+describe('menu tab (e-menu)', () => {
+  it('uses the member LIFF with tab=menu, like the order page', () => {
+    expect(resolveCustomerLiffUrl({ shopKey: 'fit', liffId: BOOKING_ID, liffIdLoginShop: MEMBER_ID, tab: 'menu' })).toBe(
+      `https://liff.line.me/${MEMBER_ID}?shop_key=fit&tab=menu`,
+    );
+    expect(resolveCustomerLiffUrl({ shopKey: 'fit', liffId: BOOKING_ID, tab: 'menu' })).toBe(`https://liff.line.me/${BOOKING_ID}?shop_key=fit&tab=menu`);
+    expect(buildLiffUri(BOOKING_ID, 'fit', 'menu')).toBe(`https://liff.line.me/${BOOKING_ID}?shop_key=fit&tab=menu`);
+  });
+
+  it('falls back to the /menu page when the shop has no LIFF ID', () => {
+    const prev = process.env.LIFF_ID;
+    const prevPublic = process.env.NEXT_PUBLIC_LIFF_ID;
+    delete process.env.LIFF_ID;
+    delete process.env.NEXT_PUBLIC_LIFF_ID;
+    try {
+      expect(resolveCustomerLiffUrl({ shopKey: 'fit', tab: 'menu', appUrl: 'https://app.test/' })).toBe('https://app.test/liff/fit/menu');
+    } finally {
+      if (prev !== undefined) process.env.LIFF_ID = prev;
+      if (prevPublic !== undefined) process.env.NEXT_PUBLIC_LIFF_ID = prevPublic;
+    }
+  });
+});

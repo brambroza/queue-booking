@@ -41,6 +41,7 @@ import { buildBookingEchoText } from '@/lib/line/booking-echo';
 import { CUSTOMER_CANCELLABLE_STATUSES, checkInEligibility } from '@/lib/booking/status-flow';
 import { orderEntryMessage, resolveOrderEntry } from '@/lib/fnb/order-entry';
 import { LiffFnbOrderSheet } from '@/components/line/liff-fnb-order-sheet';
+import { LiffFnbMenuBrowser } from '@/components/line/liff-fnb-menu-browser';
 import { effectiveFnbOptions, toFnbOptions } from '@/lib/fnb/options';
 import { isPickupBooking, kitchenStartTime, orderModeFor, shouldOrderAtBooking } from '@/lib/fnb/preorder';
 import { DAILY_LIMIT_CODE, dailyLimitMessage, findSameDayBooking } from '@/lib/booking/daily-limit';
@@ -303,8 +304,12 @@ function resolveLiffId(shopLiffId?: string | null) {
   return '';
 }
 
-/** Which page this LIFF client renders: booking form, "คิวของฉัน", or the rich menu order page. */
-type LiffEntry = 'booking' | 'account' | 'order';
+/**
+ * Which page this LIFF client renders: booking form, "คิวของฉัน", the rich menu
+ * order page, or the e-menu (`menu`: the order page that also shows the menu,
+ * read-only, to a customer with no queue to order on).
+ */
+type LiffEntry = 'booking' | 'account' | 'order' | 'menu';
 
 function buildLiffOpenUrl(liffId: string, shopKey: string, tab: LiffEntry, bookingId?: string | null) {
   const params = new URLSearchParams({ shop_key: shopKey, tab });
@@ -1617,7 +1622,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
   // Rich menu "สั่งอาหาร" (`/liff/{shopKey}/order`): only the order screen —
   // no member card, no queue list. Same LIFF login and `/me` as the account tab.
-  if (initialTab === 'order') {
+  if (initialTab === 'order' || initialTab === 'menu') {
+    const isMenuPage = initialTab === 'menu';
     const fnbOn = Boolean(shop?.fnb_enabled);
     const orderable = upcoming.filter((b) => fnbModeOf(b) !== null);
     const entry = resolveOrderEntry(upcoming, todayIso, fnbOn, (b) => fnbModeOf(b) !== null);
@@ -1634,9 +1640,63 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     );
 
     return (
-      <LiffShell {...shellProps} title="สั่งอาหาร / เครื่องดื่ม">
+      <LiffShell {...shellProps} title={isMenuPage && !active ? 'เมนูอาหาร' : 'สั่งอาหาร / เครื่องดื่ม'}>
         {shopMetaError ? <Alert severity="error">โหลดข้อมูลร้านไม่สำเร็จ: {shopMetaError}</Alert> : null}
-        {memberStatus !== 'ready' ? (
+        {isMenuPage && !shop && !shopMetaError ? (
+          <LiffSkeleton rows={4} />
+        ) : isMenuPage && fnbOn && !(memberStatus === 'ready' && (active || entry.kind === 'choose')) ? (
+          // E-menu: nothing to order on (no queue, not checked in yet, or the
+          // member check is still running) — the menu is shown to look at.
+          <Stack spacing={1.5} sx={{ pb: 11 }}>
+            {memberStatus === 'ready' && upcoming.length > 0 ? (
+              <Alert severity="info">{orderEntryMessage(entry)}</Alert>
+            ) : null}
+            {memberStatus === 'ready'
+              ? checkInToday.map((b) => (
+                  <Button
+                    key={b.id}
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    startIcon={<HowToRegRoundedIcon />}
+                    disabled={checkingIn === b.id}
+                    onClick={() => void checkIn(b.id)}
+                    sx={{ minHeight: 52 }}
+                  >
+                    {checkingIn === b.id ? 'กำลังเช็คอิน…' : `ฉันมาถึงแล้ว · คิว ${b.queue_number}`}
+                  </Button>
+                ))
+              : null}
+            <LiffFnbMenuBrowser shopKey={shopKey} photoMenu={fnbOptions.photoMenu} />
+            <Box
+              sx={{
+                position: 'fixed',
+                left: 0,
+                right: 0,
+                bottom: 0,
+                p: 2,
+                pb: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+                bgcolor: 'background.paper',
+                borderTop: 1,
+                borderColor: 'divider',
+                zIndex: 2,
+              }}
+            >
+              {memberStatus === 'ready' && upcoming.length > 0 ? (
+                <Button variant="contained" size="large" fullWidth href={`/liff/${encodeURIComponent(shopKey)}/member`} sx={{ minHeight: 52 }}>
+                  ดูคิวของฉัน
+                </Button>
+              ) : (
+                <Button variant="contained" size="large" fullWidth href={`/liff/${encodeURIComponent(shopKey)}`} sx={{ minHeight: 52, flexDirection: 'column', lineHeight: 1.25 }}>
+                  <span>จองโต๊ะเพื่อสั่งอาหาร</span>
+                  <Typography component="span" variant="caption">
+                    {fnbOptions.preorderEnabled ? 'จองแล้วสั่งล่วงหน้าได้ทันที' : 'จองแล้วสั่งได้เมื่อเช็คอินที่ร้าน'}
+                  </Typography>
+                </Button>
+              )}
+            </Box>
+          </Stack>
+        ) : memberStatus !== 'ready' ? (
           memberBlock ?? <LiffSkeleton rows={4} />
         ) : active && lineUserId ? (
           <Stack spacing={1}>

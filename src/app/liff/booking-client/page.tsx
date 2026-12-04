@@ -23,6 +23,10 @@ export default async function LiffBookingClientEntry({
     if (tab === 'order') {
       redirect(`/liff/${encodeURIComponent(ref)}/order`);
     }
+    // E-menu link: the menu page.
+    if (tab === 'menu') {
+      redirect(`/liff/${encodeURIComponent(ref)}/menu`);
+    }
     redirect(`/liff/${encodeURIComponent(ref)}${query}`);
   }
 

@@ -34,5 +34,9 @@ export default async function LiffBookingPage({
   if (!qs['liff.state'] && requestedTab(qs) === 'order') {
     redirect(`/liff/${encodeURIComponent(shopKey)}/order`);
   }
+  // E-menu link (`tab=menu`): the menu page.
+  if (!qs['liff.state'] && requestedTab(qs) === 'menu') {
+    redirect(`/liff/${encodeURIComponent(shopKey)}/menu`);
+  }
   return <LiffBookingClient shopKey={shopKey} initialTab="booking" />;
 }

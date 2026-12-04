@@ -94,6 +94,11 @@ function toLineAction(label: string, action: RichMenuConfig['buttons'][number]['
       const { liffId } = resolveLiff(ctx, 'member');
       return { type: 'uri', label, uri: buildLiffUri(liffId, ctx.shopKey, 'order') };
     }
+    case 'liff_menu': {
+      // Same LIFF app again; `tab=menu` opens the e-menu page.
+      const { liffId } = resolveLiff(ctx, 'member');
+      return { type: 'uri', label, uri: buildLiffUri(liffId, ctx.shopKey, 'menu') };
+    }
     case 'url':
       return { type: 'uri', label, uri: action.url };
     case 'message':

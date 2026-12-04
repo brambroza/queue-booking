@@ -78,6 +78,17 @@ describe('buildLineAreas', () => {
     expect(areas[1].action).toEqual({ type: 'message', label: 'ติดต่อ', text: 'ติดต่อสอบถาม' });
   });
 
+  it('opens the member LIFF on tab=menu for an e-menu button, under the same plan rule', () => {
+    const cfg = templateForBusiness('restaurant');
+    cfg.buttons[2] = { iconKey: 'food', label: 'เมนูอาหาร', action: { type: 'liff_menu' } };
+    expect(RichMenuConfigSchema.safeParse(cfg).success).toBe(true);
+    expect(configUsesFnbOrder(cfg)).toBe(true);
+    const areas = buildLineAreas(cfg, ctx);
+    expect(areas[2].action).toEqual({ type: 'uri', label: 'เมนูอาหาร', uri: 'https://liff.line.me/1234567890-ijklmnop?shop_key=SHOP-ABC123&tab=menu' });
+    const fallback = buildLineAreas(cfg, { ...ctx, liffMemberId: null });
+    expect(fallback[2].action).toMatchObject({ uri: 'https://liff.line.me/1234567890-abcdefgh?shop_key=SHOP-ABC123&tab=menu' });
+  });
+
   it('opens the member LIFF on tab=order for a "สั่งอาหาร" button', () => {
     const cfg = templateForBusiness('restaurant');
     cfg.buttons[2] = { iconKey: 'food', label: 'สั่งอาหาร', action: { type: 'liff_order' } };

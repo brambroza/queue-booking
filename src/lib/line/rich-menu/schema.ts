@@ -19,6 +19,8 @@ export const RichMenuActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('liff_member') }),
   /** Opens the member LIFF straight on the F&B order sheet (Professional+, see `configUsesFnbOrder`). */
   z.object({ type: z.literal('liff_order') }),
+  /** Opens the e-menu (`tab=menu`): the menu to look at, the order sheet once there is a queue. Same plan rule. */
+  z.object({ type: z.literal('liff_menu') }),
   z.object({ type: z.literal('url'), url: z.string().trim().url().startsWith('https://', 'ลิงก์ต้องขึ้นต้นด้วย https://') }),
   z.object({ type: z.literal('message'), text: z.string().trim().min(1).max(300) }),
 ]);
@@ -64,11 +66,11 @@ export const RichMenuConfigSchema = z
 export type RichMenuConfig = z.infer<typeof RichMenuConfigSchema>;
 
 /**
- * Whether any button opens the F&B order sheet — such a menu needs a plan with
+ * Whether any button opens the F&B order sheet or the e-menu — such a menu needs a plan with
  * F&B ordering (Professional and above) to be saved or published.
  *
  * @param config - Rich menu config.
  */
 export function configUsesFnbOrder(config: Pick<RichMenuConfig, 'buttons'>): boolean {
-  return config.buttons.some((b) => b.action.type === 'liff_order');
+  return config.buttons.some((b) => b.action.type === 'liff_order' || b.action.type === 'liff_menu');
 }
