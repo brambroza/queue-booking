@@ -108,6 +108,8 @@ export const capacityRuleSchema = z
 /** Replace-all payload of `PUT /api/services/[id]/capacity-rules`. */
 export const capacityRulesPayloadSchema = z.object({
   rules: z.array(capacityRuleSchema).max(50),
+  /** Switch "รับจองเฉพาะช่วงเวลาที่กำหนด"; omitted = leave as is. */
+  rules_only: z.boolean().optional(),
 });
 
 /**

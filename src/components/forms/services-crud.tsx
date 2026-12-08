@@ -35,6 +35,7 @@ import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { CAPACITY_RULE_WEEKDAYS } from '@/lib/booking/capacity-rules';
+import { CapacityRulesPreview, type PreviewWorkingHour } from '@/components/forms/capacity-rules-preview';
 import { useToast } from '@/components/ui/toast';
 import { ImageUploader } from '@/components/forms/image-uploader';
 import { ServicePriceRulesEditor } from '@/components/forms/service-price-rules-editor';
@@ -146,6 +147,12 @@ export function ServicesCrud() {
   const [capacityRulesDirty, setCapacityRulesDirty] = useState(false);
   const [capacityRulesLoading, setCapacityRulesLoading] = useState(false);
   const [capacityRulesError, setCapacityRulesError] = useState<string | null>(null);
+  // Switch "รับจองเฉพาะช่วงเวลาที่กำหนด" of the service being edited.
+  const [rulesOnly, setRulesOnly] = useState(false);
+  // false = migration 202612080003 not applied; the switch is shown disabled.
+  const [rulesOnlyReady, setRulesOnlyReady] = useState(true);
+  // Working hours of the shop, for the "รอบที่ลูกค้าเห็น" preview only.
+  const [workingHours, setWorkingHours] = useState<PreviewWorkingHour[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [price, setPrice] = useState('0');
   const [active, setActive] = useState(true);
@@ -336,6 +343,7 @@ export function ServicesCrud() {
     setCapacityRules([]);
     setCapacityRulesDirty(false);
     setCapacityRulesError(null);
+    setRulesOnly(false);
     setPrice('0');
     setActive(true);
     setImageUrl('');
@@ -348,9 +356,17 @@ export function ServicesCrud() {
     setCapacityRulesLoading(true);
     setCapacityRulesError(null);
     try {
-      const res = await fetch(`/api/services/${serviceId}/capacity-rules`, { cache: 'no-store' });
+      const [res, resHours] = await Promise.all([
+        fetch(`/api/services/${serviceId}/capacity-rules`, { cache: 'no-store' }),
+        fetch('/api/working-hours', { cache: 'no-store' }),
+      ]);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'โหลดช่วงเวลาไม่สำเร็จ');
+      setRulesOnly(json.rules_only === true);
+      setRulesOnlyReady(json.rules_only_ready !== false);
+      // The preview is secondary: without working hours it just says so.
+      const hoursJson = resHours.ok ? await resHours.json() : null;
+      setWorkingHours(((hoursJson?.data ?? []) as PreviewWorkingHour[]));
       setCapacityRules(
         ((json.data ?? []) as CapacityRuleRow[]).filter((r) => r.active !== false).map((r) => ({
           key: r.id,
@@ -398,6 +414,7 @@ export function ServicesCrud() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...(rulesOnlyReady ? { rules_only: rulesOnly } : {}),
         rules: capacityRules.map((r) => ({
           branch_id: r.branch_id || null,
           weekday: r.weekday === '' ? null : Number(r.weekday),
@@ -435,6 +452,7 @@ export function ServicesCrud() {
     setAllowWalkIn(Boolean(row.allow_walk_in));
     setCapacityRules([]);
     setCapacityRulesDirty(false);
+    setRulesOnly(false);
     setDrawerOpen(true);
     void loadCapacityRules(String(row.id));
   }
@@ -805,6 +823,26 @@ export function ServicesCrud() {
                       <Typography variant="body2" color="text.secondary">
                         เช่น ช่วงเช้ารับ 2 คิว ช่วงบ่ายรับ 3 คิว ช่วงที่ไม่ได้กำหนดใช้ค่าเริ่มต้นด้านบน เวลาสิ้นสุดไม่นับรวม (13:00-18:00 รวมรอบ 17:30 แต่ไม่รวม 18:00)
                       </Typography>
+                      <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1, bgcolor: 'action.hover' }}>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              checked={rulesOnly}
+                              disabled={!rulesOnlyReady || capacityRulesLoading}
+                              onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                setRulesOnly(e.target.checked);
+                                setCapacityRulesDirty(true);
+                              }}
+                            />
+                          }
+                          label="รับจองเฉพาะช่วงเวลาที่กำหนด"
+                        />
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {rulesOnlyReady
+                            ? 'รอบที่อยู่นอกช่วงด้านล่างจะไม่แสดงให้ลูกค้า และจองไม่ได้ ทั้งแบบเลือกโต๊ะและไม่ระบุโต๊ะ พนักงานยังจองแทนลูกค้าจาก Portal ได้ทุกรอบ'
+                            : 'ยังใช้สวิตช์นี้ไม่ได้ ระบบยังไม่พร้อม กรุณาติดต่อผู้ดูแลระบบ'}
+                        </Typography>
+                      </Box>
                       {capacityRulesError ? <Alert severity="error" onClose={() => setCapacityRulesError(null)}>{capacityRulesError}</Alert> : null}
                       {capacityRulesLoading ? <Typography variant="body2" color="text.secondary">กำลังโหลด...</Typography> : null}
                       {!capacityRulesLoading && capacityRules.length === 0 ? (
@@ -847,6 +885,24 @@ export function ServicesCrud() {
                       <Box>
                         <Button startIcon={<AddRoundedIcon />} size="small" variant="outlined" onClick={addCapacityRule} disabled={capacityRulesLoading}>เพิ่มช่วงเวลา</Button>
                       </Box>
+                      {!capacityRulesLoading ? (
+                        <CapacityRulesPreview
+                          rules={capacityRules
+                            .filter((r) => r.time_from && r.time_to && r.time_from < r.time_to)
+                            .map((r) => ({
+                              branch_id: r.branch_id || null,
+                              weekday: r.weekday === '' ? null : Number(r.weekday),
+                              time_from: r.time_from,
+                              time_to: r.time_to,
+                              capacity: Number(r.capacity) || 1,
+                            }))}
+                          rulesOnly={rulesOnly}
+                          branches={branches}
+                          workingHours={workingHours}
+                          durationMinutes={bookingMode === 'fixed_slot' ? Number(duration) || null : null}
+                          defaultCapacity={Number(capacity) || 1}
+                        />
+                      ) : null}
                     </Stack>
                   </AccordionDetails>
                 </Accordion>

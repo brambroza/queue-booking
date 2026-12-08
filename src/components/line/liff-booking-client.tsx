@@ -51,6 +51,7 @@ import { LiffDateCalendar } from '@/components/line/liff-date-calendar';
 import { bangkokTimeOf, isoToBangkokLocalDate, isReleased, NOT_RELEASED_CODE, releaseCountdown, releaseJitterMs } from '@/lib/booking/booking-release';
 import { fetchJsonWithBusyRetry } from '@/lib/line/liff-fetch';
 import { SLOT_FULL_CODE } from '@/lib/booking/slot-capacity';
+import { SLOT_NOT_OFFERED_CODE } from '@/lib/booking/rules-only';
 import { MAX_SLOTS_PER_ORDER, MULTI_PICK_INVALID_CODE, MULTI_SLOT_UNAVAILABLE_CODE, slotUnitMinutes, toggleSlotPick } from '@/lib/booking/multi-slot';
 import { quoteOrder, quoteSummaryLabel, type ConsecutiveDiscount, type PriceRule } from '@/lib/pricing/quote';
 import { formatPackageMinutes } from '@/lib/packages/rules';
@@ -1177,7 +1178,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     if (!res.ok) {
       // The grid was left open past the slot's start — refresh it so the
       // customer sees which slots are still bookable.
-      if (json.code === 'slot_past') void loadSlots();
+      if (json.code === 'slot_past' || json.code === SLOT_NOT_OFFERED_CODE) void loadSlots();
       // Someone took the last seat after the grid was drawn — redraw it so the
       // slot shows as full and the customer picks another.
       if (json.code === SLOT_FULL_CODE) void loadSlots();

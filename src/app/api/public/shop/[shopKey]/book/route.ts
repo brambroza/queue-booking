@@ -25,6 +25,8 @@ import { resolveInitialBookingStatus } from '@/lib/booking/status-flow';
 import { shouldHoldForPayment } from '@/lib/payments/payment-hold';
 import { holdBookingsForPayment } from '@/lib/payments/payment-hold-server';
 import { isSlotPast, SLOT_PAST_CODE, SLOT_PAST_MESSAGE } from '@/lib/booking/slot-time';
+import { weekdayOf } from '@/lib/dashboard/date-range';
+import { isSlotOffered, loadRulesOnlyWindows, roundStarts, SLOT_NOT_OFFERED_CODE, SLOT_NOT_OFFERED_MESSAGE } from '@/lib/booking/rules-only';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import {
   BOOKING_WINDOW_CODE,
@@ -628,6 +630,22 @@ async function createBooking(
     }
 
     return { plan: { startTime, startAt, endAt, endTime, resource } };
+  }
+
+  // Service switch "รับจองเฉพาะช่วงเวลาที่กำหนด": every round of the order
+  // must sit inside a capacity rule, resource or not. Same helper as /slots.
+  try {
+    const ruleWindows = await loadRulesOnlyWindows(admin, shop.id, payload.service_id);
+    if (ruleWindows) {
+      const bookingWeekday = weekdayOf(payload.booking_date);
+      const rounds = pickedTimes.flatMap((time) => roundStarts(time, unitMin, multiPick ? 1 : slotCount));
+      if (rounds.some((time) => !isSlotOffered(ruleWindows, payload.branch_id, bookingWeekday, time))) {
+        return NextResponse.json({ error: SLOT_NOT_OFFERED_MESSAGE, code: SLOT_NOT_OFFERED_CODE }, { status: 400 });
+      }
+    }
+  } catch (rulesErr) {
+    console.error('[public/book] rules-only check failed', rulesErr instanceof Error ? rulesErr.message : rulesErr);
+    return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
   }
 
   // Check every picked time before writing anything, so a full later slot

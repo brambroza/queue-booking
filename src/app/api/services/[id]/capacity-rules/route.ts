@@ -4,6 +4,7 @@ import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { capacityRulesPayloadSchema } from '@/lib/booking/schemas';
 import { writeAuditLog } from '@/lib/audit/activity-log';
 import { CAPACITY_RULE_WEEKDAYS, findOverlap } from '@/lib/booking/capacity-rules';
+import { isMissingRulesOnlyColumn } from '@/lib/booking/rules-only';
 
 /**
  * Time-range capacity rules of one service (`service_capacity_rules`).
@@ -11,6 +12,10 @@ import { CAPACITY_RULE_WEEKDAYS, findOverlap } from '@/lib/booking/capacity-rule
  * `GET` lists them; `PUT` replaces the whole set. Replace-all keeps the editor
  * simple (the portal sends what the table shows) and makes overlap validation a
  * pure function of the payload. Rows are soft-deleted, never removed.
+ *
+ * Both also carry the service switch `rules_only`
+ * (`services.capacity_rules_only`, "รับจองเฉพาะช่วงเวลาที่กำหนด").
+ * `rules_only_ready: false` means migration 202612080003 is not applied yet.
  */
 
 type RuleRow = {
@@ -47,6 +52,29 @@ async function findService(
   return data as { id: string; service_name: string } | null;
 }
 
+/**
+ * State of the "only the rounds in the rules" switch of one service.
+ *
+ * @returns `ready: false` when the column does not exist yet.
+ */
+async function readRulesOnly(
+  supabase: Awaited<ReturnType<typeof requireAuthContext>>['supabase'],
+  shopId: string,
+  serviceId: string,
+): Promise<{ rulesOnly: boolean; ready: boolean }> {
+  const { data, error } = await supabase
+    .from('services')
+    .select('capacity_rules_only')
+    .eq('id', serviceId)
+    .eq('shop_id', shopId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingRulesOnlyColumn(error)) return { rulesOnly: false, ready: false };
+    throw error;
+  }
+  return { rulesOnly: (data as { capacity_rules_only?: boolean } | null)?.capacity_rules_only === true, ready: true };
+}
+
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
@@ -66,7 +94,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       .order('weekday', { ascending: true, nullsFirst: true })
       .order('time_from', { ascending: true });
     if (error) throw error;
-    return NextResponse.json({ data: (data ?? []) as RuleRow[] });
+    const state = await readRulesOnly(supabase, profile.shop_id, id);
+    return NextResponse.json({ data: (data ?? []) as RuleRow[], rules_only: state.rulesOnly, rules_only_ready: state.ready });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
@@ -112,6 +141,26 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       if (branchIds.some((b) => !known.has(b))) return NextResponse.json({ error: 'สาขาไม่ถูกต้อง' }, { status: 400 });
     }
 
+    // The switch goes first: if it cannot be saved nothing else is touched.
+    const rulesOnly = parsed.data.rules_only;
+    if (rulesOnly !== undefined) {
+      const { error: switchErr } = await supabase
+        .from('services')
+        .update({ capacity_rules_only: rulesOnly, updated_by: user.id, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('shop_id', profile.shop_id);
+      if (switchErr) {
+        if (!isMissingRulesOnlyColumn(switchErr)) throw switchErr;
+        // Not migrated: turning it off is already the state; turning it on cannot work yet.
+        if (rulesOnly) {
+          return NextResponse.json(
+            { error: 'ยังเปิด "รับจองเฉพาะช่วงเวลาที่กำหนด" ไม่ได้ ระบบยังไม่พร้อม กรุณาติดต่อผู้ดูแลระบบ', code: 'rules_only_not_ready' },
+            { status: 503 },
+          );
+        }
+      }
+    }
+
     // Replace-all: retire the current set, then insert the new one.
     const { error: delErr } = await supabase
       .from('service_capacity_rules')
@@ -147,7 +196,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       action: 'data_updated',
       targetTable: 'service_capacity_rules',
       targetId: id,
-      payload: { service_name: service.service_name, rule_count: rules.length },
+      payload: { service_name: service.service_name, rule_count: rules.length, ...(rulesOnly !== undefined ? { rules_only: rulesOnly } : {}) },
     });
 
     const { data, error } = await supabase
@@ -158,7 +207,8 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       .eq('is_deleted', false)
       .order('time_from', { ascending: true });
     if (error) throw error;
-    return NextResponse.json({ data: (data ?? []) as RuleRow[] });
+    const state = await readRulesOnly(supabase, profile.shop_id, id);
+    return NextResponse.json({ data: (data ?? []) as RuleRow[], rules_only: state.rulesOnly, rules_only_ready: state.ready });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

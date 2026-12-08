@@ -8,6 +8,7 @@ import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-lim
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import { DATE_PAST_HINT, DAY_OVER_HINT, isSlotPast } from '@/lib/booking/slot-time';
 import { weekdayOf } from '@/lib/dashboard/date-range';
+import { filterOfferedSlots, loadRulesOnlyWindows } from '@/lib/booking/rules-only';
 import {
   bookingWindowMessage,
   bookingWindowStartMessage,
@@ -181,9 +182,14 @@ async function loadSlots(admin: ReturnType<typeof createAdminClient>, shopId: st
   // Thrown so a failed lookup is never cached as an empty grid.
   if (error) throw new Error(error.message);
 
-  const slots =((data ?? []) as Array<{ slot_time: string; capacity: number; booked_count: number; remaining_capacity: number }>).map(
-    (s) => ({ ...s, is_past: isSlotPast({ date, time: s.slot_time }, now) })
-  );
+  // Service switch "รับจองเฉพาะช่วงเวลาที่กำหนด": rounds outside every
+  // capacity rule are not offered at all, with or without a chosen resource.
+  // /book refuses them with the same helper.
+  const ruleWindows = await loadRulesOnlyWindows(admin, shopId, serviceId);
+  const grid = (data ?? []) as Array<{ slot_time: string; capacity: number; booked_count: number; remaining_capacity: number }>;
+  const offered = ruleWindows ? filterOfferedSlots(grid, ruleWindows, branchId, weekday) : grid;
+
+  const slots = offered.map((s) => ({ ...s, is_past: isSlotPast({ date, time: s.slot_time }, now) }));
   const openSlots = slots.filter((s) => !s.is_past && s.remaining_capacity > 0).length;
   const allPast = slots.length > 0 && slots.every((s) => s.is_past);
   const isHoliday = Boolean(holidayRows && holidayRows.length > 0);

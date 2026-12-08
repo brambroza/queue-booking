@@ -29,6 +29,8 @@ import { CUSTOMER_CANCELLABLE_STATUSES } from '@/lib/booking/status-flow';
 import { safeSyncBookingToGoogleCalendar } from '@/lib/google-calendar/sync';
 import { rebalanceOrderAfterCustomerCancel } from '@/lib/payments/order-rebalance-server';
 import { customerPaymentState } from '@/lib/payments/payment-hold';
+import { weekdayOf } from '@/lib/dashboard/date-range';
+import { filterOfferedSlots, loadRulesOnlyWindows } from '@/lib/booking/rules-only';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import {
   bookingWindowMessage,
@@ -289,7 +291,17 @@ async function handleTextEvent(
       p_date: bookingDate,
     });
 
-    const times = (slots ?? []).slice(0, 4).map((s: { slot_time: string }) => s.slot_time.slice(0, 5));
+    // Service switch "รับจองเฉพาะช่วงเวลาที่กำหนด": list only rounds LIFF offers.
+    let openSlots = (slots ?? []) as Array<{ slot_time: string }>;
+    try {
+      const ruleWindows = await loadRulesOnlyWindows(admin, shop.id, String(service.id));
+      if (ruleWindows) openSlots = filterOfferedSlots(openSlots, ruleWindows, String(branch.id), weekdayOf(bookingDate));
+    } catch (rulesErr) {
+      console.error('[line/webhook] rules-only lookup failed', rulesErr instanceof Error ? rulesErr.message : rulesErr);
+      openSlots = [];
+    }
+
+    const times = openSlots.slice(0, 4).map((s) => s.slot_time.slice(0, 5));
     await replyMessage(token, replyToken, [slotMessage(bookingDate, times)]);
     return;
   }
