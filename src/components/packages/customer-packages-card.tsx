@@ -4,6 +4,7 @@ import { ChangeEvent, useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Autocomplete,
+  Avatar,
   Box,
   Button,
   Card,
@@ -31,9 +32,10 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 import { formatDateDMY } from '@/lib/utils/date-format';
 import { PACKAGE_STATUS_LABEL, formatPackageMinutes, parseUsageWindows, usageWindowsLabel, type PackageStatus } from '@/lib/packages/rules';
+import { MEMO_NAME_MAX, customerPickLabel } from '@/lib/booking/customer-label';
 import type { PackageTemplate } from './package-templates-card';
 
-type CustomerRef = { full_name?: string | null; nickname?: string | null; phone?: string | null } | null;
+type CustomerRef = { full_name?: string | null; nickname?: string | null; memo_name?: string | null; phone?: string | null } | null;
 type Row = {
   id: string;
   customer_id: string;
@@ -54,7 +56,19 @@ type Row = {
 type Ledger = { id: string; kind: string; minutes: number; balance_after: number; note: string | null; created_at: string; bookings: { queue_number?: string; booking_date?: string; start_time?: string } | null };
 type Slip = { id: string; status: string; url: string | null; reject_reason: string | null; created_at: string };
 type Detail = Row & { ledger: Ledger[]; slips: Slip[] };
-type Customer = { id: string; full_name: string; phone: string | null };
+/** A customer in the sell dialog picker, with everything staff need to tell two people apart. */
+type Customer = {
+  id: string;
+  full_name: string;
+  nickname: string | null;
+  /** ชื่อจำ given by staff. */
+  memo_name: string | null;
+  phone: string | null;
+  /** True when the customer is linked to LINE (can see and use the package in LINE). */
+  has_line: boolean;
+  line_name: string | null;
+  picture_url: string | null;
+};
 
 const STATUS_COLOR: Record<string, 'default' | 'success' | 'warning' | 'error' | 'info'> = {
   active: 'success',
@@ -71,8 +85,68 @@ const FILTERS: Array<{ value: string; label: string }> = [
 ];
 
 function customerLabel(c: CustomerRef): string {
-  if (!c) return '-';
-  return [c.full_name, c.nickname ? `(${c.nickname})` : '', c.phone].filter(Boolean).join(' ');
+  return customerPickLabel(c);
+}
+
+/**
+ * LINE profile picture of a customer (first letter when there is none), as in
+ * the LINE user picker of the booking drawer.
+ */
+function CustomerAvatar({ customer, size = 28 }: { customer: Customer; size?: number }) {
+  return (
+    <Avatar
+      src={customer.picture_url ?? undefined}
+      alt={customer.line_name ?? customer.full_name}
+      sx={{ width: size, height: size, fontSize: Math.round(size * 0.45), flexShrink: 0 }}
+      slotProps={{ img: { referrerPolicy: 'no-referrer' } }}
+    >
+      {(customer.memo_name || customer.nickname || customer.full_name || 'U').charAt(0).toUpperCase()}
+    </Avatar>
+  );
+}
+
+/**
+ * One customer as the booking drawer shows a LINE user: picture, then the
+ * name staff know in bold with the other name in brackets, details below.
+ */
+function CustomerOptionRow({ customer }: { customer: Customer }) {
+  const lead = customer.memo_name || customer.nickname || customer.full_name;
+  const rest = lead !== customer.full_name ? customer.full_name : '';
+  const details = [
+    customer.memo_name && customer.nickname && customer.nickname !== customer.full_name ? `ชื่อเล่น ${customer.nickname}` : '',
+    customer.phone ?? 'ไม่มีเบอร์',
+    customer.line_name && customer.line_name !== customer.full_name ? `LINE: ${customer.line_name}` : '',
+  ].filter(Boolean).join(' · ');
+  return (
+    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 0, width: '100%' }}>
+      <CustomerAvatar customer={customer} size={36} />
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography variant="body2" noWrap>
+          <b>{lead}</b>{rest ? ` (${rest})` : ''}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" noWrap component="div">{details}</Typography>
+      </Box>
+      <Chip size="small" variant="outlined" color={customer.has_line ? 'success' : 'default'} label={customer.has_line ? 'LINE' : 'ไม่ผูก LINE'} />
+    </Stack>
+  );
+}
+
+/**
+ * Map one `/api/customers` row to a picker option.
+ */
+function toCustomerOption(c: Record<string, unknown>): Customer {
+  const lineUser = (c.line_user ?? null) as { display_name?: string | null; picture_url?: string | null } | null;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    id: String(c.id),
+    full_name: String(c.full_name ?? ''),
+    nickname: text(c.nickname),
+    memo_name: text(c.memo_name),
+    phone: text(c.phone),
+    has_line: Boolean(c.line_user_id),
+    line_name: text(lineUser?.display_name),
+    picture_url: text(lineUser?.picture_url),
+  };
 }
 
 /**
@@ -95,6 +169,9 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
   const [customerOptions, setCustomerOptions] = useState<Customer[]>([]);
   const [sell, setSell] = useState<{ customer: Customer | null; packageId: string; price: string; method: string; note: string }>({ customer: null, packageId: '', price: '', method: 'cash', note: '' });
   const [busy, setBusy] = useState(false);
+  /** Memo name (ชื่อจำ) typed for the customer picked in the sell dialog. */
+  const [memoDraft, setMemoDraft] = useState('');
+  const [memoSaving, setMemoSaving] = useState(false);
   const [adjust, setAdjust] = useState<{ hours: string; reason: string }>({ hours: '', reason: '' });
   /** Text input asked before reject / cancel (the confirm dialog has no text field). */
   const [reasonAsk, setReasonAsk] = useState<{ title: string; label: string; value: string; resolve: (v: string | null) => void } | null>(null);
@@ -138,10 +215,35 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
   }, [initialId, openDetail]);
 
   async function searchCustomers(text: string) {
-    const res = await fetch(`/api/customers?page_size=20${text ? `&q=${encodeURIComponent(text)}` : ''}`, { cache: 'no-store' });
+    const res = await fetch(`/api/customers?page_size=50${text ? `&q=${encodeURIComponent(text)}` : ''}`, { cache: 'no-store' });
     if (!res.ok) return;
     const json = await res.json();
-    setCustomerOptions(((json.data ?? []) as Array<Record<string, unknown>>).map((c) => ({ id: String(c.id), full_name: String(c.full_name ?? ''), phone: (c.phone as string | null) ?? null })));
+    setCustomerOptions(((json.data ?? []) as Array<Record<string, unknown>>).map(toCustomerOption));
+  }
+
+  /**
+   * Save the memo name (ชื่อจำ) of the customer picked in the sell dialog, so
+   * staff can find the same person by that name next time.
+   */
+  async function saveMemoName() {
+    const customer = sell.customer;
+    if (!customer) return;
+    setMemoSaving(true);
+    const res = await fetch('/api/customers', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: customer.id, memo_name: memoDraft.trim() || null }),
+    }).catch(() => null);
+    const json = res ? await res.json().catch(() => ({})) : {};
+    setMemoSaving(false);
+    if (!res || !res.ok) return push(json.error ?? 'บันทึกชื่อจำไม่สำเร็จ', 'error');
+    const memoName = (json.data?.memo_name as string | null) ?? null;
+    const updated = { ...customer, memo_name: memoName };
+    setSell((s) => (s.customer?.id === customer.id ? { ...s, customer: updated } : s));
+    setCustomerOptions((list) => list.map((c) => (c.id === customer.id ? updated : c)));
+    setMemoDraft(memoName ?? '');
+    push(memoName ? 'บันทึกชื่อจำแล้ว' : 'ลบชื่อจำแล้ว');
+    void load();
   }
 
   async function action(body: Record<string, unknown>, success: string) {
@@ -238,6 +340,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
             disabled={sellable.length === 0}
             onClick={() => {
               setSell({ customer: null, packageId: sellable[0]?.id ?? '', price: '', method: 'cash', note: '' });
+              setMemoDraft('');
               void searchCustomers('');
               setSellOpen(true);
             }}
@@ -249,7 +352,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
           <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v !== null && setStatus(v)}>
             {FILTERS.map((f) => <ToggleButton key={f.value || 'all'} value={f.value}>{f.label}</ToggleButton>)}
           </ToggleButtonGroup>
-          <TextField size="small" placeholder="ค้นหาชื่อ / เบอร์ / แพ็กเกจ" value={q} onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} sx={{ flex: 1 }} />
+          <TextField size="small" placeholder="ค้นหาชื่อ / ชื่อจำ / ชื่อเล่น / เบอร์ / แพ็กเกจ" value={q} onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} sx={{ flex: 1 }} />
         </Stack>
         {loading ? <LinearProgress sx={{ mb: 1 }} /> : null}
         {!loading && rows.length === 0 ? <Typography variant="body2" color="text.secondary">ไม่มีรายการ</Typography> : null}
@@ -283,13 +386,70 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
             <Autocomplete
               options={customerOptions}
               value={sell.customer}
-              onChange={(_, v) => setSell((s) => ({ ...s, customer: v }))}
+              onChange={(_, v) => {
+                setSell((s) => ({ ...s, customer: v }));
+                setMemoDraft(v?.memo_name ?? '');
+              }}
               onInputChange={(_, text, reason) => reason === 'input' && void searchCustomers(text)}
-              getOptionLabel={(c) => `${c.full_name}${c.phone ? ` ${c.phone}` : ''}`}
+              getOptionLabel={(c) => customerPickLabel(c)}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               filterOptions={(x) => x}
-              renderInput={(params) => <TextField {...params} label="ลูกค้า" size="small" placeholder="พิมพ์ชื่อหรือเบอร์" />}
+              noOptionsText="ไม่พบลูกค้า ลองพิมพ์ชื่อจำ ชื่อ ชื่อเล่น หรือเบอร์"
+              openOnFocus
+              slotProps={{ listbox: { sx: { maxHeight: 360 } } }}
+              renderOption={(props, c) => {
+                const { key, ...rest } = props as typeof props & { key: string };
+                return (
+                  <Box component="li" key={c.id || key} {...rest}>
+                    <CustomerOptionRow customer={c} />
+                  </Box>
+                );
+              }}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="ลูกค้า"
+                  size="small"
+                  placeholder="พิมพ์ชื่อจำ ชื่อ ชื่อเล่น หรือเบอร์"
+                  slotProps={{
+                    input: {
+                      ...params.InputProps,
+                      // Picture of the picked customer inside the field, like the booking drawer.
+                      startAdornment: sell.customer ? (
+                        <Box sx={{ display: 'flex', pl: 0.5, pr: 0.25 }}><CustomerAvatar customer={sell.customer} size={26} /></Box>
+                      ) : params.InputProps.startAdornment,
+                    },
+                  }}
+                />
+              )}
             />
+            {sell.customer ? (
+              <Stack spacing={1}>
+                {!sell.customer.has_line ? (
+                  <Alert severity="warning">ลูกค้านี้ยังไม่ผูก LINE จึงไม่เห็นและใช้แพ็กเกจจองใน LINE ไม่ได้ ตรวจว่าเลือกถูกคน</Alert>
+                ) : null}
+                <Stack direction="row" spacing={1} alignItems="flex-start">
+                  <TextField
+                    size="small"
+                    label="ชื่อจำ (ร้านตั้งเอง ลูกค้าไม่เห็น)"
+                    placeholder="เช่น พี่ต้น ตีทุกเสาร์"
+                    value={memoDraft}
+                    onChange={(e) => setMemoDraft(e.target.value)}
+                    helperText="ตั้งไว้เพื่อค้นหาลูกค้าคนนี้ได้เร็วในครั้งหน้า"
+                    slotProps={{ htmlInput: { maxLength: MEMO_NAME_MAX } }}
+                    sx={{ flex: 1 }}
+                  />
+                  <Button
+                    variant="outlined"
+                    disabled={memoSaving || memoDraft.trim() === (sell.customer.memo_name ?? '')}
+                    onClick={() => void saveMemoName()}
+                    sx={{ whiteSpace: 'nowrap', mt: 0.25 }}
+                  >
+                    บันทึกชื่อจำ
+                  </Button>
+                </Stack>
+              </Stack>
+            ) : null}
             <TextField select size="small" label="แพ็กเกจ" value={sell.packageId} onChange={(e) => setSell((s) => ({ ...s, packageId: e.target.value, price: '' }))}>
               {sellable.map((t) => (
                 <MenuItem key={t.id} value={t.id}>{t.name} — {formatPackageMinutes(t.credit_minutes)} · {Number(t.price).toLocaleString('th-TH')} บาท</MenuItem>

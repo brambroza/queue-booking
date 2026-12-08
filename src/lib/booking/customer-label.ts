@@ -46,3 +46,54 @@ export function nicknamePatch(value: string | null | undefined): { nickname?: st
   const nickname = normalizeNicknameInput(value);
   return nickname === undefined ? {} : { nickname };
 }
+
+/** Longest memo name (ชื่อจำ) the customers table accepts (mirrors the DB check constraint). */
+export const MEMO_NAME_MAX = 60;
+
+/**
+ * Normalise a memo name (ชื่อจำ, written by staff only) for storage:
+ * `undefined` = leave the stored value alone, blank = clear it, otherwise trimmed.
+ */
+export function normalizeMemoNameInput(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = (value ?? '').trim();
+  return trimmed ? trimmed.slice(0, MEMO_NAME_MAX) : null;
+}
+
+/**
+ * Update-payload fragment for the memo name column; an omitted field yields `{}`.
+ */
+export function memoNamePatch(value: string | null | undefined): { memo_name?: string | null } {
+  const memo = normalizeMemoNameInput(value);
+  return memo === undefined ? {} : { memo_name: memo };
+}
+
+/**
+ * True when a PostgREST error says the `memo_name` column does not exist yet
+ * (migration `202612080001` not run), so the caller can retry without it.
+ */
+export function isMissingMemoNameError(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const message = String(error.message ?? '');
+  return message.includes('memo_name') && (error.code === '42703' || error.code === 'PGRST204' || /does not exist|could not find/i.test(message));
+}
+
+export type CustomerPickFields = CustomerNameFields & {
+  memo_name?: string | null;
+  phone?: string | null;
+};
+
+/**
+ * One line that identifies a customer for staff who must pick the right
+ * person: memo name first (it is the name staff chose), then real name,
+ * nickname and phone. Example: "พี่ต้น เสื้อแดง · Ton T. (ต้น) · 0812345678".
+ */
+export function customerPickLabel(c?: CustomerPickFields | null): string {
+  if (!c) return '-';
+  const memo = c.memo_name?.trim() || '';
+  const fullName = c.full_name?.trim() || '';
+  const nickname = customerNickname(c);
+  const name = nickname && nickname !== fullName ? `${fullName} (${nickname})`.trim() : fullName;
+  const parts = [memo, name !== memo ? name : '', c.phone?.trim() || ''].filter(Boolean);
+  return parts.length ? parts.join(' · ') : '-';
+}

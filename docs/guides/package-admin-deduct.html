@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>แอดมินตัดชั่วโมงแพ็กเกจให้ลูกค้า (4 ขั้น) vspin</title>
+<style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+/* One tall picture (1080px wide) for the shop's admin: how to take hours off a
+   customer's package by hand when the admin books for the customer.
+   The panels are DRAWN likenesses of /portal/bookings and the package drawer on
+   /portal/packages (labels copied from booking-create-drawer.tsx and
+   customer-packages-card.tsx), not screenshots; the customer is fictional.
+   What it says mirrors PATCH /api/customer-packages { action: 'adjust' }:
+   shop_owner / branch_manager only, reason required, no LINE message, not
+   linked to a booking (so a cancel does not give the hours back).
+   Rebuild with docs/guides/build-package-booking-guide.sh admin. */
+:root{--ink:#10261b;--muted:#566b60;--line:#cfe9da;--bg:#f1faf5;--card:#fff;--brand:#12a85c;--brand-deep:#0b7a41;--brand-soft:#dff5e8;--accent:#e2542a;--warn:#fff3e6;--warn-line:#f5c99a}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{width:1080px;background:var(--bg);font-family:'Kanit',sans-serif;color:var(--ink);font-size:27px;line-height:1.4}
+h1,h2,h3,p,ul{margin:0;padding:0}
+.poster{padding:34px 34px 30px;display:flex;flex-direction:column;gap:22px}
+header{background:linear-gradient(135deg,#0b3f7a,#1769c2);color:#fff;border-radius:38px;padding:30px 38px 34px;position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-120px;top:-130px;width:440px;height:440px;border-radius:50%;background:#fff;opacity:.12}
+header>*{position:relative;z-index:1}
+.brandline{display:flex;align-items:center;gap:20px}
+.brandline i{width:96px;height:96px;border-radius:26px;background:#fff;color:#0b3f7a;font-style:normal;font-weight:700;font-size:56px;display:grid;place-items:center;flex:none;line-height:1}
+.brandline b{display:block;font-size:42px;line-height:1.15}
+.brandline span{display:block;font-size:26px;opacity:.9}
+header h1{font-size:64px;line-height:1.15;margin-top:18px}
+header h1 em{font-style:normal;color:#ffe27a}
+header p{font-size:29px;margin-top:8px;opacity:.95}
+.pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.pills span{background:rgba(255,255,255,.92);border-radius:999px;padding:7px 22px;font-size:25px;font-weight:700;color:#0b3f7a}
+
+.step{background:var(--card);border:1.5px solid #cfdff3;border-radius:30px;padding:22px 26px 26px;display:grid;grid-template-columns:64px 1fr;gap:6px 16px}
+.step .n{width:64px;height:64px;border-radius:50%;background:#1769c2;color:#fff;font-weight:700;font-size:36px;display:grid;place-items:center;line-height:1}
+.step h2{font-size:33px;line-height:1.25}
+.step p{font-size:26px;color:var(--muted);margin-top:2px}
+.step p b{color:var(--ink)}
+.step .ui{grid-column:1/-1;margin-top:14px}
+
+/* drawn portal panel */
+.ui{background:#f6f8fb;border:2px solid #d5dee9;border-radius:22px;padding:20px 22px;font-size:24px;position:relative}
+.ui .path{display:inline-block;background:#e6edf6;color:#3a4a5e;border-radius:999px;padding:2px 16px;font-size:22px;margin-bottom:12px}
+.ui h3{font-size:28px;margin-bottom:10px}
+.row{background:#fff;border:1.5px solid #dfe5ec;border-radius:14px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.row + .row{margin-top:10px}
+.row small{display:block;color:#66758a;font-size:22px}
+.chip{background:var(--brand);color:#fff;border-radius:999px;padding:2px 16px;font-size:22px;font-weight:700;white-space:nowrap}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.f{background:#fff;border:1.5px solid #c9d2dd;border-radius:12px;padding:8px 14px 10px}
+.f small{display:block;font-size:20px;color:#66758a;line-height:1.2}
+.f b{font-size:25px}
+.adj{display:grid;grid-template-columns:190px 1fr 110px;gap:10px;align-items:stretch}
+.btn{border:2px solid #1769c2;color:#1769c2;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:25px;background:#fff}
+.btn.fill{background:#1769c2;color:#fff;padding:10px 0;margin-top:12px}
+.ring{outline:5px solid var(--accent);outline-offset:4px;box-shadow:0 0 0 14px rgba(226,84,42,.18)}
+.tag{position:absolute;background:var(--accent);color:#fff;font-weight:700;font-size:23px;border-radius:999px;padding:2px 16px;white-space:nowrap}
+.led{display:flex;justify-content:space-between;padding:8px 0;border-top:1.5px dashed #d5dee9}
+.led:first-of-type{border-top:0}
+.led small{display:block;color:#66758a;font-size:21px}
+.led .m{text-align:right;font-weight:700;white-space:nowrap}
+.neg{color:#c62828}.pos{color:#1b8a4b}
+
+.box{border-radius:30px;padding:24px 28px 26px}
+.box h2{font-size:34px;margin-bottom:12px}
+.box ul{list-style:none;display:grid;gap:12px}
+.box li{display:grid;grid-template-columns:44px 1fr;gap:14px;font-size:27px;line-height:1.38}
+.box li i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:26px;margin-top:1px}
+.box span{color:var(--muted)}
+.warn{background:var(--warn);border:1.5px solid var(--warn-line)}
+.warn li i{background:#fbd9b5;color:#a04a00}
+.cmp{background:var(--card);border:1.5px solid #cfdff3}
+.cmp table{width:100%;border-collapse:collapse;font-size:25px}
+.cmp th,.cmp td{text-align:left;padding:10px 12px;border-top:1.5px solid #e3ebf5;vertical-align:top}
+.cmp th{font-size:24px;color:#3a4a5e;border-top:0}
+.cmp td:first-child{color:var(--muted);width:30%}
+.ok{color:#1b8a4b;font-weight:700}.no{color:#c62828;font-weight:700}
+footer{background:#0b3f7a;color:#fff;border-radius:32px;padding:22px 30px 24px;text-align:center}
+footer b{display:block;font-size:32px;line-height:1.25}
+footer span{display:block;font-size:24px;opacity:.85;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="poster" id="poster">
+  <header>
+    <div class="brandline"><i>V</i><div><b>vspin · สำหรับแอดมินร้าน</b><span>หน้า Portal บนคอมหรือมือถือ</span></div></div>
+    <h1>แอดมินตัดชั่วโมงแพ็กเกจ<br><em>ให้ลูกค้าเอง</em></h1>
+    <p>ใช้เมื่อลูกค้าโทรจอง มาหน้าร้าน หรือยังไม่ได้ผูก LINE กับแพ็กเกจ</p>
+    <div class="pills"><span>4 ขั้นตอน</span><span>เจ้าของร้าน / ผู้จัดการสาขา</span><span>ต้องใส่เหตุผลทุกครั้ง</span></div>
+  </header>
+
+  <section class="step">
+    <div class="n">1</div><div><h2>สร้างคิวให้ลูกค้าตามปกติ</h2><p>เมนู <b>การจอง</b> กด <b>เพิ่มคิวใหม่</b> เลือกลูกค้า คอร์ท วัน และเวลา แล้วจดเลขคิวไว้</p></div>
+    <div class="ui">
+      <span class="path">Portal › การจอง › เพิ่มคิวใหม่</span>
+      <div class="fields">
+        <div class="f"><small>ลูกค้า</small><b>มะลิ ใจดี · 080-000-0001</b></div>
+        <div class="f"><small>บริการ</small><b>จองคอร์ท (60 นาที)</b></div>
+        <div class="f"><small>สนาม</small><b>Court 1 - A</b></div>
+        <div class="f"><small>วันที่ · เวลา</small><b>08/12/2026 · 18:00</b></div>
+      </div>
+      <div class="btn fill">ยืนยันสร้างคิว → ได้คิว A003</div>
+    </div>
+  </section>
+
+  <section class="step">
+    <div class="n">2</div><div><h2>เปิดแพ็กเกจของลูกค้าคนนั้น</h2><p>เมนู <b>แพ็กเกจชั่วโมง</b> ส่วน <b>แพ็กเกจของลูกค้า</b> ค้นชื่อหรือเบอร์ แล้วแตะแถวของลูกค้า</p></div>
+    <div class="ui">
+      <span class="path">Portal › แพ็กเกจชั่วโมง › แพ็กเกจของลูกค้า</span>
+      <div class="f" style="margin-bottom:12px"><small>ค้นหาชื่อ / เบอร์ / แพ็กเกจ</small><b>มะลิ</b></div>
+      <div class="row ring"><div><b>มะลิ ใจดี · 080-000-0001</b><small>แพ็กเกจเรียน 5 ชั่วโมง · เหลือ 5 ชม. / 5 ชม. · ถึง 20/01/2027</small></div><span class="chip">ใช้งานได้</span></div>
+      <span class="tag" style="right:14px;bottom:86px">แตะแถวนี้</span>
+    </div>
+  </section>
+
+  <section class="step">
+    <div class="n">3</div><div><h2>ใส่ชั่วโมงติดลบ แล้วกด "ปรับ"</h2><p>ช่อง <b>ปรับยอดชั่วโมง</b> ใส่ <b>-1</b> ต่อ 1 ชม. ที่จอง (2 รอบใส่ -2) และเขียนเลขคิวในช่องเหตุผล</p></div>
+    <div class="ui">
+      <span class="path">แพ็กเกจเรียน 5 ชั่วโมง · ขายที่ร้าน</span>
+      <div style="margin-bottom:12px">ลูกค้า: มะลิ ใจดี · คงเหลือ: <b>5 ชม.</b> จาก 5 ชม.</div>
+      <h3>ปรับยอดชั่วโมง</h3>
+      <div class="adj">
+        <div class="f ring"><small>ชั่วโมง (+/−)</small><b>-1</b></div>
+        <div class="f"><small>เหตุผล</small><b>คิว A003 8/12 18:00</b></div>
+        <div class="btn">ปรับ</div>
+      </div>
+      <span class="tag" style="left:22px;bottom:-8px">ติดลบ = ตัดออก</span>
+    </div>
+  </section>
+
+  <section class="step">
+    <div class="n">4</div><div><h2>เช็ค "ประวัติการใช้"</h2><p>ยอดคงเหลือลดทันที มีรายการ <b>ปรับยอด</b> พร้อมเหตุผลและเวลา ลูกค้าที่ผูก LINE เห็นยอดใหม่ใน <b>แพ็กเกจของฉัน</b></p></div>
+    <div class="ui">
+      <span class="path">ประวัติการใช้</span>
+      <div class="led ring" style="border-radius:10px;padding:8px 10px"><div>ปรับยอด<small>7/12/2569 14:25 · คิว A003 8/12 18:00</small></div><div class="m"><span class="neg">−1 ชม.</span><small>เหลือ 4 ชม.</small></div></div>
+      <div class="led" style="padding:10px 10px 0"><div>เปิดใช้<small>6/12/2569 12:50</small></div><div class="m"><span class="pos">+5 ชม.</span><small>เหลือ 5 ชม.</small></div></div>
+    </div>
+  </section>
+
+  <section class="box warn">
+    <h2>ข้อควรระวังของการตัดเอง</h2>
+    <ul>
+      <li><i>!</i><div><b>ยกเลิกคิวแล้วชั่วโมงไม่คืนเอง</b> <span>ต้องกลับมาใส่ +1 พร้อมเหตุผล</span></div></li>
+      <li><i>!</i><div><b>ระบบไม่เช็คว่าตัดซ้ำหรือลืมตัด</b> <span>การปรับยอดไม่ผูกกับคิว เขียนเลขคิวในเหตุผลทุกครั้ง</span></div></li>
+      <li><i>!</i><div><b>ไม่มีข้อความ LINE แจ้งลูกค้า</b> <span>ลูกค้าเห็นเฉพาะยอดคงเหลือที่เปลี่ยน</span></div></li>
+      <li><i>!</i><div><b>พนักงานทั่วไป (staff) กดปรับไม่ได้</b> <span>ต้องเป็นเจ้าของร้านหรือผู้จัดการสาขา</span></div></li>
+      <li><i>!</i><div><b>ยอดติดลบไม่ได้</b> <span>และปรับได้เฉพาะแพ็กเกจสถานะ "ใช้งานได้"</span></div></li>
+    </ul>
+  </section>
+
+  <section class="box cmp">
+    <h2>เทียบกับลูกค้าจองเองใน LINE</h2>
+    <table>
+      <tr><th></th><th>ลูกค้าจองเองใน LINE</th><th>แอดมินตัดให้</th></tr>
+      <tr><td>ตัดชั่วโมง</td><td class="ok">อัตโนมัติตอนยืนยันคิว</td><td>แอดมินใส่เอง</td></tr>
+      <tr><td>ยกเลิกคิว</td><td class="ok">คืนชั่วโมงอัตโนมัติ</td><td class="no">ต้อง +1 เอง</td></tr>
+      <tr><td>ผูกกับเลขคิว</td><td class="ok">มี (ขึ้นในประวัติ)</td><td class="no">ไม่มี ใช้ช่องเหตุผล</td></tr>
+      <tr><td>ลูกค้าไม่มี LINE</td><td class="no">ใช้ไม่ได้</td><td class="ok">ใช้ได้</td></tr>
+    </table>
+  </section>
+
+  <footer><b>vspin · คู่มือแอดมิน</b><span>ภาพจำลองหน้าจอ Portal ชื่อลูกค้าและเลขคิวสมมติ</span></footer>
+</div>
+</body>
+</html>

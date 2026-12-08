@@ -10,14 +10,16 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
 import { MobileCardList } from '@/components/ui/responsive-table';
 import { ActionIconGroup } from '@/components/ui/action-icon-group';
-import { NICKNAME_MAX } from '@/lib/booking/customer-label';
+import { MEMO_NAME_MAX, NICKNAME_MAX } from '@/lib/booking/customer-label';
 
 type LineUser = { id: string; line_user_id: string; display_name: string | null; picture_url?: string | null };
 type CustomerRow = {
   id: string;
   full_name: string;
   nickname: string | null;
-  phone: string;
+  /** ชื่อจำ: written by staff, never shown to the customer. Absent before migration `202612080001`. */
+  memo_name?: string | null;
+  phone: string | null;
   note: string | null;
   line_user_id: string | null;
   line_user: LineUser | null;
@@ -53,10 +55,67 @@ function CustomerAvatar({ row, size = 36 }: { row: CustomerRow; size?: number })
   );
 }
 
+/**
+ * ชื่อจำ cell: shows the memo name staff gave this customer, click to type one.
+ * Enter or leaving the field saves, Esc cancels. Saved on its own, so it also
+ * works for LINE-only customers that have no phone.
+ *
+ * @param props.row - Customer of this row.
+ * @param props.onSave - Stores the memo name; resolves false when it failed.
+ */
+function MemoNameCell({ row, onSave }: { row: CustomerRow; onSave: (row: CustomerRow, value: string) => Promise<boolean> }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function commit() {
+    if (saving) return;
+    if (value.trim() === (row.memo_name ?? '')) return setEditing(false);
+    setSaving(true);
+    const ok = await onSave(row, value);
+    setSaving(false);
+    if (ok) setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <input
+        className="input w-full min-w-32"
+        autoFocus
+        value={value}
+        maxLength={MEMO_NAME_MAX}
+        disabled={saving}
+        placeholder="เช่น พี่ต้น ตีทุกเสาร์"
+        aria-label="ชื่อจำ"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void commit();
+          if (e.key === 'Escape') setEditing(false);
+        }}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={row.memo_name ? 'text-left font-medium text-slate-800 underline decoration-dotted underline-offset-4' : 'text-left text-sm text-emerald-700'}
+      title="แก้ไขชื่อจำ"
+      onClick={() => {
+        setValue(row.memo_name ?? '');
+        setEditing(true);
+      }}
+    >
+      {row.memo_name || '+ ตั้งชื่อจำ'}
+    </button>
+  );
+}
+
 type FormState = {
   id: string | null;
   full_name: string;
   nickname: string;
+  memo_name: string;
   phone: string;
   note: string;
   line_user_id: string;
@@ -66,6 +125,7 @@ const initialForm: FormState = {
   id: null,
   full_name: '',
   nickname: '',
+  memo_name: '',
   phone: '',
   note: '',
   line_user_id: '',
@@ -150,7 +210,8 @@ export function CustomersCrud() {
       id: row.id,
       full_name: row.full_name,
       nickname: row.nickname ?? '',
-      phone: row.phone,
+      memo_name: row.memo_name ?? '',
+      phone: row.phone ?? '',
       note: row.note ?? '',
       line_user_id: row.line_user_id ?? '',
     });
@@ -172,6 +233,7 @@ export function CustomersCrud() {
         id: form.id,
         full_name: form.full_name,
         nickname: form.nickname.trim() || null,
+        memo_name: form.memo_name.trim() || null,
         phone: form.phone,
         note: form.note || null,
         line_user_id: form.line_user_id || null,
@@ -196,6 +258,28 @@ export function CustomersCrud() {
     reload();
   }
 
+  /**
+   * Save the memo name (ชื่อจำ) of one customer without touching other fields.
+   *
+   * @returns True when stored.
+   */
+  async function saveMemoName(row: CustomerRow, value: string): Promise<boolean> {
+    const res = await fetch('/api/customers', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: row.id, memo_name: value.trim() || null }),
+    }).catch(() => null);
+    const json = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok) {
+      push(json.error ?? 'บันทึกชื่อจำไม่สำเร็จ', 'error');
+      return false;
+    }
+    const memoName = (json.data?.memo_name as string | null) ?? null;
+    setRows((list) => list.map((r) => (r.id === row.id ? { ...r, memo_name: memoName } : r)));
+    push(memoName ? 'บันทึกชื่อจำแล้ว' : 'ลบชื่อจำแล้ว');
+    return true;
+  }
+
   async function onDelete(row: CustomerRow) {
     const ok = await confirm({
       tone: 'error',
@@ -203,7 +287,7 @@ export function CustomersCrud() {
       description: 'ประวัติการจองยังอยู่ในรายงาน แต่ลูกค้าจะหายจากรายชื่อและค้นหาไม่พบ',
       context: {
         primary: row.nickname ? `${row.nickname} (${row.full_name})` : row.full_name,
-        secondary: row.phone,
+        secondary: [row.memo_name, row.phone].filter(Boolean).join(' · ') || undefined,
       },
       confirmLabel: 'ลบลูกค้า',
     });
@@ -230,7 +314,7 @@ export function CustomersCrud() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-700">รายการลูกค้า</h3>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input className="input w-full sm:w-56" placeholder="ค้นหาชื่อ/ชื่อเล่น/เบอร์" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input w-full sm:w-56" placeholder="ค้นหาชื่อ/ชื่อจำ/ชื่อเล่น/เบอร์" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn-outline inline-flex items-center gap-1.5" onClick={reload} disabled={loading}>
             <SearchRoundedIcon fontSize="small" />
             ค้นหา
@@ -254,7 +338,8 @@ export function CustomersCrud() {
                 <span>{r.nickname ? `${r.full_name} (${r.nickname})` : r.full_name}</span>
               </span>
             ) },
-            { key: 'phone', label: 'Phone', card: 'subtitle', render: (r) => r.phone },
+            { key: 'phone', label: 'Phone', card: 'subtitle', render: (r) => r.phone || '-' },
+            { key: 'memo', label: 'ชื่อจำ', render: (r) => <MemoNameCell row={r} onSave={saveMemoName} /> },
             { key: 'line', label: 'LINE User', render: (r) => r.line_user?.display_name || r.line_user?.line_user_id || '-' },
             { key: 'note', label: 'Note', render: (r) => r.note || '-' },
           ]}
@@ -263,10 +348,11 @@ export function CustomersCrud() {
           sx={{ display: { xs: 'flex', sm: 'none' } }}
         />
         <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-slate-50">
             <tr>
               <th className="px-3 py-2 text-left">Name</th>
+              <th className="px-3 py-2 text-left">ชื่อจำ</th>
               <th className="px-3 py-2 text-left">ชื่อเล่น</th>
               <th className="px-3 py-2 text-left">Phone</th>
               <th className="px-3 py-2 text-left">LINE User</th>
@@ -276,7 +362,7 @@ export function CustomersCrud() {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="px-3 py-4 text-slate-500" colSpan={6}>{loading ? 'กำลังโหลด…' : debouncedQ ? 'ไม่พบลูกค้าที่ค้นหา' : 'ยังไม่มีลูกค้า'}</td></tr>
+              <tr><td className="px-3 py-4 text-slate-500" colSpan={7}>{loading ? 'กำลังโหลด…' : debouncedQ ? 'ไม่พบลูกค้าที่ค้นหา' : 'ยังไม่มีลูกค้า'}</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-t border-slate-100">
                 <td className="px-3 py-2">
@@ -285,8 +371,9 @@ export function CustomersCrud() {
                     <span>{r.full_name}</span>
                   </span>
                 </td>
+                <td className="px-3 py-2"><MemoNameCell row={r} onSave={saveMemoName} /></td>
                 <td className="px-3 py-2">{r.nickname || <span className="text-slate-400">-</span>}</td>
-                <td className="px-3 py-2">{r.phone}</td>
+                <td className="px-3 py-2">{r.phone || <span className="text-slate-400">-</span>}</td>
                 <td className="px-3 py-2">{r.line_user?.display_name || r.line_user?.line_user_id || '-'}</td>
                 <td className="px-3 py-2">{r.note || '-'}</td>
                 <td className="px-3 py-2">{renderActions(r)}</td>
@@ -326,6 +413,11 @@ export function CustomersCrud() {
                   <input className="input" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} required />
                 </label>
               </div>
+
+              <label className="text-sm block">
+                <span className="mb-1 block text-slate-600">ชื่อจำ (ไม่บังคับ — ร้านตั้งเองเพื่อจำลูกค้า ลูกค้าไม่เห็น)</span>
+                <input className="input" value={form.memo_name} maxLength={MEMO_NAME_MAX} placeholder="เช่น พี่ต้น ตีทุกเสาร์" onChange={(e) => setForm((p) => ({ ...p, memo_name: e.target.value }))} />
+              </label>
 
               <label className="text-sm block">
                 <span className="mb-1 block text-slate-600">ชื่อเล่น (ไม่บังคับ — ใช้เรียกคิว แสดงบนจอคิว)</span>

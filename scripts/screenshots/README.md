@@ -125,6 +125,24 @@ For another shop, change the two dishes (`DISH_A`, `DISH_B`) in
 step text in the HTML. The story assumes the shop has pre-order on and takes
 payment at the counter.
 
+## Shop's own package guide (`pkg-*`)
+
+Six LIFF screens for `docs/guides/package-booking-guide.html` (built into a PNG by
+`docs/guides/build-package-booking-guide.sh`): a customer who holds a prepaid hour
+package books two rounds on a court, pays with the package and sees the hours left.
+Like `sog-*` they show the REAL shop named by `SCREENSHOT_SHOP_KEY` (service, courts,
+photos); the customer, the package, the queues and every write are fixtures, and every
+slot is shown as free. Written to `docs/guides/images/package-booking-guide/`. No
+portal login needed.
+
+```bash
+SCREENSHOT_SHOP_KEY=SHOP-XXXXXX npm run screenshots -- pkg-liff-before pkg-liff-court pkg-liff-time pkg-liff-pay pkg-liff-success pkg-liff-after
+./docs/guides/build-package-booking-guide.sh
+```
+
+For another shop, change the court, rounds and package in `shots-package-guide.mts`
+and the shop name and step text in the HTML.
+
 ## Before using a new image
 
 Open it and check: no real names or phone numbers, no loading state, light mode,

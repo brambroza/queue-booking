@@ -12,11 +12,12 @@ import { packageDbErrorCode } from '@/lib/packages/rules';
 import { safeNotifyPackageCustomer } from '@/lib/packages/notify-customer';
 import { signSlipUrls } from '@/lib/storage/buckets';
 import { escapePostgrestSearch } from '@/lib/utils/postgrest';
+import { isMissingMemoNameError } from '@/lib/booking/customer-label';
 
 /**
  * Packages sold to customers (`customer_packages`).
  *
- * GET `?status=&customer_id=&q=` → list with customer name/phone; `?id=` →
+ * GET `?status=&customer_id=&q=` → list with customer name / nickname / memo name (ชื่อจำ) / phone; `?id=` →
  *   one package with its ledger and slips (signed URLs, 5 min). Staff may read.
  * POST → staff sells a package at the counter (cash / transfer received):
  *   created and activated at once. Professional+.
@@ -27,7 +28,9 @@ import { escapePostgrestSearch } from '@/lib/utils/postgrest';
 
 const READ_ROLES = ['super_admin', 'shop_owner', 'branch_manager', 'staff'] as const;
 const WRITE_ROLES = ['super_admin', 'shop_owner', 'branch_manager'] as const;
-const LIST_COLUMNS = `${CUSTOMER_PACKAGE_COLUMNS},customers(full_name,nickname,phone)`;
+const LIST_COLUMNS_BASE = `${CUSTOMER_PACKAGE_COLUMNS},customers(full_name,nickname,phone)`;
+/** With the staff memo name (ชื่อจำ); falls back to the base list before migration `202612080001`. */
+const LIST_COLUMNS = `${CUSTOMER_PACKAGE_COLUMNS},customers(full_name,nickname,memo_name,phone)`;
 
 function errorResponse(e: unknown) {
   const subscription = subscriptionErrorResponse(e);
@@ -50,7 +53,11 @@ export async function GET(req: Request) {
 
     if (id) {
       if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'Invalid id' }, { status: 400 });
-      const { data: row, error } = await admin.from('customer_packages').select(LIST_COLUMNS).eq('id', id).eq('shop_id', profile.shop_id).maybeSingle();
+      const loadRow = (columns: string) => admin.from('customer_packages').select(columns).eq('id', id).eq('shop_id', profile.shop_id).maybeSingle();
+      let rowResult = await loadRow(LIST_COLUMNS);
+      if (rowResult.error && isMissingMemoNameError(rowResult.error)) rowResult = await loadRow(LIST_COLUMNS_BASE);
+      const { error } = rowResult;
+      const row = rowResult.data as unknown as Record<string, unknown> | null;
       if (error) return NextResponse.json({ error: PACKAGES_NOT_READY }, { status: 503 });
       if (!row) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
       const [{ data: ledger }, { data: slips }] = await Promise.all([
@@ -80,25 +87,30 @@ export async function GET(req: Request) {
       });
     }
 
-    let query = admin
-      .from('customer_packages')
-      .select(LIST_COLUMNS)
-      .eq('shop_id', profile.shop_id)
-      .order('created_at', { ascending: false })
-      .limit(300);
     const status = searchParams.get('status');
-    if (status && /^[a-z_]+$/.test(status)) query = query.eq('status', status);
     const customerId = searchParams.get('customer_id');
-    if (customerId && z.string().uuid().safeParse(customerId).success) query = query.eq('customer_id', customerId);
-    const { data, error } = await query;
+    const loadList = (columns: string) => {
+      let query = admin
+        .from('customer_packages')
+        .select(columns)
+        .eq('shop_id', profile.shop_id)
+        .order('created_at', { ascending: false })
+        .limit(300);
+      if (status && /^[a-z_]+$/.test(status)) query = query.eq('status', status);
+      if (customerId && z.string().uuid().safeParse(customerId).success) query = query.eq('customer_id', customerId);
+      return query;
+    };
+    let listResult = await loadList(LIST_COLUMNS);
+    if (listResult.error && isMissingMemoNameError(listResult.error)) listResult = await loadList(LIST_COLUMNS_BASE);
+    const { data, error } = listResult;
     if (error) return NextResponse.json({ data: [], ready: false });
 
     const q = escapePostgrestSearch(searchParams.get('q'))?.toLowerCase() ?? '';
-    type Row = CustomerPackageRow & { customers: { full_name?: string | null; nickname?: string | null; phone?: string | null } | null };
+    type Row = CustomerPackageRow & { customers: { full_name?: string | null; nickname?: string | null; memo_name?: string | null; phone?: string | null } | null };
     const rows = ((data ?? []) as unknown as Row[]).filter((r) => {
       if (!q) return true;
       const c = r.customers ?? {};
-      return [r.name, c.full_name, c.nickname, c.phone].some((v) => String(v ?? '').toLowerCase().includes(q));
+      return [r.name, c.full_name, c.nickname, c.memo_name, c.phone].some((v) => String(v ?? '').toLowerCase().includes(q));
     });
     return NextResponse.json({ data: rows, ready: true });
   } catch (e) {

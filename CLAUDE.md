@@ -101,7 +101,7 @@ src/
 | `/api/services` | Service CRUD |
 | `/api/staff` | Staff management: invite by email (`redirectTo` = `/auth/accept-invite`, refuses accounts of another shop 409, branch required, rate limit `staffInvite`); delete / `active:false` revoke the staff grants and detach `users_profile` (`src/lib/staff/`) |
 | `/api/staff/resend-invite` | Email a staff member a new password link (invite if unconfirmed, else reset) |
-| `/api/customers` | Customer list |
+| `/api/customers` | Customer CRUD; GET `?q=` searches name / nickname / memo name (ชื่อจำ) / phone / note; PATCH `{ id, memo_name }` alone = memo-only update (works for LINE-only customers without a phone, audit-logged) |
 | `/api/services/[id]/price-rules` | Time-range prices + consecutive discount of one service: GET `{ rules, discount, plan_allowed, ready }` (staff may read), PUT replace-all (shop_owner/branch_manager, Professional+ = 402 `feature_locked`; clearing always allowed), invalidates `meta:` cache |
 | `/api/packages` | Prepaid hour package templates (`credit_packages`): GET (staff may read), POST/PATCH/DELETE `?id=` (Professional+ except switching off) |
 | `/api/customer-packages` | Packages sold to customers: GET list `?status=&q=` / `?id=` detail + ledger + slips (signed URLs); POST sell at counter (activates at once); PATCH `approve\|reject\|adjust\|cancel` |
@@ -441,6 +441,16 @@ Shop sells hours ahead (e.g. 10 ชม. 4,500 บาท, valid 90 days); booking
 - Plan: selling needs Professional+ (`planAllowsPackages`); packages already sold stay usable after a downgrade
 - Load (booking rush): opening LIFF makes **no package request**. Shop-level data (catalog, masked payee, plan, owner switch) rides `/meta` as `packages` (`loadShopPackagesPublic`, cached with meta, only read when `shopUsesPackages` or the switch is on); the caller's packages ride `/me` as `packages` (one indexed read, skipped via cached flag `packages-flag:{shop}` 60 s for shops that never used packages). LIFF combines both with `composeLiffPackages` (`src/lib/packages/liff-view.ts`, vitest) — the same rule `/packages` uses; `/packages` is called only to refresh after a purchase, slip upload or package booking. Section renders only when there is something to show. Owner switch `shops.liff_show_packages` (migration `202611160004_liff_show_packages.sql`, default off; card `LiffPackagesVisibilityCard` on `/portal/packages`) = always show the section, empty state "ยังไม่มีแพ็กเกจ" (Professional+; not run = off, saving fails). Template / switch writes invalidate `meta:` + `packages-flag:`
 - Not done: slip auto-verify for package slips, Omise / deeplink purchase, expiry reminders, package revenue in reports, refund policy per package (always refunds on cancel), customer page link to packages, untested against a real LINE OA / DB
+
+## Customer Memo Name — ชื่อจำ (2026-12-08)
+
+`customers.memo_name` (≤60) = a name **staff** give a customer to find the person again. Why: at vspin 565 of 672 customers carry their LINE display name as `full_name`, 352 have no phone, 178 a nickname, so staff could not find the right person when selling a package
+- Not the nickname: `nickname` is set by the customer in LIFF and shown on the queue display; `memo_name` is written by staff only and **never sent to the customer** (no LIFF, LINE, signage, public route). Keep it that way
+- Migration `202612080001_customer_memo_name.sql` (**run before use**; read defensively via `isMissingMemoNameError` → retry without the column: not run = portal as before, saving a memo name returns 503 "ยังใช้ชื่อจำไม่ได้")
+- Edit: `/portal/customers` column "ชื่อจำ" (click to type, Enter / blur saves, `MemoNameCell`) + the customer form; sell dialog on `/portal/packages` (field under the picked customer)
+- Sell-package picker (`customer-packages-card.tsx`): option = LINE photo, memo name / name (nickname), phone, LINE display name, chip "LINE" / "ไม่ผูก LINE"; picking a customer without LINE shows a warning (the package cannot be seen or used in LINE)
+- Helpers + vitest `src/lib/booking/customer-label.ts` (`normalizeMemoNameInput`, `memoNamePatch`, `customerPickLabel`, `isMissingMemoNameError`)
+- Not done: memo name on booking screens (queue board, bookings list, create drawer search), search by current LINE display name, "customers with a queue today" first in the picker, merging duplicate customers
 
 ## Daily Booking Limit (ลูกค้าจองได้วันละ 1 คิว)
 
