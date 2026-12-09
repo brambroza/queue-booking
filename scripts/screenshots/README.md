@@ -205,3 +205,21 @@ npm run screenshots -- rf-liff-service rf-liff-table rf-liff-date rf-liff-time r
 node docs/guides/restaurant-flow-line.mjs
 ./docs/guides/build-restaurant-flow.sh
 ```
+
+## Cancellation policy guide (`cp-*`)
+
+Five LIFF screens for `docs/guides/cancel-policy-guide.html` (built into a PNG by
+`docs/guides/build-cancel-policy-guide.sh`): the terms above the confirm button, the
+paid queue with its cancel button, the credit on the member page, the next booking
+paid with credit, and the success screen. Sample business `badminton`; the policy,
+the payee, the credit and the booking are fixtures. The three portal images of the
+same guide (settings card, staff cancel dialog, customer credit dialog) are captured
+by `docs/guides/capture-cancel-policy-portal.mjs` from the dev-only page
+`/dev-preview/cancel-policy` (real components, API answered by the script), so no
+portal login is needed.
+
+```bash
+npm run screenshots -- cp-liff-summary cp-liff-queue cp-liff-credit cp-liff-use-credit cp-liff-success
+node docs/guides/capture-cancel-policy-portal.mjs http://localhost:3000
+./docs/guides/build-cancel-policy-guide.sh
+```
