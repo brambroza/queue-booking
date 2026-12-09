@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { useCaseRedirectRules } from './src/lib/seo/use-case-redirects';
 
 export default function nextConfig(phase: string): NextConfig {
   return {
@@ -21,6 +22,11 @@ export default function nextConfig(phase: string): NextConfig {
     },
 
     poweredByHeader: false,
+
+    // Use-case pages merged into /solutions/* answer 308 (see use-case-redirects.ts).
+    async redirects() {
+      return useCaseRedirectRules();
+    },
 
     async headers() {
       const common = [

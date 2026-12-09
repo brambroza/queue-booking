@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Box, Button, Container, Stack, Typography } from '@mui/material';
 import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
+import { SolutionRelatedArticles } from '@/components/public/related-articles';
 import { DigitalSignageShowcase } from '@/components/public/landing-signage-showcase';
 import { FaqSection } from '@/components/public/faq-section';
 import { SIGNAGE_TEMPLATES } from '@/lib/signage/types';
@@ -78,6 +79,7 @@ export default function QueueDisplayFeaturePage() {
       <Box sx={{ mt: { xs: 2, md: 4 } }}>
         <DigitalSignageShowcase />
       </Box>
+      <SolutionRelatedArticles path="/features/queue-display" />
       <FaqSection items={FAQS} />
       <LandingFooter />
     </main>

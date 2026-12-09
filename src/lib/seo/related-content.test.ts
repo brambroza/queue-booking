@@ -69,3 +69,45 @@ describe('postsForSolution', () => {
     expect(postsForSolution('/nope', all)).toEqual([]);
   });
 });
+
+describe('landing page links (real posts)', async () => {
+  const { blogPosts } = await import('@/components/public/blog-content');
+  const { SCENARIO_LIST } = await import('@/lib/demo/scenarios');
+  const { USE_CASE_DETAILS } = await import('@/components/public/use-case-details');
+  const { SANDBOX_TOPICS, SOLUTION_TOPICS, postsForLanding, postsForSandbox, postsForTopic, sandboxForPost, stableIndex } = await import('./related-content');
+
+  it('has one sandbox topic per scenario', () => {
+    expect(SANDBOX_TOPICS.map((t) => t.slug).sort()).toEqual(SCENARIO_LIST.map((s) => s.slug).sort());
+  });
+  it('gives every landing page three different posts', () => {
+    const lists = [
+      ...SOLUTION_TOPICS.map((t) => postsForLanding(t.path, blogPosts, 3)),
+      ...SANDBOX_TOPICS.map((t) => postsForSandbox(t.slug, blogPosts, 3)),
+      ...USE_CASE_DETAILS.map((d) => postsForTopic(`/use-cases/${d.slug}`, d.blogMatch, blogPosts, 3)),
+    ];
+    for (const list of lists) {
+      expect(list).toHaveLength(3);
+      expect(new Set(list.map((p) => p.slug)).size).toBe(3);
+    }
+  });
+  it('links every post from at least one landing page', () => {
+    const linked = new Set<string>();
+    for (const t of SOLUTION_TOPICS) postsForLanding(t.path, blogPosts, 3).forEach((p) => linked.add(p.slug));
+    for (const t of SANDBOX_TOPICS) postsForSandbox(t.slug, blogPosts, 3).forEach((p) => linked.add(p.slug));
+    for (const d of USE_CASE_DETAILS) postsForTopic(`/use-cases/${d.slug}`, d.blogMatch, blogPosts, 3).forEach((p) => linked.add(p.slug));
+    expect(blogPosts.filter((p) => !linked.has(p.slug)).map((p) => p.slug)).toEqual([]);
+  });
+  it('puts the posts about the page first', () => {
+    const [first] = postsForSandbox('spa-massage', blogPosts, 3);
+    expect(first.slug).toContain('spa');
+  });
+  it('maps a post to the demo of its own business, not a look-alike', () => {
+    const bySlug = (slug: string) => blogPosts.find((p) => p.slug === slug)!;
+    expect(sandboxForPost(bySlug('nail-salon-beauty-booking-via-line'))?.slug).toBe('nail-salon');
+    expect(sandboxForPost(bySlug('clinic-appointment-booking-via-line'))?.slug).toBe('clinic');
+    expect(sandboxForPost(bySlug('reduce-repetitive-line-oa-chat-with-auto-queue-booking'))).toBeNull();
+  });
+  it('picks the same padding for the same page every time', () => {
+    expect(stableIndex('/sandbox-demo/clinic')).toBe(stableIndex('/sandbox-demo/clinic'));
+  });
+});

@@ -15,6 +15,7 @@ import { FNB_OPTIONS_OFF } from '@/lib/fnb/options';
 import { getShopReleaseTimes } from '@/lib/booking/booking-release';
 import { loadShopPricingForMeta } from '@/lib/pricing/pricing-server';
 import { loadShopPackagesPublic, shopUsesPackages } from '@/lib/packages/packages-server';
+import { getCancelPolicy } from '@/lib/credits/credits-server';
 
 /** Seconds the assembled payload is reused. Owner edits show up within this (plus the CDN window). */
 const META_TTL_SECONDS = 30;
@@ -114,6 +115,9 @@ async function loadMeta(admin: ReturnType<typeof createAdminClient>, shop: Resol
   // Catalog + payee for the LIFF package section, shop-level so it rides this
   // cache; per-customer packages come with /me. Nothing is read for shops
   // that never set packages up.
+  // Cancellation policy (202612090001): off before the migration / unless the owner switched it on.
+  const cancelPolicy = await getCancelPolicy(admin, shop.id);
+
   const packagesOn = packagesEnabled || packagesAlwaysShown;
   const packages = packagesOn ? await loadShopPackagesPublic(admin, shop.id, packagesAlwaysShown) : null;
 
@@ -128,6 +132,9 @@ async function loadMeta(admin: ReturnType<typeof createAdminClient>, shop: Resol
       multi_slot_enabled: multiSlotEnabled,
       // Hides the "ไม่ระบุ" resource option; /book enforces it too.
       require_resource_choice: requireResourceChoice,
+      // Cancel at least N hours before the queue to get credit / package minutes
+      // back; null = no policy. LIFF shows the terms, /cancel-booking enforces them.
+      cancel_policy: cancelPolicy.enabled ? { cutoff_hours: cancelPolicy.cutoffHours } : null,
       // Hides "N ที่นั่ง" on LIFF resource cards (display only).
       show_resource_capacity: showResourceCapacity,
       fnb_enabled: fnbAccess.enabled,

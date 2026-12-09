@@ -25,6 +25,7 @@ import WebhookIcon from '@mui/icons-material/SettingsEthernetRounded';
 import CloudDoneRoundedIcon from '@mui/icons-material/CloudDoneRounded';
 import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
+import { SolutionRelatedArticles } from '@/components/public/related-articles';
 import { FaqSection } from '@/components/public/faq-section';
 
 export const metadata: Metadata = {
@@ -398,6 +399,8 @@ export default function PromptPayPaymentPage() {
           </Stack>
         </Box>
       </Container>
+
+      <SolutionRelatedArticles path="/features/promptpay-payment" />
 
       <LandingFooter />
     </main>

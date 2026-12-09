@@ -12,6 +12,8 @@ import {
   isPricingEnabled,
 } from '@/lib/booking/display-settings';
 import { invalidateCache } from '@/lib/cache/kv';
+import { getCancelPolicy, isCreditSchemaReady } from '@/lib/credits/credits-server';
+import { MAX_CANCEL_CUTOFF_HOURS } from '@/lib/booking/cancel-policy';
 import { loadShopPricingUsage } from '@/lib/pricing/pricing-server';
 import { getSubscriptionState } from '@/lib/subscription/enforcement';
 import { planAllowsPricing, SubscriptionFeatureLockedError } from '@/lib/subscription/features';
@@ -34,6 +36,10 @@ const PatchSchema = z
     liff_show_consecutive_discount: z.boolean().optional(),
     /** Time-range prices + consecutive discount on/off (set on /portal/resources); ON needs Professional+. */
     pricing_enabled: z.boolean().optional(),
+    /** Cancellation policy (set on /portal/payment-settings): on = late cancels give nothing back. */
+    cancel_policy_enabled: z.boolean().optional(),
+    /** Hours before the queue a customer must cancel by to get credit / package minutes back. */
+    cancel_cutoff_hours: z.number().int().min(0).max(MAX_CANCEL_CUTOFF_HOURS).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
     message: 'nothing to update',
@@ -46,7 +52,7 @@ export async function GET() {
       roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'],
     });
     const shopId = profile.shop_id as string;
-    const [showServiceDuration, oneBookingPerDay, multiSlotEnabled, requireResourceChoice, showResourceCapacity, liffShowPackages, liffHints, pricingUsage, pricingEnabled, sub] = await Promise.all([
+    const [showServiceDuration, oneBookingPerDay, multiSlotEnabled, requireResourceChoice, showResourceCapacity, liffShowPackages, liffHints, pricingUsage, pricingEnabled, sub, cancelPolicy, cancelPolicyReady] = await Promise.all([
       isServiceDurationVisible(supabase, shopId),
       isOneBookingPerDay(supabase, shopId),
       isMultiSlotEnabled(supabase, shopId),
@@ -57,6 +63,8 @@ export async function GET() {
       loadShopPricingUsage(supabase, shopId),
       isPricingEnabled(supabase, shopId),
       getSubscriptionState(shopId),
+      getCancelPolicy(supabase, shopId),
+      isCreditSchemaReady(supabase, shopId),
     ]);
     return NextResponse.json({
       data: {
@@ -71,6 +79,10 @@ export async function GET() {
         liff_show_consecutive_discount: liffHints.consecutive_discount,
         pricing_enabled: pricingEnabled,
         pricing_plan_allowed: sub.active && planAllowsPricing(sub.planCode),
+        cancel_policy_enabled: cancelPolicy.enabled,
+        cancel_cutoff_hours: cancelPolicy.cutoffHours,
+        /** False before migration 202612090001: the card shows "ยังไม่พร้อม". */
+        cancel_policy_ready: cancelPolicyReady,
         // Which LIFF texts exist at all: the portal shows a switch only for features in use.
         hint_features: {
           multi_pick_hint: multiSlotEnabled,
@@ -99,7 +111,21 @@ export async function PATCH(req: Request) {
       }
     }
 
-    const patch: Record<string, boolean | string> = { updated_by: user.id };
+    const patch: Record<string, boolean | string | number> = { updated_by: user.id };
+    if (body.cancel_policy_enabled !== undefined || body.cancel_cutoff_hours !== undefined) {
+      if (!(await isCreditSchemaReady(supabase, profile.shop_id))) {
+        return NextResponse.json({ error: 'ยังใช้นโยบายยกเลิกคิวไม่ได้ (รอเปิดใช้ฐานข้อมูล)', code: 'cancel_policy_not_ready' }, { status: 503 });
+      }
+      if (body.cancel_cutoff_hours !== undefined) patch.cancel_cutoff_hours = body.cancel_cutoff_hours;
+      if (body.cancel_policy_enabled !== undefined) {
+        patch.cancel_policy_enabled = body.cancel_policy_enabled;
+        // The policy covers queues booked from now on: stamp only on off → on.
+        if (body.cancel_policy_enabled) {
+          const current = await getCancelPolicy(supabase, profile.shop_id);
+          if (!current.enabled) patch.cancel_policy_enabled_at = new Date().toISOString();
+        }
+      }
+    }
     if (body.show_service_duration !== undefined) patch.show_service_duration = body.show_service_duration;
     if (body.one_booking_per_day !== undefined) patch.one_booking_per_day = body.one_booking_per_day;
     if (body.multi_slot_enabled !== undefined) patch.multi_slot_enabled = body.multi_slot_enabled;
@@ -131,6 +157,8 @@ export async function PATCH(req: Request) {
         liff_show_price_bands: body.liff_show_price_bands,
         liff_show_consecutive_discount: body.liff_show_consecutive_discount,
         pricing_enabled: body.pricing_enabled,
+        cancel_policy_enabled: body.cancel_policy_enabled,
+        cancel_cutoff_hours: body.cancel_cutoff_hours,
       },
     });
   } catch (e) {

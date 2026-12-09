@@ -1,7 +1,8 @@
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { CUSTOMER_CANCELLABLE_STATUSES } from '@/lib/booking/status-flow';
-import { safeRefundPackageForBooking } from '@/lib/packages/packages-server';
+import { planBookingCancel, settleBookingCancel, type CancelSettlement } from '@/lib/credits/credits-server';
+import type { CancelPaymentKind } from '@/lib/booking/cancel-policy';
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -19,9 +20,20 @@ export type CancelledBooking = {
 };
 
 export type CancelByCustomerResult =
-  | { ok: true; booking: CancelledBooking }
+  | { ok: true; booking: CancelledBooking; settlement: CancelSettlement }
   | { ok: false; reason: 'line_user_not_found' | 'booking_not_found' }
-  | { ok: false; reason: 'already_cancelled' | 'not_cancellable'; booking: CancelledBooking };
+  | { ok: false; reason: 'already_cancelled' | 'not_cancellable'; booking: CancelledBooking }
+  /** Cancellation policy: past the deadline, nothing comes back — the customer must confirm first. Nothing was written. */
+  | { ok: false; reason: 'late_needs_confirm'; booking: CancelledBooking; deadlineMs: number; paymentKind: CancelPaymentKind; queueValue: number; packageMinutes: number };
+
+/** One line for the staff notice / log about what the cancel gave back. */
+function settlementText(s: CancelSettlement): string {
+  if (s.creditGranted > 0) return ` — ให้เครดิต ${s.creditGranted.toLocaleString('th-TH')} บาท`;
+  if (s.creditPending > 0) return ` — เครดิต ${s.creditPending.toLocaleString('th-TH')} บาท จะเข้าเมื่ออนุมัติสลิป`;
+  if (s.minutesRefunded > 0) return ` — คืน ${s.minutesRefunded} นาทีเข้าแพ็กเกจ`;
+  if (s.outcome === 'forfeit') return ' — ยกเลิกช้า ไม่คืนเครดิต/นาที';
+  return '';
+}
 
 const SOURCE_LABEL: Record<CancelSource, string> = { liff: 'LIFF', line: 'LINE' };
 
@@ -60,7 +72,15 @@ export function appendCancelNote(existing: string | null | undefined, source: Ca
  */
 export async function cancelBookingByCustomer(
   admin: AdminClient,
-  args: { shopId: string; companyId: string; externalLineUserId: string; bookingId: string; source: CancelSource },
+  args: {
+    shopId: string;
+    companyId: string;
+    externalLineUserId: string;
+    bookingId: string;
+    source: CancelSource;
+    /** The customer saw the late-cancel warning and still wants to cancel. */
+    acceptForfeit?: boolean;
+  },
 ): Promise<CancelByCustomerResult> {
   const { data: lineUser } = await admin
     .from('line_users')
@@ -95,6 +115,21 @@ export async function cancelBookingByCustomer(
     return { ok: false, reason: 'not_cancellable', booking: result };
   }
 
+  // What this cancel gives back (credit / package minutes / nothing). With the
+  // shop's cancellation policy off this is the old behaviour: minutes go back.
+  const plan = await planBookingCancel(admin, { shopId: args.shopId, bookingId: String(booking.id), actor: 'customer' });
+  if (plan?.decision.needsConfirm && !args.acceptForfeit) {
+    return {
+      ok: false,
+      reason: 'late_needs_confirm',
+      booking: result,
+      deadlineMs: plan.decision.deadlineMs,
+      paymentKind: plan.paymentKind,
+      queueValue: plan.queueValue,
+      packageMinutes: plan.packageMinutes,
+    };
+  }
+
   const { error } = await admin
     .from('bookings')
     .update({ status: 'cancelled', note: appendCancelNote(booking.note as string | null, args.source) })
@@ -102,8 +137,13 @@ export async function cancelBookingByCustomer(
     .eq('shop_id', args.shopId);
   if (error) throw error;
 
-  // Minutes paid from a prepaid package go back to it (once per redeem).
-  await safeRefundPackageForBooking(admin, { shopId: args.shopId, bookingId: booking.id, note: `cancelled by customer (${args.source})` });
+  const settlement = await settleBookingCancel(admin, {
+    shopId: args.shopId,
+    bookingId: String(booking.id),
+    plan,
+    note: `cancelled by customer (${args.source})`,
+  });
+  const gave = settlementText(settlement);
 
   const label = result.queue_number ?? result.id;
   await admin.from('booking_logs').insert({
@@ -111,7 +151,7 @@ export async function cancelBookingByCustomer(
     shop_id: args.shopId,
     booking_id: booking.id,
     action: args.source === 'liff' ? 'cancel_by_customer_liff' : 'cancel_by_customer_line',
-    description: `Customer cancelled booking ${label} via ${SOURCE_LABEL[args.source]}`,
+    description: `Customer cancelled booking ${label} via ${SOURCE_LABEL[args.source]}${gave}`,
   });
 
   await safeCreateNotification(admin, {
@@ -123,15 +163,15 @@ export async function cancelBookingByCustomer(
     category: 'bookings',
     priority: 'high',
     title: `${result.queue_number ?? 'Queue'} — ลูกค้ายกเลิกคิว`,
-    message: `ลูกค้ายกเลิกคิว ${result.queue_number ?? ''} (${result.booking_date} ${result.start_time.slice(0, 5)}) ผ่าน ${SOURCE_LABEL[args.source]}`,
+    message: `ลูกค้ายกเลิกคิว ${result.queue_number ?? ''} (${result.booking_date} ${result.start_time.slice(0, 5)}) ผ่าน ${SOURCE_LABEL[args.source]}${gave}`,
     relatedType: 'booking',
     relatedId: result.id,
     actionUrl: '/portal/bookings',
     icon: 'Cancel',
     color: '#c62828',
-    metadata: { source: args.source, prev_status: result.status, next_status: 'cancelled', cancelled_by: 'customer' },
+    metadata: { source: args.source, prev_status: result.status, next_status: 'cancelled', cancelled_by: 'customer', cancel_outcome: settlement.outcome, credit_granted: settlement.creditGranted },
     createdBy: null,
   });
 
-  return { ok: true, booking: result };
+  return { ok: true, booking: result, settlement };
 }

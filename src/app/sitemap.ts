@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { useCases } from '@/components/public/content';
+import { isMergedUseCase } from '@/lib/seo/use-case-redirects';
 import { blogPosts } from '@/components/public/blog-content';
 import { blogPostsEn } from '@/components/public/blog-content-en';
 import { ENGLISH_PAGES_INDEXABLE } from '@/lib/seo/english-pages';
@@ -42,13 +43,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // "Submitted URL marked noindex" errors in Search Console.
   ];
 
-  const useCasePages: MetadataRoute.Sitemap = useCases.map((u) => ({
+  // Merged use cases redirect to /solutions/*; a redirecting URL must not be in the sitemap.
+  const ownUseCases = useCases.filter((u) => !isMergedUseCase(u.slug));
+  const useCasePages: MetadataRoute.Sitemap = ownUseCases.map((u) => ({
     url: `${base}/use-cases/${u.slug}`,
     lastModified: now,
     changeFrequency: 'weekly',
     priority: 0.75,
   }));
-  const useCasePagesEn: MetadataRoute.Sitemap = useCases.map((u) => ({
+  const useCasePagesEn: MetadataRoute.Sitemap = ownUseCases.map((u) => ({
     url: `${base}/en/use-cases/${u.slug}`,
     lastModified: now,
     changeFrequency: 'weekly',

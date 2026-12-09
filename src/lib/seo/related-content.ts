@@ -26,6 +26,7 @@ export type SolutionTopic = {
 
 /** Order matters: the first topic that matches a post wins. */
 export const SOLUTION_TOPICS: SolutionTopic[] = [
+  { path: '/features/queue-display', label: 'จอเรียกคิวหน้าร้านบนทีวี', match: ['queue-display-'] },
   { path: '/solutions/clinic-booking-system', label: 'ระบบนัดหมายคลินิกผ่าน LINE', match: ['clinic', 'คลินิก', 'คนไข้', 'ทันตกรรม'] },
   { path: '/solutions/restaurant-booking-system', label: 'ระบบจองโต๊ะร้านอาหารผ่าน LINE', match: ['restaurant', 'table-booking', 'จองโต๊ะ', 'ร้านอาหาร'] },
   { path: '/solutions/buffet-booking-system', label: 'ระบบจองร้านบุฟเฟ่ต์ผ่าน LINE', match: ['buffet', 'บุฟเฟ่ต์', 'ชาบู'] },
@@ -135,4 +136,130 @@ export function postsForSolution<T extends LinkablePost>(path: string, posts: T[
     .filter((p) => topicMatchesPost(topic, p))
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
     .slice(0, limit);
+}
+
+/** A `/sandbox-demo/<slug>` page and the words that mark a post as being about that business. */
+export type SandboxTopic = {
+  /** Scenario slug, the last part of `/sandbox-demo/<slug>`. */
+  slug: string;
+  /** Lower-case fragments matched against a post's slug and keywords. */
+  match: string[];
+};
+
+/**
+ * One entry per sandbox scenario. Order matters: the first topic that matches a
+ * post wins, so narrow topics (beauty clinic) come before broad ones (clinic).
+ * `related-content.test.ts` checks the slugs against `SCENARIO_LIST`.
+ */
+export const SANDBOX_TOPICS: SandboxTopic[] = [
+  { slug: 'beauty-clinic', match: ['beauty-clinic'] },
+  { slug: 'pet-grooming', match: ['pet-grooming', 'สัตว์เลี้ยง', 'vet-clinic', 'โรงพยาบาลสัตว์'] },
+  { slug: 'clinic', match: ['clinic', 'คลินิก', 'คนไข้'] },
+  { slug: 'buffet', match: ['buffet', 'บุฟเฟ่ต์', 'ชาบู'] },
+  { slug: 'restaurant', match: ['restaurant', 'table-booking', 'จองโต๊ะ'] },
+  { slug: 'nail-salon', match: ['nail', 'ทำเล็บ'] },
+  { slug: 'salon', match: ['barber', 'ตัดผม', 'ร้านทำผม', 'ซาลอน'] },
+  { slug: 'spa-massage', match: ['spa-massage', 'ร้านนวด', 'สปา'] },
+  { slug: 'bb-gun-outdoor', match: ['bb-gun', 'bb gun'] },
+  { slug: 'sports-court', match: ['badminton', 'tennis', 'golf', 'สนามแบด', 'เทนนิส', 'กอล์ฟ'] },
+  { slug: 'fitness-class', match: ['fitness', 'yoga', 'โยคะ', 'ฟิตเนส'] },
+  { slug: 'meeting-room', match: ['meeting-room', 'coworking', 'ห้องประชุม'] },
+  { slug: 'car-care', match: ['car-wash', 'car-care', 'ล้างรถ', 'คาร์แคร์'] },
+  { slug: 'auto-repair', match: ['auto-repair', 'อู่ซ่อมรถ', 'ซ่อมรถ'] },
+  { slug: 'mobile-repair', match: ['mobile-repair', 'ซ่อมมือถือ'] },
+  { slug: 'field-service', match: ['field-service', 'ล้างแอร์', 'ช่างติดตั้ง'] },
+  { slug: 'government-office', match: ['government', 'ราชการ'] },
+  { slug: 'consultation', match: ['consult', 'ที่ปรึกษา'] },
+  { slug: 'photo-studio', match: ['photo-studio', 'สตูดิโอถ่ายภาพ'] },
+  { slug: 'event-seminar', match: ['event-and', 'event-seminar', 'อีเวนต์', 'สัมมนา'] },
+  { slug: 'tutoring-class', match: ['tutor', 'ติวเตอร์', 'คอร์สเรียน'] },
+];
+
+/**
+ * Does any fragment appear in the post's slug or keywords?
+ * @param match Lower-case fragments.
+ * @param post Blog post.
+ * @returns true on the first hit.
+ */
+export function postMatches(match: string[], post: LinkablePost): boolean {
+  const text = haystack(post);
+  return match.some((m) => text.includes(m.toLowerCase()));
+}
+
+/**
+ * The sandbox page a post should link to.
+ * @param post Blog post.
+ * @returns First matching topic, or null when the post is not about one business type.
+ */
+export function sandboxForPost(post: LinkablePost): SandboxTopic | null {
+  return SANDBOX_TOPICS.find((t) => postMatches(t.match, post)) ?? null;
+}
+
+/**
+ * Posts that fit any business: setup guides, basics, payment, queue handling.
+ * @param posts All posts.
+ * @returns Posts no sandbox topic claims, oldest first so the order is stable when a post is added.
+ */
+export function generalPosts<T extends LinkablePost>(posts: T[]): T[] {
+  return posts
+    .filter((p) => sandboxForPost(p) === null)
+    .sort((a, b) => a.publishedAt.localeCompare(b.publishedAt) || a.slug.localeCompare(b.slug));
+}
+
+/**
+ * Small stable hash, so each page starts at a different place in the general list.
+ * @param key Page key, e.g. its path.
+ * @returns Non-negative integer.
+ */
+export function stableIndex(key: string): number {
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) % 1_000_003;
+  return hash;
+}
+
+/**
+ * Posts to list on any landing page: the ones about its topic first, then
+ * general guides. Each page starts the general list at its own offset, so the
+ * guides get links from many pages instead of every page linking the same three.
+ * @param key Stable key of the page, e.g. its path.
+ * @param match Fragments that mark a post as being about this page; empty = general only.
+ * @param posts All posts.
+ * @param limit Max posts returned.
+ * @returns Topic posts newest first, padded with general posts; no duplicates.
+ */
+export function postsForTopic<T extends LinkablePost>(key: string, match: string[], posts: T[], limit = 3): T[] {
+  if (limit <= 0) return [];
+  const picked = match.length
+    ? posts.filter((p) => postMatches(match, p)).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, limit)
+    : [];
+  const pool = generalPosts(posts).filter((p) => !picked.includes(p));
+  const start = pool.length ? stableIndex(key) % pool.length : 0;
+  for (let i = 0; i < pool.length && picked.length < limit; i += 1) {
+    picked.push(pool[(start + i) % pool.length]);
+  }
+  return picked;
+}
+
+/**
+ * Posts to list on a sandbox page.
+ * @param slug Scenario slug.
+ * @param posts All posts.
+ * @param limit Max posts returned.
+ * @returns Posts about that business, padded with general guides.
+ */
+export function postsForSandbox<T extends LinkablePost>(slug: string, posts: T[], limit = 3): T[] {
+  const topic = SANDBOX_TOPICS.find((t) => t.slug === slug);
+  return postsForTopic(`/sandbox-demo/${slug}`, topic?.match ?? [], posts, limit);
+}
+
+/**
+ * Posts to list on a solution or feature page, always `limit` long when enough posts exist.
+ * @param path Page path, e.g. `/solutions/tennis-court-booking-system`.
+ * @param posts All posts.
+ * @param limit Max posts returned.
+ * @returns Posts about the page, padded with general guides.
+ */
+export function postsForLanding<T extends LinkablePost>(path: string, posts: T[], limit = 3): T[] {
+  const topic = SOLUTION_TOPICS.find((t) => t.path === path);
+  return postsForTopic(path, topic?.match ?? [], posts, limit);
 }

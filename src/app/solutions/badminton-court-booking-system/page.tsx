@@ -9,6 +9,7 @@ import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsAct
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded';
 import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
+import { fitTitle } from '@/lib/seo/page-title';
 import { SolutionPage, type SolutionPageContent } from '@/components/public/solution-page';
 
 const path = '/solutions/badminton-court-booking-system';
@@ -17,7 +18,8 @@ const description =
   'ระบบจองสนามแบดมินตันผ่าน LINE OA ให้ลูกค้าเห็นคอร์ทว่างรายชั่วโมง จองคอร์ทและวางมัดจำ PromptPay ได้เอง ลดคอร์ทชน ลดคนจองแล้วไม่มา พร้อมตารางคอร์ทหลังบ้านและแจ้งเตือนอัตโนมัติ';
 
 export const metadata: Metadata = {
-  title,
+  // Too long for a search result with the brand appended; fitTitle drops the brand.
+  title: fitTitle(title),
   description,
   keywords: [
     'ระบบจองสนามแบด',

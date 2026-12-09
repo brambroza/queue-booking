@@ -67,6 +67,8 @@ import { getShopReleaseTimes, isReleased, NOT_RELEASED_CODE, notReleasedMessage 
 import { quoteOrder, toStoredBreakdown } from '@/lib/pricing/quote';
 import { loadServicePricing } from '@/lib/pricing/pricing-server';
 import { planPackageCharge, redeemPackage, type PackagePlan } from '@/lib/packages/packages-server';
+import { getCancelPolicy, getCustomerCreditBalance, redeemCredit } from '@/lib/credits/credits-server';
+import { allocateCredit, cancelPolicyNotice } from '@/lib/booking/cancel-policy';
 
 const bookSchema = z
   .object({
@@ -102,6 +104,12 @@ const bookSchema = z
      * instead of money. Needs a verified LINE identity; ignored payment method.
      */
     customer_package_id: z.string().uuid().optional(),
+    /**
+     * Pay with the caller's store credit first (credit from queues cancelled in
+     * time); the rest, if any, goes through the normal payment. Needs a verified
+     * LINE identity; ignored together with a package.
+     */
+    use_credit: z.boolean().optional(),
     /** Which bank app to open; required with `bank_deeplink` / `omise_mobile_banking`, ignored otherwise. */
     bank_provider: z.enum(BANK_CODES).optional(),
     /** One per press of "ยืนยันจอง": a double tap or client retry replays the first result. */
@@ -707,6 +715,15 @@ async function createBooking(
     packagePlan = planned;
   }
 
+  // Paying with store credit: planned here, deducted atomically after the
+  // queues exist. Only for a LINE-verified customer — a phone number alone is not proof.
+  let creditPlan: { perQueue: number[]; total: number } | null = null;
+  if (payload.use_credit && !packagePlan && customerId && verifiedLineUserId && quote.total > 0) {
+    const balance = await getCustomerCreditBalance(admin, shop.id, customerId);
+    const allocation = allocateCredit(balance, quote.lines.map((l) => l.amount));
+    if (allocation.total > 0) creditPlan = allocation;
+  }
+
   // A service that needs approval holds its slot as `pending_approval` until
   // staff confirm it from the portal (which pushes the customer an approval Flex).
   const initialStatus = resolveInitialBookingStatus(service);
@@ -780,6 +797,28 @@ async function createBooking(
     packageRemaining = redeemed.remaining;
   }
 
+  // Same for store credit: a race lost (credit spent on another device) withdraws the order.
+  let creditBalance: number | null = null;
+  if (creditPlan && customerId) {
+    const redeemed = await redeemCredit(admin, {
+      shopId: shop.id,
+      customerId,
+      items: created.map((c, i) => ({ bookingId: c.id, amount: creditPlan!.perQueue[i] ?? 0 })),
+    });
+    if (!redeemed.ok) {
+      await admin
+        .from('bookings')
+        .update({ status: 'cancelled', is_deleted: true })
+        .in('id', created.map((c) => c.id))
+        .eq('shop_id', shop.id);
+      return NextResponse.json({ error: redeemed.message, code: redeemed.code }, { status: redeemed.status });
+    }
+    creditBalance = redeemed.balance;
+  }
+  const creditUsed = creditPlan?.total ?? 0;
+  /** Money still to collect online after credit. */
+  const amountDue = Math.max(0, Math.round((quote.total - creditUsed) * 100) / 100);
+
   const booking = { id: created[0].id, queue_number: created[0].queue_number };
   const assignedResource = plans[0].resource;
   const endTime = plans[0].endTime;
@@ -830,11 +869,11 @@ async function createBooking(
     deeplink: PaymentDeeplinkInfo | null;
   } | null = null;
 
-  // Paid with a package = nothing to collect online.
-  if (!packagePlan) try {
+  // Paid with a package, or credit covered everything = nothing to collect online.
+  if (!packagePlan && !(creditUsed > 0 && amountDue <= 0)) try {
     // Every slot of every queue, priced by `quoteOrder`; a multi-pick order
     // pays for all its queues through the main one.
-    const paymentPrice = quote.total;
+    const paymentPrice = amountDue;
     const dateLabel = formatThaiDateLabel(payload.booking_date);
     const payment = await resolvePaymentForBooking({
       bookingId: booking.id,
@@ -947,6 +986,17 @@ async function createBooking(
   let linePushSent = false;
   let linePushError: string | null = null;
 
+  // Cancellation policy line for the cards and the LIFF success screen: only
+  // when the shop switched the policy on and the order has something to give back.
+  const cancelPolicy = await getCancelPolicy(admin, shop.id);
+  const cancelNoticeKind: 'money' | 'package' | null = !cancelPolicy.enabled
+    ? null
+    : packagePlan
+      ? 'package'
+      : paymentInfo || creditUsed > 0
+        ? 'money'
+        : null;
+
   // Non-blocking LINE confirmation message to customer.
   // LINE delivery. One call carries every card (confirmations + payment): LINE
   // bills a push per request, not per card. When the LIFF client is about to
@@ -985,6 +1035,9 @@ async function createBooking(
           pendingApproval,
           awaitingPayment,
           bookingId: c.id,
+          cancelNotice: cancelNoticeKind
+            ? cancelPolicyNotice({ policy: cancelPolicy, bookingDate: payload.booking_date, startTime: c.plan.startTime, nowMs: Date.now(), kind: cancelNoticeKind })
+            : null,
         }),
       );
       const bookingIds = created.map((c) => c.id);
@@ -1035,6 +1088,23 @@ async function createBooking(
       /** Paid with a prepaid package: minutes taken and what is left. */
       package: packagePlan
         ? { customer_package_id: packagePlan.pkg.id, name: packagePlan.pkg.name, minutes: packagePlan.minutes, remaining_minutes: packageRemaining }
+        : null,
+      /** Store credit spent on this order and what is left. */
+      credit: creditUsed > 0 ? { used: creditUsed, balance: creditBalance, amount_due: amountDue } : null,
+      /** Cancellation policy in force for this order (null = shop has none / nothing to give back). */
+      cancel_policy: cancelNoticeKind
+        ? {
+            cutoff_hours: cancelPolicy.cutoffHours,
+            kind: cancelNoticeKind,
+            notice: cancelPolicyNotice({
+              policy: cancelPolicy,
+              bookingDate: payload.booking_date,
+              startTime: plans[0].startTime,
+              nowMs: Date.now(),
+              kind: cancelNoticeKind,
+              multi: created.length > 1,
+            }),
+          }
         : null,
       /** Order price from `quoteOrder` (one line per queue, in pick order). */
       price: {

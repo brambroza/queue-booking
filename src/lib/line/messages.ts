@@ -8,9 +8,10 @@ export const CANCEL_BOOKING_ACTION = 'cancel_booking';
  * the webhook parses both with `URLSearchParams`.
  *
  * @param bookingId - Booking the customer may cancel (ownership is re-checked server side).
+ * @param opts.confirm - The customer saw the late-cancel warning (cancellation policy) and accepts getting nothing back.
  */
-export function cancelBookingPostbackData(bookingId: string) {
-  return `action=${CANCEL_BOOKING_ACTION}&booking_id=${encodeURIComponent(bookingId)}`;
+export function cancelBookingPostbackData(bookingId: string, opts?: { confirm?: boolean }) {
+  return `action=${CANCEL_BOOKING_ACTION}&booking_id=${encodeURIComponent(bookingId)}${opts?.confirm ? '&confirm=1' : ''}`;
 }
 
 /** Footer button that cancels `bookingId` in one tap (postback, no typing). */
@@ -176,6 +177,8 @@ export function bookingConfirmFlex(payload: {
   bookingId?: string;
   /** True when the queue is held until paid (payment hold): says "รอชำระเงิน" and that it lapses. Wins over `pendingApproval`. */
   awaitingPayment?: boolean;
+  /** Cancellation policy line (`cancelPolicyNotice`), shown under the note; omitted when the shop has no policy. */
+  cancelNotice?: string | null;
 }) {
   const title = payload.awaitingPayment ? 'จองคิวแล้ว รอชำระเงิน' : payload.pendingApproval ? 'รับคำขอจองแล้ว' : 'จองคิวสำเร็จ';
   const headerColor = payload.awaitingPayment || payload.pendingApproval ? '#d97706' : '#12a862';
@@ -253,6 +256,9 @@ export function bookingConfirmFlex(payload: {
             paddingAll: '10px',
             contents: [
               { type: 'text', text: note, size: 'xs', color: '#4b5563', wrap: true },
+              ...(payload.cancelNotice
+                ? [{ type: 'text', text: `การยกเลิก: ${payload.cancelNotice}`, size: 'xs', color: '#4b5563', wrap: true, margin: 'sm' }]
+                : []),
             ],
           },
         ],
@@ -750,6 +756,8 @@ export function bookingSelfCancelledFlex(payload: {
   date: string;
   time: string;
   liffUrl?: string;
+  /** What the cancel gave back under the shop's cancellation policy, e.g. "ได้เครดิต 500 บาท ใช้จองครั้งถัดไปได้". */
+  outcomeText?: string | null;
 }) {
   const footerButtons: Array<Record<string, unknown>> = [];
   if (payload.liffUrl) {
@@ -800,6 +808,9 @@ export function bookingSelfCancelledFlex(payload: {
             paddingAll: '10px',
             contents: [
               { type: 'text', text: `ยกเลิกคิว ${payload.queueNumber} (วันที่ ${payload.date} เวลา ${payload.time}) แล้วค่ะ หากต้องการใช้บริการสามารถจองคิวใหม่ได้ทันที`, size: 'xs', color: '#4b5563', wrap: true },
+              ...(payload.outcomeText
+                ? [{ type: 'text', text: payload.outcomeText, size: 'xs', color: '#111827', weight: 'bold', wrap: true, margin: 'sm' }]
+                : []),
             ],
           },
         ],
@@ -830,4 +841,81 @@ export function bookingPaymentExpiredFlex(payload: {
   noteBox.contents[0].text = `ไม่พบการชำระเงินของคิว ${payload.queueNumber} (วันที่ ${payload.date} เวลา ${payload.time}) ภายในเวลาที่กำหนด ระบบจึงยกเลิกคิวให้อัตโนมัติ หากชำระเงินแล้ว กรุณาติดต่อร้าน หรือจองคิวใหม่ได้ทันที`;
   flex.altText = `คิว ${payload.queueNumber} ถูกยกเลิกเพราะเลยเวลาชำระเงิน`;
   return flex;
+}
+
+/**
+ * Reply to a late "ยกเลิกคิว" tap under the shop's cancellation policy: the
+ * queue is NOT cancelled yet. The card says what is lost and carries one
+ * button that cancels for real (postback with `confirm=1`).
+ *
+ * @param payload.warning - From `cancelLateMessage`.
+ */
+export function bookingCancelLateFlex(payload: {
+  shopName: string;
+  queueNumber: string;
+  date: string;
+  time: string;
+  bookingId: string;
+  warning: string;
+  /** Button label: what the customer gives up. */
+  confirmLabel: string;
+}) {
+  return {
+    type: 'flex',
+    altText: `คิว ${payload.queueNumber} ยังไม่ถูกยกเลิก — ${payload.warning}`,
+    contents: {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: '#d97706',
+        paddingAll: '16px',
+        contents: [
+          { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
+          { type: 'text', text: 'ยังไม่ได้ยกเลิกคิว', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        contents: [
+          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: `${payload.date} ${payload.time}`, size: 'md', color: '#374151' },
+          {
+            type: 'box',
+            layout: 'vertical',
+            margin: 'lg',
+            backgroundColor: '#fef3c7',
+            cornerRadius: '10px',
+            paddingAll: '10px',
+            contents: [
+              { type: 'text', text: payload.warning, size: 'xs', color: '#92400e', wrap: true },
+              { type: 'text', text: 'ถ้ายังต้องการยกเลิก กดปุ่มด้านล่างอีกครั้ง', size: 'xs', color: '#92400e', wrap: true, margin: 'sm' },
+            ],
+          },
+        ],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        spacing: 'sm',
+        contents: [
+          {
+            type: 'button',
+            style: 'primary',
+            color: '#dc2626',
+            height: 'sm',
+            action: {
+              type: 'postback',
+              label: payload.confirmLabel.slice(0, 20),
+              data: cancelBookingPostbackData(payload.bookingId, { confirm: true }),
+              displayText: `ยืนยันยกเลิกคิว ${payload.queueNumber}`,
+            },
+          },
+        ],
+      },
+    },
+  };
 }

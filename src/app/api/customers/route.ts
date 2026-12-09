@@ -14,6 +14,7 @@ import {
   normalizeMemoNameInput,
   normalizeNicknameInput,
 } from '@/lib/booking/customer-label';
+import { PHONE_TAKEN_CODE, isDuplicatePhoneError, phoneTakenMessage } from '@/lib/booking/customer-phone';
 
 const customerSchema = z.object({
   // A LINE display name can legitimately be a single character, so length is
@@ -37,6 +38,51 @@ const memoOnlySchema = z.object({
 const CUSTOMER_SELECT_BASE = 'id,full_name,nickname,phone,note,line_user_id,created_at';
 const CUSTOMER_SELECT = `${CUSTOMER_SELECT_BASE},memo_name`;
 const MEMO_NOT_READY = 'ยังใช้ชื่อจำไม่ได้ ระบบยังไม่ได้อัปเดตฐานข้อมูล กรุณาติดต่อผู้ดูแลระบบ';
+
+/**
+ * Handle a `unique(shop_id, phone)` violation. The constraint also counts
+ * soft-deleted customers, so a phone held only by a deleted record is released
+ * (set to null on that record) and the caller retries its write once.
+ *
+ * @param exceptId Customer being edited (never touched); omit when creating.
+ * @returns `{ released: true }` when the phone is free now, otherwise the
+ *   active customer that owns the phone (`holder` null when it cannot be read).
+ */
+async function resolvePhoneConflict(
+  supabase: SupabaseClient,
+  shopId: string | null,
+  phone: string,
+  userId: string,
+  exceptId?: string,
+): Promise<{ released: true } | { released: false; holder: { full_name: string | null; nickname: string | null } | null }> {
+  if (!shopId) return { released: false, holder: null };
+
+  let holderQuery = supabase
+    .from('customers')
+    .select('full_name,nickname')
+    .eq('shop_id', shopId)
+    .eq('phone', phone)
+    .eq('is_deleted', false);
+  if (exceptId) holderQuery = holderQuery.neq('id', exceptId);
+  const { data: holders } = await holderQuery.limit(1);
+  if (holders?.length) return { released: false, holder: holders[0] };
+
+  let releaseQuery = supabase
+    .from('customers')
+    .update({ phone: null, updated_by: userId })
+    .eq('shop_id', shopId)
+    .eq('phone', phone)
+    .eq('is_deleted', true);
+  if (exceptId) releaseQuery = releaseQuery.neq('id', exceptId);
+  const { data: released, error } = await releaseQuery.select('id');
+  if (error) console.error('[customers] release phone from deleted customer failed:', error.message);
+  return released?.length ? { released: true } : { released: false, holder: null };
+}
+
+/** 409 response for a phone another active customer of the shop already uses. */
+function phoneTakenResponse(holder: { full_name: string | null; nickname: string | null } | null) {
+  return NextResponse.json({ error: phoneTakenMessage(holder), code: PHONE_TAKEN_CODE }, { status: 409 });
+}
 
 function toInt(v: string | null, fallback: number) {
   const n = Number(v);
@@ -135,19 +181,27 @@ export async function POST(req: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'Invalid payload', issues: parsed.error.issues }, { status: 400 });
 
     const payload = parsed.data;
-    const { error } = await supabase.from('customers').insert({
-      company_id: profile.company_id,
-      shop_id: profile.shop_id,
-      line_user_id: payload.line_user_id ?? null,
-      full_name: payload.full_name,
-      nickname: normalizeNicknameInput(payload.nickname) ?? null,
-      // Only sent when filled, so adding a customer still works before the column exists.
-      ...(normalizeMemoNameInput(payload.memo_name) ? { memo_name: normalizeMemoNameInput(payload.memo_name) } : {}),
-      phone: payload.phone,
-      note: payload.note ?? null,
-      created_by: user.id,
-      updated_by: user.id,
-    });
+    const insertCustomer = () =>
+      supabase.from('customers').insert({
+        company_id: profile.company_id,
+        shop_id: profile.shop_id,
+        line_user_id: payload.line_user_id ?? null,
+        full_name: payload.full_name,
+        nickname: normalizeNicknameInput(payload.nickname) ?? null,
+        // Only sent when filled, so adding a customer still works before the column exists.
+        ...(normalizeMemoNameInput(payload.memo_name) ? { memo_name: normalizeMemoNameInput(payload.memo_name) } : {}),
+        phone: payload.phone,
+        note: payload.note ?? null,
+        created_by: user.id,
+        updated_by: user.id,
+      });
+    let { error } = await insertCustomer();
+    if (isDuplicatePhoneError(error)) {
+      const conflict = await resolvePhoneConflict(supabase, profile.shop_id, payload.phone, user.id);
+      if (!conflict.released) return phoneTakenResponse(conflict.holder);
+      ({ error } = await insertCustomer());
+      if (isDuplicatePhoneError(error)) return phoneTakenResponse(null);
+    }
     if (error) {
       if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY }, { status: 503 });
       throw error;
@@ -209,19 +263,27 @@ export async function PATCH(req: Request) {
     // LIFF routes); an explicit '' or null clears it.
     const nickname = nicknamePatch(payload.nickname);
     const memoName = memoNamePatch(payload.memo_name);
-    const { error } = await supabase
-      .from('customers')
-      .update({
-        line_user_id: payload.line_user_id ?? null,
-        full_name: payload.full_name,
-        ...nickname,
-        ...memoName,
-        phone: payload.phone,
-        note: payload.note ?? null,
-        updated_by: user.id,
-      })
-      .eq('id', id)
-      .eq('shop_id', profile.shop_id);
+    const updateCustomer = () =>
+      supabase
+        .from('customers')
+        .update({
+          line_user_id: payload.line_user_id ?? null,
+          full_name: payload.full_name,
+          ...nickname,
+          ...memoName,
+          phone: payload.phone,
+          note: payload.note ?? null,
+          updated_by: user.id,
+        })
+        .eq('id', id)
+        .eq('shop_id', profile.shop_id);
+    let { error } = await updateCustomer();
+    if (isDuplicatePhoneError(error)) {
+      const conflict = await resolvePhoneConflict(supabase, profile.shop_id, payload.phone, user.id, id);
+      if (!conflict.released) return phoneTakenResponse(conflict.holder);
+      ({ error } = await updateCustomer());
+      if (isDuplicatePhoneError(error)) return phoneTakenResponse(null);
+    }
 
     if (error) {
       if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY }, { status: 503 });

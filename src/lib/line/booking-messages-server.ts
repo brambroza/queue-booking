@@ -13,6 +13,8 @@ import { resourceTypeLabel } from '@/lib/booking/resource-types';
 import { bookingTimeLabel } from '@/lib/booking/multi-slot';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { createdTogether, packBookingMessages } from './booking-delivery';
+import { resolveCancelNoticeKind } from '@/lib/credits/credits-server';
+import { cancelPolicyNotice } from '@/lib/booking/cancel-policy';
 
 /**
  * The cards a customer gets right after booking — confirmation per queue plus
@@ -151,6 +153,13 @@ export async function buildBookingDeliveryMessages(
     return Math.max(1, Math.round(minutes / dur));
   };
 
+  // Cancellation policy line (only when the shop switched it on and the order was paid for).
+  const cancelNotice = await resolveCancelNoticeKind(admin, {
+    shopId: opts.shopId,
+    bookingIds: order.map((r) => r.id),
+    moneyBilled: Number(payer.payment_amount ?? 0) > 0,
+  });
+
   const confirmCards = order.map((row) =>
     bookingConfirmFlex({
       shopName,
@@ -165,6 +174,9 @@ export async function buildBookingDeliveryMessages(
       pendingApproval: row.status === 'pending_approval' && !awaitingPayment,
       awaitingPayment,
       bookingId: row.id,
+      cancelNotice: cancelNotice.kind
+        ? cancelPolicyNotice({ policy: cancelNotice.policy, bookingDate: row.booking_date, startTime: row.start_time, nowMs: Date.now(), kind: cancelNotice.kind })
+        : null,
     }),
   );
 

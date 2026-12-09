@@ -10,6 +10,7 @@ import { getBlogBySlugEn } from '@/components/public/blog-content-en';
 import { BlogReadNext } from '@/components/public/related-articles';
 import { formatDateDMY } from '@/lib/utils/date-format';
 import { thaiAlternates } from '@/lib/seo/english-pages';
+import { clampDescription, fitTitle, shortPostTitle } from '@/lib/seo/page-title';
 
 type Params = { slug: string };
 
@@ -51,14 +52,17 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   // translation used to send crawlers to a 404.
   const hasEn = getBlogBySlugEn(post.slug) !== null;
   const shareImage = allBlogImages(post)[0];
+  // Search results cut long titles; the H1 on the page keeps the full one.
+  const seoTitle = shortPostTitle(post.title, post.seoTitle);
+  const description = clampDescription(post.description);
   return {
-    title: post.title,
-    description: post.description,
+    title: fitTitle(seoTitle),
+    description,
     keywords: post.keywords,
     alternates: thaiAlternates(`/blog/${post.slug}`, hasEn ? `/en/blog/${post.slug}` : undefined),
     openGraph: {
-      title: post.title,
-      description: post.description,
+      title: seoTitle,
+      description,
       url: `/blog/${post.slug}`,
       type: 'article',
       locale: 'th_TH',

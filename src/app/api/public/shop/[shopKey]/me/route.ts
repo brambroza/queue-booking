@@ -11,6 +11,7 @@ import { cached } from '@/lib/cache/kv';
 import { isLiffPackagesAlwaysShown } from '@/lib/booking/display-settings';
 import { loadCustomerPackages, shopUsesPackages, toPublicCustomerPackage } from '@/lib/packages/packages-server';
 import { packageQrUrl } from '@/lib/packages/liff-package-auth';
+import { getCustomerCreditBalance } from '@/lib/credits/credits-server';
 
 const bodySchema = z.object({
   line_user_id: z.string().min(1).max(64).optional(),
@@ -181,6 +182,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     }
   }
 
+  const creditBalance = await getCustomerCreditBalance(admin, shop.id, customerId);
+
   return NextResponse.json({
     data: {
       shop: { id: shop.id, name: shop.name, shop_key: shop.shop_key },
@@ -194,6 +197,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       history,
       /** Caller's prepaid packages; null = shop does not use packages (or no customer yet). */
       packages,
+      /** Store credit in baht (from queues cancelled in time); 0 before migration 202612090001. */
+      credit_balance: creditBalance,
     },
   });
 }

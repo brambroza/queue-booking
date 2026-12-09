@@ -6,11 +6,12 @@ import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
 import { useCases } from '@/components/public/content';
 import { useCasesEnBySlug } from '@/components/public/use-cases-content-en';
+import { isMergedUseCase } from '@/lib/seo/use-case-redirects';
 
 type Params = { slug: string };
 
 export function generateStaticParams() {
-  return useCases.map((u) => ({ slug: u.slug }));
+  return useCases.filter((u) => !isMergedUseCase(u.slug)).map((u) => ({ slug: u.slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {

@@ -1,146 +1,96 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { Box, Button, Card, CardContent, Container, Grid, Stack, Typography } from '@mui/material';
 import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
+import { FaqSection } from '@/components/public/faq-section';
+import { TopicRelatedArticles } from '@/components/public/related-articles';
 import { useCases } from '@/components/public/content';
-import { SCENARIO_LIST } from '@/lib/demo/scenarios';
-import { sandboxPath } from '@/lib/demo/scenarios/seo';
+import { useCaseDetail, useCaseFaqJsonLd } from '@/components/public/use-case-details';
+import { scenarioBySlug } from '@/lib/demo/scenarios';
+import { jsonLdScript, sandboxPath } from '@/lib/demo/scenarios/seo';
 import { thaiAlternates } from '@/lib/seo/english-pages';
+import { clampDescription, fitTitle } from '@/lib/seo/page-title';
+import { isMergedUseCase, mergedUseCaseTarget, useCaseHref } from '@/lib/seo/use-case-redirects';
 
 type Params = { slug: string };
 
+const sectionCardSx = { borderRadius: 2, border: '1px solid #dce6df', boxShadow: 'none', height: '100%' } as const;
+
+/** Only use cases that keep their own page are built; merged ones redirect (next.config.ts). */
 export function generateStaticParams() {
-  return useCases.map((u) => ({ slug: u.slug }));
+  return useCases.filter((u) => !isMergedUseCase(u.slug)).map((u) => ({ slug: u.slug }));
 }
 
+/**
+ * Title and description of one use-case page, kept inside the search-result width.
+ * @param props.params Route params.
+ */
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const found = useCases.find((u) => u.slug === slug);
-  if (!found) return {};
+  if (!found || isMergedUseCase(slug)) return {};
+  const detail = useCaseDetail(slug);
+  const title = fitTitle(detail?.seoTitle ?? `ระบบจองคิว${found.title}ผ่าน LINE`);
+  const description = clampDescription(detail?.description ?? `${found.title}: ${found.summary}`);
   return {
-    title: `${found.title} | ระบบจองคิวผ่าน LINE`,
-    description: `${found.title}: ${found.summary}`,
+    title,
+    description,
     alternates: thaiAlternates(`/use-cases/${found.slug}`, `/en/use-cases/${found.slug}`),
+    openGraph: { title, description, url: `/use-cases/${found.slug}`, type: 'article' },
   };
 }
 
+/**
+ * Heading of a content section.
+ * @param props.children Heading text.
+ */
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return (
+    <Typography variant="h5" component="h2" fontWeight={800} sx={{ mt: 5, mb: 2 }}>
+      {children}
+    </Typography>
+  );
+}
+
+/**
+ * `/use-cases/<slug>`: how one kind of business sets up and runs LINE queue booking.
+ * @param props.params Route params.
+ */
 export default async function UseCaseDetailPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
+  // Safety net for the redirect in next.config.ts.
+  const merged = mergedUseCaseTarget(slug);
+  if (merged) permanentRedirect(merged);
   const item = useCases.find((u) => u.slug === slug);
   if (!item) notFound();
+  const detail = useCaseDetail(item.slug);
   const Icon = item.icon;
-  const sandbox = SCENARIO_LIST.find((s) => s.seo.useCaseSlug === item.slug) ?? null;
-  const showcaseMap: Record<string, {
-    customerTitle: string;
-    customerDesc: string;
-    customerImages: Array<{ src: string; title: string; width: number; height: number }>;
-    storeDesc: string;
-    storeImages: Array<{ src: string; title: string; width: number; height: number }>;
-  }> = {
-    'barber-shop': {
-      customerTitle: 'มุมลูกค้า',
-      customerDesc: 'ลูกค้าเลือกบริการ เลือกช่าง เลือกวันเวลาใน LIFF และรับ Flex ยืนยันการจองในแชท LINE ทันที',
-      customerImages: [
-        { src: '/images/product/barber/liff-services.webp', title: 'Step 1: เลือกบริการ + เลือกช่าง', width: 780, height: 1688 },
-        { src: '/images/product/barber/liff-slots.webp', title: 'Step 2: เลือกวันเวลา', width: 780, height: 1688 },
-        { src: '/images/use-cases/barber/line-flex-success.png', title: 'Flex Message ยืนยันการจอง', width: 589, height: 990 },
-      ],
-      storeDesc: 'หลังบ้านเห็นการแจ้งเตือนคิวใหม่, มุมมองปฏิทินรายเดือน, รายละเอียดคิวรายวัน และหน้าจอเรียกคิว (Digital Signage)',
-      storeImages: [
-        { src: '/images/use-cases/barber/notification-dropdown.jpg', title: 'Notification: แจ้งเตือนคิวใหม่', width: 439, height: 621 },
-        { src: '/images/use-cases/barber/calendar-view.jpg', title: 'Calendar: ภาพรวมคิวทั้งเดือน', width: 749, height: 901 },
-        { src: '/images/product/barber/portal-bookings.webp', title: 'รายการคิวรายวัน + สถานะคิว', width: 2320, height: 2064 },
-        { src: '/images/product/barber/signage-tv.webp', title: 'Digital Signage: เรียกคิวหน้าร้าน', width: 1920, height: 1080 },
-      ],
-    },
-    clinic: {
-      customerTitle: 'มุมลูกค้า',
-      customerDesc: 'ลูกค้าเลือกบริการ พบแพทย์/ห้องตรวจ เลือกวันเวลาใน LIFF และรับ Flex ยืนยันการนัดหมายผ่าน LINE ทันที',
-      customerImages: [
-        { src: '/images/product/clinic/liff-services.webp', title: 'Step 1: เลือกบริการ + เลือก Resource', width: 780, height: 1688 },
-        { src: '/images/product/clinic/liff-slots.webp', title: 'Step 2: เลือกวันเวลา', width: 780, height: 1688 },
-        { src: '/images/use-cases/clinic/line-flex-success.jpg', title: 'Flex Message ยืนยันการจอง', width: 727, height: 1212 },
-      ],
-      storeDesc: 'มุมร้านเห็นแจ้งเตือนคิวใหม่ทันที พร้อม Calendar, รายการคิวรายวัน และหน้าจอ Signage สำหรับเรียกคิวคนไข้',
-      storeImages: [
-        { src: '/images/use-cases/clinic/notification-dropdown.jpg', title: 'Notification: แจ้งเตือนคิวใหม่', width: 439, height: 621 },
-        { src: '/images/use-cases/clinic/calendar-view.jpg', title: 'Calendar: ภาพรวมคิวทั้งเดือน', width: 749, height: 901 },
-        { src: '/images/product/clinic/portal-bookings.webp', title: 'รายการคิวรายวัน + สถานะคิว', width: 2320, height: 2064 },
-        { src: '/images/product/clinic/signage-tv.webp', title: 'Digital Signage: เรียกคิวหน้าคลินิก', width: 1920, height: 1080 },
-      ],
-    },
-    'meeting-room': {
-      customerTitle: 'มุมลูกค้า',
-      customerDesc: 'ลูกค้าเลือกบริการจองห้อง เลือกห้องประชุม เลือกวันเวลาใน LIFF และรับ Flex ยืนยันการจองผ่าน LINE ทันที',
-      customerImages: [
-        { src: '/images/product/meeting-room/liff-services.webp', title: 'Step 1: เลือกบริการ + เลือกห้องประชุม', width: 780, height: 1688 },
-        { src: '/images/product/meeting-room/liff-slots.webp', title: 'Step 2: เลือกวันเวลา', width: 780, height: 1688 },
-        { src: '/images/use-cases/meeting-room/line-flex-success.jpg', title: 'Flex Message ยืนยันการจอง', width: 736, height: 1207 },
-      ],
-      storeDesc: 'หลังบ้านเห็นแจ้งเตือนคิวใหม่, มุมมองปฏิทินรายเดือน, รายการคิวรายวัน และหน้าจอ Signage สำหรับเรียกคิว/แสดงสถานะ',
-      storeImages: [
-        { src: '/images/use-cases/meeting-room/notification-dropdown.jpg', title: 'Notification: แจ้งเตือนคิวใหม่', width: 439, height: 621 },
-        { src: '/images/use-cases/meeting-room/calendar-view.jpg', title: 'Calendar: ภาพรวมคิวทั้งเดือน', width: 749, height: 901 },
-        { src: '/images/product/meeting-room/portal-bookings.webp', title: 'รายการคิวรายวัน + สถานะคิว', width: 2320, height: 2064 },
-        { src: '/images/product/meeting-room/signage-tv.webp', title: 'Digital Signage: เรียกคิวหน้าร้าน', width: 1920, height: 1080 },
-      ],
-    },
-    buffet: {
-      customerTitle: 'มุมลูกค้า',
-      customerDesc: 'ลูกค้าเลือกประเภทรอบบุฟเฟ่ต์หรือคิวหน้าร้าน เลือกโต๊ะ/จำนวนที่นั่ง เลือกวันเวลาใน LIFF และรับ Flex ยืนยันการจองผ่าน LINE',
-      customerImages: [
-        { src: '/images/product/buffet/liff-services.webp', title: 'Step 1: เลือกบริการ + เลือกโต๊ะ', width: 780, height: 1688 },
-        { src: '/images/product/buffet/liff-slots.webp', title: 'Step 2: เลือกวันเวลา', width: 780, height: 1688 },
-        { src: '/images/use-cases/buffet/line-flex-success.jpg', title: 'Flex Message ยืนยันการจอง', width: 742, height: 1246 },
-      ],
-      storeDesc: 'หลังบ้านเห็นแจ้งเตือนคิวใหม่ทันที มีมุมมองปฏิทิน รายการคิวรายวัน และหน้าจอ Signage สำหรับเรียกคิวหน้าร้าน',
-      storeImages: [
-        { src: '/images/use-cases/buffet/notification-dropdown.jpg', title: 'Notification: แจ้งเตือนคิวใหม่', width: 439, height: 621 },
-        { src: '/images/use-cases/buffet/calendar-view.jpg', title: 'Calendar: ภาพรวมคิวทั้งเดือน', width: 749, height: 901 },
-        { src: '/images/product/buffet/portal-bookings.webp', title: 'รายการคิวรายวัน + สถานะคิว', width: 2320, height: 2064 },
-        { src: '/images/product/buffet/signage-tv.webp', title: 'Digital Signage: เรียกคิวหน้าร้าน', width: 1920, height: 1080 },
-      ],
-    },
-    restaurant: {
-      customerTitle: 'มุมลูกค้า',
-      customerDesc: 'ลูกค้าเลือกจองโต๊ะหรือคิว Walk-in เลือกโต๊ะตามจำนวนที่นั่ง เลือกวันเวลาใน LIFF และรับ Flex ยืนยันการจองผ่าน LINE ทันที',
-      customerImages: [
-        { src: '/images/product/restaurant/liff-services.webp', title: 'Step 1: เลือกบริการ + เลือกโต๊ะ', width: 780, height: 1688 },
-        { src: '/images/product/restaurant/liff-slots.webp', title: 'Step 2: เลือกวันเวลา', width: 780, height: 1688 },
-        { src: '/images/use-cases/restaurant/line-flex-success.jpg', title: 'Flex Message ยืนยันการจอง', width: 738, height: 1239 },
-      ],
-      storeDesc: 'ฝั่งร้านเห็นแจ้งเตือนคิวใหม่ทันที พร้อมมุมมองปฏิทิน รายการคิวรายวัน และหน้าจอ Signage สำหรับเรียกคิวหน้าร้าน',
-      storeImages: [
-        { src: '/images/use-cases/restaurant/notification-dropdown.jpg', title: 'Notification: แจ้งเตือนคิวใหม่', width: 439, height: 621 },
-        { src: '/images/use-cases/restaurant/calendar-view.jpg', title: 'Calendar: ภาพรวมคิวทั้งเดือน', width: 749, height: 901 },
-        { src: '/images/product/restaurant/portal-bookings.webp', title: 'รายการคิวรายวัน + สถานะคิว', width: 2320, height: 2064 },
-        { src: '/images/product/restaurant/signage-tv.webp', title: 'Digital Signage: เรียกคิวหน้าร้าน', width: 1920, height: 1080 },
-      ],
-    },
-  };
-  const showcase = showcaseMap[item.slug];
+  const sandbox = detail?.sandboxSlug ? scenarioBySlug(detail.sandboxSlug) ?? null : null;
+  const others = useCases.filter((u) => u.slug !== item.slug);
 
   return (
     <main>
+      {detail && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(useCaseFaqJsonLd(detail)) }} />
+      )}
       <LandingNavbar />
-      <Container maxWidth="md" sx={{ py: 8 }}>
+      <Container maxWidth="lg" sx={{ pt: 8, pb: 2 }}>
         <Stack direction="row" spacing={1.2} alignItems="center" sx={{ mb: 2 }}>
-          <Box sx={{ width: 44, height: 44, borderRadius: 1, bgcolor: '#eaf3de', display: 'grid', placeItems: 'center' }}>
+          <Box sx={{ width: 44, height: 44, borderRadius: 1, bgcolor: '#eaf3de', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
             <Icon sx={{ color: '#12a862' }} />
           </Box>
           <div>
-            <Typography variant="h4" component="h1" fontWeight={800}>{item.title}</Typography>
-            <Typography color="text.secondary">{item.mode}</Typography>
+            <Typography variant="h4" component="h1" fontWeight={800}>{detail?.heading ?? item.title}</Typography>
+            <Typography color="text.secondary">รูปแบบคิวที่แนะนำ: {item.mode}</Typography>
           </div>
         </Stack>
 
-        <Card sx={{ borderRadius: 1 }}>
+        <Card sx={{ borderRadius: 2, border: '1px solid #dce6df', boxShadow: 'none' }}>
           <CardContent>
-            <Typography variant="body1" color="text.secondary">{item.summary}</Typography>
-            <Typography fontWeight={700} sx={{ mt: 2 }}>ตัวอย่างบริการที่แนะนำ</Typography>
+            <Typography variant="body1" sx={{ fontSize: 17, lineHeight: 1.8 }}>{detail?.answer ?? item.summary}</Typography>
+            <Typography fontWeight={700} sx={{ mt: 2 }}>ตัวอย่างบริการที่ตั้งได้</Typography>
             <Stack spacing={0.8} sx={{ mt: 1 }}>
               {item.services.map((s) => (
                 <Typography key={s}>• {s}</Typography>
@@ -148,64 +98,73 @@ export default async function UseCaseDetailPage({ params }: { params: Promise<Pa
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} sx={{ mt: 3 }}>
               <Button component={Link} href="/register" variant="contained">เริ่มใช้งานฟรี</Button>
+              {sandbox && <Button component={Link} href={sandboxPath(sandbox)} variant="outlined">ลองเล่นเดโม{sandbox.label}</Button>}
               <Button component={Link} href="/contact" variant="outlined">ปรึกษาทีมงาน</Button>
-              {sandbox && <Button component={Link} href={sandboxPath(sandbox)} variant="outlined">ลองเล่นเดโมฟรี</Button>}
-              <Button component={Link} href="/use-cases" variant="text">กลับหน้าตัวอย่างธุรกิจ</Button>
             </Stack>
           </CardContent>
         </Card>
 
-        {showcase ? (
-          <Stack spacing={2} sx={{ mt: 2.5 }}>
-            <Card sx={{ borderRadius: 2, border: '1px solid #dce6df', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#6a7a6c', letterSpacing: 0.3 }}>ตัวอย่างหน้าจอ</Typography>
-                <Typography variant="h6" fontWeight={800} sx={{ mt: 0.2 }}>{showcase.customerTitle}</Typography>
-                <Typography color="text.secondary" sx={{ mt: 0.6 }}>
-                  {showcase.customerDesc}
-                </Typography>
-                <Grid container spacing={1.2} sx={{ mt: 0.6 }}>
-                  {showcase.customerImages.map((img) => (
-                    <Grid key={img.src} size={{ xs: 12, sm: 6 }}>
-                      <Box sx={{ border: '1px solid #dce6df', borderRadius: 2, overflow: 'hidden', bgcolor: '#f7faf8' }}>
-                        <Box sx={{ p: 1 }}>
-                          <Box sx={{ border: '1px solid #d8e6dc', borderRadius: 2, overflow: 'hidden', bgcolor: '#fff' }}>
-                            <Image src={img.src} alt={img.title} width={img.width} height={img.height} style={{ width: '100%', height: 'auto', display: 'block' }} />
-                          </Box>
-                        </Box>
-                        <Typography variant="caption" sx={{ display: 'block', px: 1.2, py: 0.9, color: 'text.secondary', borderTop: '1px solid #e7efe9' }}>{img.title}</Typography>
-                      </Box>
-                    </Grid>
-                  ))}
+        {detail && (
+          <>
+            <SectionHeading>ปัญหาคิวที่{item.title}เจอบ่อย</SectionHeading>
+            <Grid container spacing={1.5}>
+              {detail.problems.map((p) => (
+                <Grid key={p.title} size={{ xs: 12, md: 4 }}>
+                  <Card sx={sectionCardSx}>
+                    <CardContent>
+                      <Typography component="h3" fontWeight={700}>{p.title}</Typography>
+                      <Typography color="text.secondary" sx={{ mt: 0.8 }}>{p.body}</Typography>
+                    </CardContent>
+                  </Card>
                 </Grid>
-              </CardContent>
-            </Card>
+              ))}
+            </Grid>
 
-            <Card sx={{ borderRadius: 2, border: '1px solid #dce6df', boxShadow: 'none' }}>
-              <CardContent>
-                <Typography sx={{ fontSize: 12, fontWeight: 700, color: '#6a7a6c', letterSpacing: 0.3 }}>ตัวอย่างหน้าจอ</Typography>
-                <Typography variant="h6" fontWeight={800} sx={{ mt: 0.2 }}>มุมร้าน</Typography>
-                <Typography color="text.secondary" sx={{ mt: 0.6 }}>
-                  {showcase.storeDesc}
-                </Typography>
-                <Grid container spacing={1.2} sx={{ mt: 0.6 }}>
-                  {showcase.storeImages.map((img) => (
-                    <Grid key={img.src} size={{ xs: 12, sm: 6 }}>
-                      <Box sx={{ border: '1px solid #dce6df', borderRadius: 2, overflow: 'hidden', bgcolor: '#f7faf8' }}>
-                        <Box sx={{ p: 1 }}>
-                          <Box sx={{ border: '1px solid #d8e6dc', borderRadius: 2, overflow: 'hidden', bgcolor: '#fff' }}>
-                            <Image src={img.src} alt={img.title} width={img.width} height={img.height} style={{ width: '100%', height: 'auto', display: 'block' }} />
-                          </Box>
-                        </Box>
-                        <Typography variant="caption" sx={{ display: 'block', px: 1.2, py: 0.9, color: 'text.secondary', borderTop: '1px solid #e7efe9' }}>{img.title}</Typography>
-                      </Box>
-                    </Grid>
-                  ))}
+            <SectionHeading>วิธีตั้งค่าระบบจองคิวสำหรับ{item.title}</SectionHeading>
+            <Grid container spacing={1.5}>
+              {detail.setup.map((step, i) => (
+                <Grid key={step.title} size={{ xs: 12, md: 6 }}>
+                  <Card sx={sectionCardSx}>
+                    <CardContent>
+                      <Typography variant="caption" sx={{ color: '#0a7043', fontWeight: 700 }}>ขั้นที่ {i + 1}</Typography>
+                      <Typography component="h3" fontWeight={700} sx={{ mt: 0.3 }}>{step.title}</Typography>
+                      <Typography color="text.secondary" sx={{ mt: 0.8 }}>{step.body}</Typography>
+                    </CardContent>
+                  </Card>
                 </Grid>
-              </CardContent>
-            </Card>
-          </Stack>
-        ) : null}
+              ))}
+            </Grid>
+
+            <SectionHeading>หนึ่งวันของ{item.title}เมื่อใช้ระบบ</SectionHeading>
+            <Stack component="ol" spacing={1} sx={{ pl: 3, m: 0 }}>
+              {detail.day.map((line) => (
+                <Typography key={line} component="li">{line}</Typography>
+              ))}
+            </Stack>
+
+            <SectionHeading>สิ่งที่ระบบยังไม่ทำ</SectionHeading>
+            <Stack component="ul" spacing={1} sx={{ pl: 3, m: 0 }}>
+              {detail.limits.map((line) => (
+                <Typography key={line} component="li" color="text.secondary">{line}</Typography>
+              ))}
+            </Stack>
+          </>
+        )}
+      </Container>
+
+      {detail && <FaqSection items={detail.faqs} />}
+      {detail && <TopicRelatedArticles pageKey={`/use-cases/${item.slug}`} match={detail.blogMatch} />}
+
+      <Container maxWidth="lg" sx={{ pb: 8 }}>
+        <Typography variant="h6" component="h2" fontWeight={800} gutterBottom>ระบบจองคิวสำหรับธุรกิจอื่น</Typography>
+        <Stack direction="row" flexWrap="wrap" gap={1}>
+          {others.map((u) => (
+            <Button key={u.slug} component={Link} href={useCaseHref(u.slug)} variant="outlined" size="small" sx={{ borderColor: '#cfe3d5', color: '#0a7043' }}>
+              {u.title}
+            </Button>
+          ))}
+          <Button component={Link} href="/use-cases" variant="text" size="small" sx={{ color: '#0a7043' }}>ดูทั้งหมด</Button>
+        </Stack>
       </Container>
       <LandingFooter />
     </main>

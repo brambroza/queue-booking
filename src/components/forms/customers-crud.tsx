@@ -5,6 +5,8 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
+import { CustomerCreditDialog } from '@/components/customers/customer-credit-dialog';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
@@ -137,6 +139,8 @@ export function CustomersCrud() {
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [lineUsers, setLineUsers] = useState<LineUser[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  /** Customer whose store credit dialog is open. */
+  const [creditFor, setCreditFor] = useState<{ id: string; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
@@ -303,6 +307,7 @@ export function CustomersCrud() {
   const renderActions = (row: CustomerRow) => (
     <ActionIconGroup
       actions={[
+        { key: 'credit', icon: <AccountBalanceWalletOutlinedIcon fontSize="small" />, labelKey: 'customers.credit', fallbackLabel: 'เครดิต', onClick: () => setCreditFor({ id: row.id, name: row.memo_name || row.full_name }) },
         { key: 'edit', icon: <EditOutlinedIcon fontSize="small" />, labelKey: 'common.edit', fallbackLabel: 'Edit', onClick: () => openEdit(row) },
         { key: 'delete', icon: <DeleteOutlineIcon fontSize="small" />, labelKey: 'common.delete', fallbackLabel: 'Delete', color: 'error', onClick: () => void onDelete(row) },
       ]}
@@ -311,6 +316,7 @@ export function CustomersCrud() {
 
   return (
     <div className="space-y-4">
+      <CustomerCreditDialog customer={creditFor} onClose={() => setCreditFor(null)} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-700">รายการลูกค้า</h3>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">

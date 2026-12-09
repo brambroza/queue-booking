@@ -9,6 +9,7 @@ import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsAct
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import BusinessCenterRoundedIcon from '@mui/icons-material/BusinessCenterRounded';
+import { fitTitle } from '@/lib/seo/page-title';
 import { SolutionPage, type SolutionPageContent } from '@/components/public/solution-page';
 
 const path = '/solutions/bb-gun-field-booking-system';
@@ -17,7 +18,8 @@ const description =
   'ระบบจองสนาม BB Gun และสนาม airsoft ผ่าน LINE OA ให้หัวหน้าทีมจองรอบเกม ระบุจำนวนผู้เล่น เลือกอุปกรณ์เช่า และวางมัดจำ PromptPay ได้เอง รอบไม่เกินความจุ เตรียมอุปกรณ์ทันก่อนวันเล่น';
 
 export const metadata: Metadata = {
-  title,
+  // Too long for a search result with the brand appended; fitTitle drops the brand.
+  title: fitTitle(title),
   description,
   keywords: [
     'ระบบจองสนาม BB Gun',

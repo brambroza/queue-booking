@@ -1,6 +1,43 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { createAdminClient } from '@/lib/supabase/admin';
+import type { CancelPlan, CancelSettlement } from '@/lib/credits/credits-server';
+
+// The plan / settlement read several tables and call DB functions; here they
+// are replaced so the tests cover what this helper does with their answers.
+const credits = vi.hoisted(() => ({
+  plan: null as unknown,
+  settlement: { outcome: 'none', creditGranted: 0, creditPending: 0, minutesRefunded: 0 } as unknown,
+  settleCalls: [] as unknown[],
+}));
+vi.mock('@/lib/credits/credits-server', () => ({
+  planBookingCancel: async () => credits.plan,
+  settleBookingCancel: async (_admin: unknown, opts: unknown) => {
+    credits.settleCalls.push(opts);
+    return credits.settlement;
+  },
+}));
+
 import { appendCancelNote, cancelBookingByCustomer } from './cancel-by-customer';
+
+const NO_SETTLEMENT: CancelSettlement = { outcome: 'none', creditGranted: 0, creditPending: 0, minutesRefunded: 0 };
+
+/** A plan as `planBookingCancel` returns it for a paid queue. */
+function paidPlan(over: Partial<CancelPlan['decision']>): CancelPlan {
+  return {
+    decision: { outcome: 'credit', creditAmount: 500, policyApplies: true, inTime: true, deadlineMs: 1_000, needsConfirm: false, ...over },
+    paymentKind: 'paid',
+    bookingDate: '2026-09-25',
+    startTime: '10:30:00',
+    queueValue: 500,
+    packageMinutes: 0,
+  };
+}
+
+beforeEach(() => {
+  credits.plan = null;
+  credits.settlement = NO_SETTLEMENT;
+  credits.settleCalls.length = 0;
+});
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 type Row = Record<string, unknown> | null;
@@ -75,6 +112,7 @@ describe('cancelBookingByCustomer', () => {
     expect(r).toEqual({
       ok: true,
       booking: { id: BOOKING, queue_number: 'A012', booking_date: '2026-09-25', start_time: '10:30:00', branch_id: 'br-1', status: 'confirmed' },
+      settlement: NO_SETTLEMENT,
     });
     expect(updates).toEqual([
       { table: 'bookings', values: { status: 'cancelled', note: 'auto_assign_by_party_size | Cancelled by customer via LINE' } },
@@ -101,6 +139,41 @@ describe('cancelBookingByCustomer', () => {
     expect(updates[0]?.values).toEqual({ status: 'cancelled', note: 'Cancelled by customer via LIFF' });
     expect(inserts.find((i) => i.table === 'booking_logs')?.values.action).toBe('cancel_by_customer_liff');
     expect((inserts.find((i) => i.table === 'notifications')?.values.metadata as Record<string, unknown>).source).toBe('liff');
+  });
+
+  it('gives credit when cancelled in time and says so to staff', async () => {
+    credits.plan = paidPlan({});
+    credits.settlement = { outcome: 'credit', creditGranted: 500, creditPending: 0, minutesRefunded: 0 };
+    const { admin, updates, inserts } = stubAdmin({ line_users: { id: 'lu-1' }, bookings: booking });
+    const r = await cancelBookingByCustomer(admin, { ...ARGS, source: 'liff' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error('expected success');
+    expect(r.settlement.creditGranted).toBe(500);
+    expect(updates).toHaveLength(1);
+    expect(credits.settleCalls).toHaveLength(1);
+    const notif = inserts.find((i) => i.table === 'notifications');
+    expect(String(notif?.values.message)).toContain('ให้เครดิต 500 บาท');
+    expect((notif?.values.metadata as Record<string, unknown>).cancel_outcome).toBe('credit');
+  });
+
+  it('does not cancel a late paid queue until the customer confirms', async () => {
+    credits.plan = paidPlan({ outcome: 'forfeit', creditAmount: 0, inTime: false, needsConfirm: true, deadlineMs: 42 });
+    const { admin, updates, inserts } = stubAdmin({ line_users: { id: 'lu-1' }, bookings: booking });
+    const r = await cancelBookingByCustomer(admin, { ...ARGS, source: 'line' });
+    expect(r).toMatchObject({ ok: false, reason: 'late_needs_confirm', deadlineMs: 42, paymentKind: 'paid' });
+    expect(updates).toHaveLength(0);
+    expect(inserts).toHaveLength(0);
+    expect(credits.settleCalls).toHaveLength(0);
+  });
+
+  it('cancels a late paid queue once the customer accepts losing the value', async () => {
+    credits.plan = paidPlan({ outcome: 'forfeit', creditAmount: 0, inTime: false, needsConfirm: true });
+    credits.settlement = { outcome: 'forfeit', creditGranted: 0, creditPending: 0, minutesRefunded: 0 };
+    const { admin, updates, inserts } = stubAdmin({ line_users: { id: 'lu-1' }, bookings: booking });
+    const r = await cancelBookingByCustomer(admin, { ...ARGS, source: 'line', acceptForfeit: true });
+    expect(r.ok).toBe(true);
+    expect(updates[0]?.values).toMatchObject({ status: 'cancelled' });
+    expect(String(inserts.find((i) => i.table === 'notifications')?.values.message)).toContain('ไม่คืนเครดิต');
   });
 
   it('refuses an unknown LINE user without writing', async () => {

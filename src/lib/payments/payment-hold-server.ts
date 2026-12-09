@@ -5,6 +5,7 @@ import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { PAYMENT_EXPIRED_LOG_ACTION, PAYMENT_HOLD_UNPAID_STATUSES, appendPaymentExpiredNote } from './payment-hold';
+import { grantPendingCancelCredits, safeReturnBookingCredit } from '@/lib/credits/credits-server';
 
 /**
  * Server side of the payment hold (see `payment-hold.ts` for the rules).
@@ -68,6 +69,10 @@ export async function releasePaymentHold(
   opts: { shopId: string; bookingId: string },
 ): Promise<void> {
   try {
+    // Queues the customer cancelled in time while the slip was still unchecked
+    // (cancellation policy): the money is confirmed now, so their credit is granted.
+    await grantPendingCancelCredits(admin, { shopId: opts.shopId, payerBookingId: opts.bookingId });
+
     const { data, error } = await admin
       .from('bookings')
       .select(HOLD_ROW_COLUMNS)
@@ -77,6 +82,23 @@ export async function releasePaymentHold(
     if (error) return;
     const rows = (data ?? []) as HoldRow[];
     if (rows.length === 0) return;
+
+    // Cancelled queues the policy already settled (credit / forfeit) are not
+    // "paid after expiry": nothing for staff to restore or refund.
+    const settledIds = new Set<string>();
+    const cancelledIds = rows.filter((r) => r.status === 'cancelled').map((r) => r.id);
+    if (cancelledIds.length > 0) {
+      const { data: settled, error: settledError } = await admin
+        .from('bookings')
+        .select('id,cancel_outcome')
+        .eq('shop_id', opts.shopId)
+        .in('id', cancelledIds);
+      if (!settledError) {
+        for (const r of (settled ?? []) as Array<{ id: string; cancel_outcome: string | null }>) {
+          if (r.cancel_outcome && r.cancel_outcome !== 'none') settledIds.add(r.id);
+        }
+      }
+    }
 
     const held = rows.filter((r) => r.status === 'pending_approval');
     if (held.length > 0) {
@@ -97,7 +119,7 @@ export async function releasePaymentHold(
       );
     }
 
-    const lapsed = rows.filter((r) => r.status === 'cancelled');
+    const lapsed = rows.filter((r) => r.status === 'cancelled' && !settledIds.has(r.id));
     if (lapsed.length > 0) {
       const first = lapsed[0];
       const queues = lapsed.map((r) => r.queue_number ?? '-').join(', ');
@@ -172,6 +194,11 @@ export async function cancelExpiredPaymentHold(
     if (changed) cancelled.push(row);
   }
   if (cancelled.length === 0) return { cancelled: [], customerNotified: false };
+
+  // Store credit that paid part of the order goes back: the order never completed.
+  for (const row of cancelled) {
+    await safeReturnBookingCredit(admin, { shopId: opts.shopId, bookingId: row.id, note: 'payment deadline passed' });
+  }
 
   await admin.from('booking_logs').insert(
     cancelled.map((r) => ({

@@ -6,6 +6,8 @@ import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
 import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
+import { isMergedUseCase } from '@/lib/seo/use-case-redirects';
+import { SandboxRelatedArticles } from '@/components/public/related-articles';
 import { FaqSection } from '@/components/public/faq-section';
 import { BusinessSandbox } from '@/components/sandbox/business-sandbox';
 import { SCENARIO_LIST, scenarioBySlug } from '@/lib/demo/scenarios';
@@ -211,6 +213,8 @@ export default async function SandboxScenarioPage({ params }: PageProps) {
 
       <FaqSection items={seo.faqs} />
 
+      <SandboxRelatedArticles slug={scenario.slug} />
+
       <Container maxWidth="lg" sx={{ pb: 7 }}>
         {(seo.solutionPath || seo.useCaseSlug) && (
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} sx={{ mb: 4 }}>
@@ -219,7 +223,7 @@ export default async function SandboxScenarioPage({ params }: PageProps) {
                 อ่านรายละเอียดระบบสำหรับ{scenario.label} →
               </Button>
             )}
-            {seo.useCaseSlug && (
+            {seo.useCaseSlug && !isMergedUseCase(seo.useCaseSlug) && (
               <Button component={Link} href={`/use-cases/${seo.useCaseSlug}`} variant="text" sx={{ color: '#0a7043' }}>
                 ดูตัวอย่างการตั้งค่า →
               </Button>

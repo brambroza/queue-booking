@@ -21,6 +21,7 @@ import { BookingsTable } from '@/components/bookings/bookings-table';
 import { BookingMoveDialog, type MoveDraft } from '@/components/bookings/booking-move-dialog';
 import { BookingCreateDrawer, type CreateDraft, type CreateResult } from '@/components/bookings/booking-create-drawer';
 import { BookingEditDrawer } from '@/components/bookings/booking-edit-drawer';
+import { useCancelRefundChoice } from '@/components/bookings/cancel-refund-dialog';
 import { PAYMENT_META, customerName, hhmm, type BookingRow, type Branch, type LineUser, type Resource, type Service } from '@/components/bookings/booking-types';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,6 +58,7 @@ export function BookingsCrud() {
   const { t } = useTranslation('bookings');
   const { push } = useToast();
   const confirm = useConfirm();
+  const cancelRefund = useCancelRefundChoice();
   const { openPaywall } = useUpgrade();
   // Topbar branch selection narrows the list; the API enforces the caller's own scope.
   const { branchId, withBranch } = useBranchScope();
@@ -289,11 +291,23 @@ export function BookingsCrud() {
         if (!ok) return;
       }
     }
+    // Cancellation policy on + a paid / package queue: staff choose whether the
+    // customer gets credit / minutes back (no dialog otherwise).
+    let refund: boolean | undefined;
+    let refundSummary: string | undefined;
+    if (status === 'cancelled') {
+      const choice = await cancelRefund.ask(b.id, b.queue_number ?? '');
+      if (!choice.proceed) return;
+      refund = choice.refund;
+      refundSummary = choice.summary;
+    }
     setSaving(true);
     try {
-      const r = await patchBooking({ id: b.id, status });
+      const r = await patchBooking({ id: b.id, status, ...(refund !== undefined ? { refund } : {}) });
       if (!r.ok) { push(r.error ?? t('status_failed', 'เปลี่ยนสถานะไม่สำเร็จ'), 'error'); return; }
-      if (status === 'cancelled') {
+      if (status === 'cancelled' && refundSummary) {
+        push(`ยกเลิกคิวแล้ว — ${refundSummary}`);
+      } else if (status === 'cancelled') {
         push(r.lineNotified ? t('cancel_ok_line', 'ยกเลิกคิวแล้ว และแจ้งลูกค้าทาง LINE') : b.line_user_id ? t('cancel_ok_line_failed', 'ยกเลิกคิวแล้ว แต่ส่ง LINE ไม่สำเร็จ') : t('cancel_ok', 'ยกเลิกคิวแล้ว'));
       } else if (status === 'called') {
         // Staff need to know whether the customer's phone actually buzzed; a
@@ -419,6 +433,7 @@ export function BookingsCrud() {
 
   return (
     <Stack spacing={2}>
+      {cancelRefund.dialog}
       <PageHeader
         title={t('title', 'จัดการคิว')}
         description={t('subtitle', 'รายการจองทั้งหมด เปลี่ยนสถานะ โยกย้ายคิว และเพิ่มคิวหน้าร้าน')}

@@ -9,6 +9,8 @@ export type BlogImage = {
 export type BlogPost = {
   slug: string;
   title: string;
+  /** Short title for `<title>` and search results (60 visible characters at most); the article heading keeps `title`. */
+  seoTitle?: string;
   description: string;
   category: string;
   publishedAt: string; // YYYY-MM-DD
@@ -39,6 +41,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'badminton-court-booking-via-line',
     title: 'ระบบจองสนามแบดผ่าน LINE: ให้ลูกค้าจองคอร์ทเองได้ ลดแชทถามคอร์ทว่างทั้งวัน',
+    seoTitle: 'ระบบจองสนามแบดผ่าน LINE ให้ลูกค้าจองคอร์ทเอง',
     description: 'วิธีวางระบบจองสนามแบดมินตันผ่าน LINE OA ให้ลูกค้าเห็นคอร์ทว่างรายชั่วโมง จองและวางมัดจำเองได้ ลดคอร์ทชน ลดคนจองแล้วไม่มา',
     category: 'ธุรกิจกีฬาและสนาม',
     publishedAt: '2026-09-15',
@@ -174,6 +177,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'bb-gun-field-booking-via-line',
     title: 'ระบบจองสนาม BB Gun ผ่าน LINE: จองรอบเกม ทีม และอุปกรณ์เช่าล่วงหน้าได้เอง',
+    seoTitle: 'ระบบจองสนาม BB Gun ผ่าน LINE จองรอบเกมและอุปกรณ์เช่า',
     description: 'วิธีวางระบบจองสนาม BB Gun และสนามยิงปืนอัดลมผ่าน LINE OA ให้ทีมผู้เล่นจองรอบเกม ระบุจำนวนคน เช่าอุปกรณ์ และวางมัดจำล่วงหน้า ลดรอบว่างและทีมชนกัน',
     category: 'ธุรกิจกีฬาและสนาม',
     publishedAt: '2026-09-15',
@@ -242,6 +246,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'line-table-booking',
     title: 'ระบบจองโต๊ะผ่าน LINE: เปลี่ยนงานจองหน้าร้านให้เร็วขึ้น แม่นขึ้น และมืออาชีพขึ้น',
+    seoTitle: 'ระบบจองโต๊ะผ่าน LINE สำหรับร้านอาหาร ลดงานหน้าร้าน',
     description: 'วางระบบจองโต๊ะร้านอาหารผ่าน LINE ให้ลูกค้าจองเองได้ ลดการโทรจอง ลดโต๊ะชน และลดภาระแอดมินตอบแชทไม่ทัน',
     category: 'การจัดการคิว',
     publishedAt: '2026-05-21',
@@ -496,6 +501,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'barber-shop-line-queue-booking-customer-and-owner-flow',
     title: 'ตัวอย่างการใช้งานระบบจองคิวร้านตัดผม: ฝั่งลูกค้าและฝั่งร้าน',
+    seoTitle: 'ตัวอย่างระบบจองคิวร้านตัดผม ฝั่งลูกค้าและฝั่งร้าน',
     description: 'ดู flow ใช้งานจริงของร้านตัดผม ตั้งแต่ลูกค้าเลือกบริการ/เลือกช่างใน LIFF ไปจนถึงการแจ้งเตือนหลังบ้าน Calendar และ Digital Signage',
     category: 'ตัวอย่างการใช้งาน',
     publishedAt: '2026-05-16',
@@ -552,6 +558,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'line-msgapi-liff-login-richmenu-setup-guide',
     title: 'คู่มือตั้งค่า LINE Messaging API + LIFF + LINE Login + Rich Menu (ใช้งานจริง)',
+    seoTitle: 'คู่มือตั้งค่า LINE Messaging API, LIFF, LINE Login, Rich Menu',
     description: 'สรุปขั้นตอนตั้งค่า LINE ให้พร้อมใช้งานระบบจองคิว: Webhook, Channel Access Token, LIFF Booking/Member, LINE Login และ Rich Menu',
     category: 'คู่มือตั้งค่า',
     publishedAt: '2026-05-14',
@@ -754,6 +761,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'rich-menu-builder-by-business-type',
     title: 'ฟีเจอร์ใหม่: สร้าง Rich Menu ให้ตรงกับธุรกิจใน 5 นาที ไม่ต้องเปิดโปรแกรมแต่งรูป',
+    seoTitle: 'สร้าง Rich Menu ให้ตรงกับธุรกิจใน 5 นาที',
     description: 'เลือกประเภทธุรกิจ ระบบวางปุ่ม ไอคอน ข้อความ และสีให้ครบ พร้อมเผยแพร่ไป LINE OA ได้ทันที ตัวอย่างฟิตเนสแบบ 2 ช่อง',
     category: 'คู่มือตั้งค่า',
     publishedAt: '2026-09-15',
@@ -868,6 +876,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'what-is-line-queue-booking-system',
     title: 'ระบบจองคิวผ่าน LINE คืออะไร ต่างจากรับจองทางแชทและ Google Form อย่างไร (คู่มือเลือกใช้ 2026)',
+    seoTitle: 'ระบบจองคิวผ่าน LINE คืออะไร ต่างจากแชทและ Google Form อย่างไร',
     description: 'ระบบจองคิวผ่าน LINE คือหน้าจองที่เปิดในแอป LINE ลูกค้าไม่ต้องโหลดแอปใหม่ เห็นเวลาว่างและจองเองได้ 24 ชั่วโมง บทความนี้เทียบกับการรับจองทางแชทและ Google Form พร้อม 8 ข้อที่ควรเช็กก่อนเลือกระบบ',
     category: 'พื้นฐาน',
     publishedAt: '2026-10-01',
@@ -1029,6 +1038,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'promptpay-deposit-and-slip-check-for-booking',
     title: 'รับมัดจำจองคิวผ่าน PromptPay และตรวจสลิปอัตโนมัติ ลดลูกค้าเบี้ยวนัดโดยไม่เพิ่มงานแอดมิน',
+    seoTitle: 'รับชำระค่าจองคิวผ่าน PromptPay และตรวจสลิปอัตโนมัติ',
     description: 'วิธีเก็บมัดจำตอนลูกค้าจองคิวผ่าน LINE ด้วย PromptPay QR หรือแอปธนาคาร พร้อมระบบตรวจ QR บนสลิป กันสลิปซ้ำ และแจ้งจุดผิดปกติ ให้แอดมินอนุมัติได้ในคลิกเดียว',
     category: 'การชำระเงิน',
     publishedAt: '2026-10-01',
@@ -1266,6 +1276,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'golf-simulator-bay-booking-via-line',
     title: 'ระบบจองห้องกอล์ฟซิมูเลเตอร์ผ่าน LINE: ลูกค้าเห็นเบย์ว่างเอง จองเอง สั่งอาหารถึงเบย์เอง',
+    seoTitle: 'ระบบจองห้องกอล์ฟซิมูเลเตอร์ผ่าน LINE ลูกค้าเห็นเบย์ว่างเอง',
     description: 'วิธีตั้งระบบจองเบย์กอล์ฟซิมูเลเตอร์ผ่าน LINE OA ให้ลูกค้าเห็นเบย์ว่างรายชั่วโมง วางมัดจำช่วงพีค เช็คอินและสั่งอาหารจากในเบย์ได้เอง พร้อมภาพหน้าจอจริงทั้งฝั่งลูกค้าและฝั่งร้าน',
     category: 'ธุรกิจกีฬาและสนาม',
     publishedAt: '2026-10-09',
@@ -1370,6 +1381,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'clinic-appointment-booking-via-line',
     title: 'ระบบนัดหมายคลินิกผ่าน LINE: คนไข้จองเอง คลินิกอนุมัติก่อน เตือนนัดอัตโนมัติ ลดคนไข้ไม่มาตามนัด',
+    seoTitle: 'ระบบนัดหมายคลินิกผ่าน LINE คนไข้จองเอง เตือนนัดอัตโนมัติ',
     description: 'วิธีใช้ LINE OA รับนัดคลินิกทั่วไป คลินิกทันตกรรม คลินิกความงาม และคลินิกสัตว์ คนไข้เลือกบริการและเวลาว่างเอง คลินิกเลือกได้ว่าต้องอนุมัติก่อนหรือยืนยันทันที เตือนนัดผ่าน LINE ก่อนถึงเวลา และเรียกคิวหน้าห้องตรวจด้วยทีวีที่มีอยู่',
     category: 'ตัวอย่างการใช้งาน',
     publishedAt: '2026-10-13',
@@ -1460,6 +1472,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'yoga-fitness-class-booking-via-line',
     title: 'ระบบจองคลาสโยคะและฟิตเนสผ่าน LINE: จำกัดที่นั่งต่อคลาส เลือกครูได้ ไม่ต้องจดรายชื่อในแชท',
+    seoTitle: 'ระบบจองคลาสโยคะและฟิตเนสผ่าน LINE จำกัดที่นั่งต่อคลาส',
     description: 'ตั้งระบบจองคลาสโยคะ พิลาทิส มวย และฟิตเนสกลุ่มผ่าน LINE OA ให้สมาชิกเห็นที่นั่งเหลือของแต่ละคลาส จองและยกเลิกเอง จำกัดวันละ 1 คลาสต่อคนได้ ผูกครูกับคลาสที่สอน และเตือนก่อนเริ่มคลาส',
     category: 'ธุรกิจกีฬาและสนาม',
     publishedAt: '2026-10-13',
@@ -1610,6 +1623,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'buffet-shabu-round-booking-via-line',
     title: 'ระบบจองรอบบุฟเฟ่ต์และชาบูผ่าน LINE: จำกัดจำนวนต่อรอบ เลือกโซนได้ เรียกพนักงานจากโต๊ะ',
+    seoTitle: 'ระบบจองรอบบุฟเฟ่ต์และชาบูผ่าน LINE จำกัดจำนวนต่อรอบ',
     description: 'ตั้งระบบจองรอบบุฟเฟ่ต์ ชาบู หมูกระทะ ผ่าน LINE OA แยกรอบเที่ยง รอบเย็น และรอบพรีเมียม จำกัดจำนวนต่อรอบ เลือกโซนโต๊ะได้ รับ walk-in คู่กัน และให้ลูกค้าเรียกพนักงานหรือขอเช็คบิลจาก LINE',
     category: 'ตัวอย่างการใช้งาน',
     publishedAt: '2026-10-13',
@@ -1771,6 +1785,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'line-follow-up-review-and-win-back-automation',
     title: 'ข้อความ LINE อัตโนมัติหลังใช้บริการ: ขอบคุณ ขอรีวิว และชวนลูกค้าประจำที่หายไปให้กลับมาจอง',
+    seoTitle: 'ข้อความ LINE อัตโนมัติหลังใช้บริการ ขอรีวิวและชวนกลับมา',
     description: 'วิธีตั้งให้ระบบส่ง LINE ขอบคุณพร้อมปุ่มรีวิวหลังลูกค้าใช้บริการเสร็จ และส่งข้อความชวนกลับมาเมื่อลูกค้าประจำเลยรอบการมาของตัวเอง ไม่ต้องไล่ทักทีละคน มีเพดานข้อความต่อเดือนกันโควตา LINE OA หมด',
     category: 'การตลาดและลูกค้าประจำ',
     publishedAt: '2026-10-27',
@@ -1854,6 +1869,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'unpaid-booking-auto-cancel-payment-deadline',
     title: 'ลูกค้าจองแล้วไม่โอน คิวค้างทั้งวัน: ตั้งเวลาชำระเงินให้ระบบยกเลิกคิวเองและเปิดที่ว่างคืน',
+    seoTitle: 'ลูกค้าจองแล้วไม่โอน: ตั้งเวลาชำระเงินให้ระบบยกเลิกคิวเอง',
     description: 'คิวที่ต้องจ่ายมัดจำหรือจ่ายเต็มผ่าน LINE จะอยู่ในสถานะรอชำระเงินจนกว่าลูกค้าจ่าย ถ้าเลยเวลาที่ร้านตั้ง ระบบยกเลิกคิวและคืนช่องเวลาให้คนอื่นจองเอง พร้อมแจ้งทั้งลูกค้าและพนักงาน',
     category: 'การชำระเงิน',
     publishedAt: '2026-10-27',
@@ -2004,6 +2020,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'queue-display-scene-templates-2d-tv',
     title: 'จอคิวที่ลูกค้าอยากมอง: 6 แบบภาพ 2D บนทีวีหน้าร้าน ตั้งแต่คนเดินเข้าคิวจนถึงป้ายพลิกสนามบิน',
+    seoTitle: 'จอคิวหน้าร้านแบบภาพ 2D บนทีวี 6 แบบให้เลือก',
     description: 'ดูภาพจอแสดงคิวจริง 6 แบบของ QueueBooking LINE: แถวคิว ตารางเวลา เส้นทางคิว ผังจุดให้บริการ ป้ายชวนจอง และป้ายพลิก พร้อมวิธีเลือกให้ตรงกับร้านอาหาร ร้านตัดผม สนามกีฬา คลินิก และร้านเล็บ',
     category: 'การจัดการคิว',
     publishedAt: '2026-10-30',
@@ -2398,6 +2415,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'how-to-choose-line-queue-booking-system-checklist',
     title: 'เลือกระบบจองคิวผ่าน LINE อย่างไร: 10 คำถามที่ควรถามก่อนสมัคร พร้อมคำตอบที่ควรได้ยิน',
+    seoTitle: 'เลือกระบบจองคิวผ่าน LINE อย่างไร: 10 คำถามก่อนสมัคร',
     description: 'เช็คลิสต์ 10 ข้อสำหรับเจ้าของร้านก่อนเลือกระบบจองคิวผ่าน LINE OA: ต้องโหลดแอปไหม กันจองซ้อนอย่างไร มัดจำและตรวจสลิป เตือนนัด ค่าข้อความ LINE ข้อมูลลูกค้าตาม PDPA และราคาจริงต่อเดือน',
     category: 'พื้นฐาน',
     publishedAt: '2026-11-06',
@@ -2507,6 +2525,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'line-bot-queue-booking-chatbot',
     title: 'LINE Bot จองคิว: ให้แชทบอทตอบคิวว่างและพาลูกค้าไปจองเอง โดยไม่ต้องเขียนโค้ด',
+    seoTitle: 'LINE Bot จองคิว: แชทบอทตอบคิวว่างและพาลูกค้าไปจองเอง',
     description: 'LINE Bot จองคิวทำอะไรได้บ้าง ตอบเวลาว่าง ส่งหน้าจอง เช็คคิว และยกเลิกคิวในแชท ต่างจากบอท AI อย่างไร และตั้งค่ากับ LINE OA ของร้านอย่างไร',
     category: 'คู่มือตั้งค่า',
     publishedAt: '2026-11-07',
@@ -2584,6 +2603,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'restaurant-table-booking-how-to',
     title: 'การจองโต๊ะร้านอาหาร: วิธีรับจองโต๊ะให้ไม่ชน ไม่หาย และลูกค้ามาตามนัด (คู่มือร้านอาหาร 2026)',
+    seoTitle: 'การจองโต๊ะร้านอาหาร: รับจองให้ไม่ชน ไม่หาย ลูกค้ามาตามนัด',
     description: 'วิธีรับจองโต๊ะร้านอาหารแบบที่ร้านทำได้จริง ต้องเก็บข้อมูลอะไร จัดโต๊ะตามจำนวนคนอย่างไร ลดลูกค้าจองแล้วไม่มา และเปลี่ยนจากสมุดจองเป็นจองผ่าน LINE',
     category: 'การจัดการคิว',
     publishedAt: '2026-11-07',
@@ -2832,6 +2852,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'online-queue-booking-software-types-compared',
     title: 'โปรแกรมจองคิวออนไลน์มีกี่แบบ: เทียบ 5 ทางเลือกของร้านค้า ตั้งแต่ Google Form ถึงระบบจองคิวผ่าน LINE',
+    seoTitle: 'โปรแกรมจองคิวออนไลน์มีกี่แบบ เทียบ 5 ทางเลือกของร้านค้า',
     description: 'เทียบโปรแกรมจองคิวออนไลน์ 5 แบบที่ร้านค้าไทยใช้จริง: รับจองทางแชท, Google Form, แอปจองคิวสำเร็จรูป, จ้างเขียนระบบเอง และระบบจองคิวผ่าน LINE OA พร้อมราคา ข้อจำกัด และวิธีเลือกตามขนาดร้าน',
     category: 'พื้นฐาน',
     publishedAt: '2026-11-23',
@@ -2927,6 +2948,7 @@ export const blogPosts: BlogPost[] = [
   {
     slug: 'spa-massage-booking-via-line',
     title: 'ระบบจองคิวร้านนวดและสปาผ่าน LINE: ลูกค้าเลือกหมอนวดเอง นวด 2 ชั่วโมงกันเวลาให้ครบ ไม่ชนคิวหัวค่ำ',
+    seoTitle: 'ระบบจองคิวร้านนวดและสปาผ่าน LINE ลูกค้าเลือกหมอนวดเอง',
     description: 'วิธีวางระบบจองคิวร้านนวดแผนไทยและสปาผ่าน LINE OA: ลูกค้าเลือกหมอนวดและเวลาว่างเอง บริการ 1, 1.5 และ 2 ชั่วโมงอยู่ตารางเดียวกันโดยไม่ทับกัน ห้องคู่ให้ร้านยืนยันก่อน เตือนนัดและขอรีวิว Google อัตโนมัติ',
     category: 'ความงามและสุขภาพ',
     publishedAt: '2026-11-23',

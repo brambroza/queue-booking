@@ -14,6 +14,7 @@ import { useBranchScope } from '@/components/layout/branch-scope-provider';
 import { getTodayISOInBangkok } from '@/lib/utils/date-format';
 import { approvalPaymentWarning } from '@/lib/payments/payment-hold';
 import type { BookingStatus } from '@/types/db';
+import { useCancelRefundChoice } from '@/components/bookings/cancel-refund-dialog';
 
 type Booking = {
   id: string;
@@ -105,6 +106,7 @@ type PatchResponse = { error?: string; data?: { line_notified?: boolean } };
 
 export function QueueBoardClient() {
   const { push } = useToast();
+  const cancelRefund = useCancelRefundChoice();
   const { withBranch, branchId } = useBranchScope();
   const [rows, setRows] = useState<Booking[]>([]);
   const [total, setTotal] = useState(0);
@@ -171,12 +173,20 @@ export function QueueBoardClient() {
   }, [fitBoard]);
 
   async function setStatus(b: Booking, status: BookingStatus) {
+    // Cancellation policy on + a paid / package queue: staff choose whether the
+    // customer gets credit / minutes back (no dialog otherwise).
+    let refund: boolean | undefined;
+    if (status === 'cancelled') {
+      const choice = await cancelRefund.ask(b.id, b.queue_number ?? '');
+      if (!choice.proceed) return;
+      refund = choice.refund;
+    }
     let res: Response;
     try {
       res = await fetch('/api/bookings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: b.id, status }),
+        body: JSON.stringify({ id: b.id, status, ...(refund !== undefined ? { refund } : {}) }),
       });
     } catch {
       return push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
@@ -195,6 +205,7 @@ export function QueueBoardClient() {
 
   return (
     <div className="space-y-4">
+      {cancelRefund.dialog}
       <div className="card p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <label className="text-sm">วันที่<input className="input mt-1 max-w-[220px]" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>

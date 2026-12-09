@@ -10,6 +10,7 @@ import SmartToyRoundedIcon from '@mui/icons-material/SmartToyRounded';
 import HowToRegRoundedIcon from '@mui/icons-material/HowToRegRounded';
 import SpaRoundedIcon from '@mui/icons-material/SpaRounded';
 import SchoolRoundedIcon from '@mui/icons-material/SchoolRounded';
+import { fitTitle } from '@/lib/seo/page-title';
 import { SolutionPage, type SolutionPageContent } from '@/components/public/solution-page';
 
 const path = '/solutions/appointment-booking-system';
@@ -18,7 +19,8 @@ const description =
   'ระบบนัดหมายออนไลน์ผ่าน LINE OA ให้ลูกค้าเลือกบริการ เลือกพนักงาน และเลือกเวลาว่างนัดหมายได้เองตลอด 24 ชั่วโมง ร้านอนุมัตินัดก่อนได้ เตือนนัดทาง LINE อัตโนมัติ ลูกค้ายกเลิกเองได้ ใช้ฟรี 50 คิวต่อเดือน';
 
 export const metadata: Metadata = {
-  title,
+  // Too long for a search result with the brand appended; fitTitle drops the brand.
+  title: fitTitle(title),
   description,
   keywords: [
     'ระบบนัดหมายออนไลน์',

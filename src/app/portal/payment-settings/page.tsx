@@ -5,6 +5,7 @@ import { PageShell } from '@/components/ui/page-shell';
 import { useToast } from '@/components/ui/toast';
 import { DeeplinkProviderCard, type DeeplinkProviderView } from '@/components/portal/deeplink-provider-card';
 import { SlipVerifyCard, type SlipVerifyView } from '@/components/portal/slip-verify-card';
+import { CancelPolicyCard } from '@/components/portal/cancel-policy-card';
 
 interface PaymentSettings {
   qr_payment_enabled: boolean;
@@ -376,6 +377,11 @@ export default function PaymentSettingsPage() {
           <SlipVerifyCard view={slipVerify} onSaved={() => void loadSlipVerify()} />
         </div>
       )}
+
+      {/* ─── Cancellation policy + customer credit (saved separately) ────── */}
+      <div className="mt-8 max-w-2xl">
+        <CancelPolicyCard />
+      </div>
 
       {/* ─── Card 3+: bank deeplink (one card per bank, saved separately) ── */}
       {deeplinkProviders.length > 0 && (

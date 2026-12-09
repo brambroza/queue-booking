@@ -47,6 +47,7 @@ import { isMultiSlotEnabled } from '@/lib/booking/display-settings';
 import { quoteOrder, toStoredBreakdown } from '@/lib/pricing/quote';
 import { loadServicePricing } from '@/lib/pricing/pricing-server';
 import { planPackageCharge, redeemPackage, reredeemPackageForBooking, safeRefundPackageForBooking, type PackagePlan } from '@/lib/packages/packages-server';
+import { planBookingCancel, reverseCancelCredit, settleBookingCancel } from '@/lib/credits/credits-server';
 import { escapePostgrestSearch } from '@/lib/utils/postgrest';
 import { bookingOrderColumns, parseBookingSort } from '@/lib/booking/list-sort';
 import {
@@ -238,6 +239,10 @@ export async function POST(req: Request) {
             full_name: payload.customer_name,
             phone: payload.customer_phone,
             ...nicknamePatch,
+            // The phone may belong to a soft-deleted customer (the unique key
+            // counts those too): booking with it brings that customer back,
+            // instead of hanging the queue on a hidden record.
+            is_deleted: false,
             created_by: user.id,
             updated_by: user.id,
           },
@@ -703,6 +708,15 @@ async function restoreCancelledBooking(args: {
     }
     reredeemed.push(row.id);
   }
+  // Credit the cancel gave back (cancellation policy) is taken again; refused
+  // when the customer already spent it.
+  for (const row of group) {
+    const reversed = await reverseCancelCredit(packageAdmin, { shopId, bookingId: row.id, actor: args.userId });
+    if (!reversed.ok) {
+      for (const id of reredeemed) await safeRefundPackageForBooking(packageAdmin, { shopId, bookingId: id, note: 'restore rolled back', actor: args.userId });
+      return NextResponse.json({ error: `คิว ${row.queue_number ?? row.id}: ${reversed.message}`, code: 'credit_insufficient' }, { status: 409 });
+    }
+  }
 
   const restored: RestoreRow[] = [];
   for (const row of group) {
@@ -1087,6 +1101,15 @@ export async function PATCH(req: Request) {
       update.call_count = callCount;
     }
 
+    const isCancelled = status === 'cancelled';
+    // What the cancel gives back: package minutes (as always) and, with the
+    // shop's cancellation policy on, store credit for a paid queue. Staff may
+    // untick it in the dialog (`refund: false`). Planned before the write.
+    const cancelAdmin = isCancelled ? createAdminClient() : null;
+    const cancelPlan = cancelAdmin && before.status !== 'cancelled'
+      ? await planBookingCancel(cancelAdmin, { shopId: profile.shop_id, bookingId: id, actor: 'staff', staffRefund: body.refund !== false })
+      : null;
+
     const { error } = await supabase
       .from('bookings')
       .update(update)
@@ -1094,11 +1117,10 @@ export async function PATCH(req: Request) {
       .eq('shop_id', profile.shop_id);
     if (error) throw error;
 
-    const isCancelled = status === 'cancelled';
-    // Minutes paid from a prepaid package go back on cancel (not on no_show). Once per redeem.
-    if (isCancelled) {
-      await safeRefundPackageForBooking(createAdminClient(), { shopId: profile.shop_id, bookingId: id, note: 'cancelled by staff', actor: user.id });
-    }
+    // Not on no_show. Once per cancel (the DB refuses a second refund / grant).
+    const cancelSettlement = cancelAdmin && before.status !== 'cancelled'
+      ? await settleBookingCancel(cancelAdmin, { shopId: profile.shop_id, bookingId: id, plan: cancelPlan, note: 'cancelled by staff', actor: user.id })
+      : null;
     const isApproval = isApprovalTransition(before.status as string, status);
     await safeCreateNotification(supabase, {
       companyId: profile.company_id,
@@ -1142,7 +1164,22 @@ export async function PATCH(req: Request) {
       const notice = await safeNotifyBookingStatus({ shopId: profile.shop_id, bookingId: id, kind: 'approved' });
       lineNotified = notice.sent;
     }
-    return NextResponse.json({ data: { ok: true, line_notified: lineNotified, call_count: isCall ? callCount : undefined } });
+    return NextResponse.json({
+      data: {
+        ok: true,
+        line_notified: lineNotified,
+        call_count: isCall ? callCount : undefined,
+        /** What a cancel gave back (cancellation policy / package). */
+        cancel: cancelSettlement
+          ? {
+              outcome: cancelSettlement.outcome,
+              credit_granted: cancelSettlement.creditGranted,
+              credit_pending: cancelSettlement.creditPending,
+              minutes_refunded: cancelSettlement.minutesRefunded,
+            }
+          : undefined,
+      },
+    });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
@@ -1172,7 +1209,13 @@ export async function DELETE(req: Request) {
 
     if (error) throw error;
 
-    await safeRefundPackageForBooking(createAdminClient(), { shopId: profile.shop_id, bookingId: id, note: 'deleted by staff', actor: user.id });
+    // Same as a staff cancel with "give back" ticked: package minutes, and store
+    // credit for a paid queue when the shop's cancellation policy is on.
+    if (before.status !== 'cancelled') {
+      const cancelAdmin = createAdminClient();
+      const cancelPlan = await planBookingCancel(cancelAdmin, { shopId: profile.shop_id, bookingId: id, actor: 'staff', staffRefund: true });
+      await settleBookingCancel(cancelAdmin, { shopId: profile.shop_id, bookingId: id, plan: cancelPlan, note: 'deleted by staff', actor: user.id });
+    }
 
     // Notify only after the soft-delete is committed, so a failed write never
     // tells the customer their queue is gone while the row is still live. The

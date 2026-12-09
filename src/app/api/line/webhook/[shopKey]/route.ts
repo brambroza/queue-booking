@@ -7,6 +7,7 @@ import {
   CANCEL_BOOKING_ACTION,
   bookingCancelPromptFlex,
   bookingSelfCancelledFlex,
+  bookingCancelLateFlex,
   fallbackMessage,
   liffEntryMessage,
   myBookingStatusMessage,
@@ -25,6 +26,7 @@ import type { LineWebhookBody, LineWebhookEvent } from '@/lib/line/types';
 import { env } from '@/lib/utils/env';
 import { acknowledgeBookingChange } from '@/lib/booking/acknowledge-change';
 import { cancelBookingByCustomer } from '@/lib/booking/cancel-by-customer';
+import { cancelLateMessage } from '@/lib/booking/cancel-policy';
 import { CUSTOMER_CANCELLABLE_STATUSES } from '@/lib/booking/status-flow';
 import { safeSyncBookingToGoogleCalendar } from '@/lib/google-calendar/sync';
 import { rebalanceOrderAfterCustomerCancel } from '@/lib/payments/order-rebalance-server';
@@ -483,7 +485,7 @@ async function handleNonTextMessageEvent(
 async function handleCancelPostback(
   admin: ReturnType<typeof createAdminClient>,
   shop: WebhookShop,
-  args: { userId: string; replyToken: string; bookingId: string },
+  args: { userId: string; replyToken: string; bookingId: string; acceptForfeit?: boolean },
   token: string,
 ) {
   let result: Awaited<ReturnType<typeof cancelBookingByCustomer>>;
@@ -494,6 +496,7 @@ async function handleCancelPostback(
       externalLineUserId: args.userId,
       bookingId: args.bookingId,
       source: 'line',
+      acceptForfeit: args.acceptForfeit === true,
     });
   } catch (e) {
     console.error('[line_cancel_postback_failed]', e);
@@ -507,6 +510,21 @@ async function handleCancelPostback(
       return;
     }
     const q = result.booking.queue_number ?? '-';
+    // Cancellation policy: too late to get anything back. Not cancelled yet —
+    // the card warns and its button cancels for real.
+    if (result.reason === 'late_needs_confirm') {
+      const kind = result.paymentKind === 'package' ? 'package' : 'money';
+      await replyMessage(token, args.replyToken, [bookingCancelLateFlex({
+        shopName: shop.name,
+        queueNumber: q,
+        date: formatThaiDateLabel(result.booking.booking_date),
+        time: result.booking.start_time.slice(0, 5),
+        bookingId: result.booking.id,
+        warning: cancelLateMessage(result.deadlineMs, result.booking.booking_date, kind),
+        confirmLabel: kind === 'package' ? 'ยกเลิก ไม่รับนาทีคืน' : 'ยกเลิก ไม่รับเครดิต',
+      })]);
+      return;
+    }
     await replyMessage(token, args.replyToken, [{
       type: 'text',
       text: result.reason === 'already_cancelled'
@@ -516,7 +534,17 @@ async function handleCancelPostback(
     return;
   }
 
-  const { booking } = result;
+  const { booking, settlement } = result;
+  const moneyHandled = settlement.creditGranted > 0 || settlement.creditPending > 0 || settlement.outcome === 'forfeit';
+  const outcomeText = settlement.creditGranted > 0
+    ? `ได้เครดิต ${settlement.creditGranted.toLocaleString('th-TH')} บาท ใช้จองครั้งถัดไปที่ร้านนี้ได้`
+    : settlement.creditPending > 0
+      ? `เครดิต ${settlement.creditPending.toLocaleString('th-TH')} บาท จะเข้าเมื่อร้านตรวจสลิปผ่าน`
+      : settlement.minutesRefunded > 0
+        ? `คืน ${settlement.minutesRefunded} นาทีเข้าแพ็กเกจแล้ว`
+        : settlement.outcome === 'forfeit'
+          ? 'ยกเลิกหลังเวลาที่กำหนด จึงไม่มีเครดิตหรือนาทีคืน'
+          : null;
   // Log the tap so the portal chat inbox shows the customer's action.
   const { data: lineUser } = await admin
     .from('line_users')
@@ -542,6 +570,7 @@ async function handleCancelPostback(
     shopId: shop.id,
     companyId: shop.company_id,
     cancelledBookingId: booking.id,
+    moneyHandled,
   });
   const followUp: object[] = [];
   if (rebalance.kind === 'reissued') {
@@ -560,6 +589,7 @@ async function handleCancelPostback(
     date: formatThaiDateLabel(booking.booking_date),
     time: booking.start_time.slice(0, 5),
     liffUrl: customerLiffUrl(shop, 'booking'),
+    outcomeText,
   }), ...followUp]);
 }
 
@@ -582,7 +612,7 @@ async function handlePostbackEvent(
   if (data.get('action') === CANCEL_BOOKING_ACTION) {
     const bookingId = data.get('booking_id') ?? '';
     if (!UUID_RE.test(bookingId)) return;
-    await handleCancelPostback(admin, shop, { userId, replyToken, bookingId }, token);
+    await handleCancelPostback(admin, shop, { userId, replyToken, bookingId, acceptForfeit: data.get('confirm') === '1' }, token);
     return;
   }
 

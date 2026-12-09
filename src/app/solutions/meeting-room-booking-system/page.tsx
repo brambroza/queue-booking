@@ -9,6 +9,7 @@ import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded';
 import NotificationsActiveRoundedIcon from '@mui/icons-material/NotificationsActiveRounded';
 import InsightsRoundedIcon from '@mui/icons-material/InsightsRounded';
 import WifiRoundedIcon from '@mui/icons-material/WifiRounded';
+import { fitTitle } from '@/lib/seo/page-title';
 import { SolutionPage, type SolutionPageContent } from '@/components/public/solution-page';
 
 const path = '/solutions/meeting-room-booking-system';
@@ -17,7 +18,8 @@ const description =
   'ระบบจองห้องประชุมผ่าน LINE OA ให้ลูกค้าและสมาชิกจองห้องรายชั่วโมง ครึ่งวัน หรือเต็มวันได้เอง ระบบเช็คห้องว่างแบบเรียลไทม์ กันจองซ้อน รับมัดจำ PromptPay และดูตารางทุกห้องทุกสาขาในหลังบ้านเดียว';
 
 export const metadata: Metadata = {
-  title,
+  // Too long for a search result with the brand appended; fitTitle drops the brand.
+  title: fitTitle(title),
   description,
   keywords: [
     'ระบบจองห้องประชุม',

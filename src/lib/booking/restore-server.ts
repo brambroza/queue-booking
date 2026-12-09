@@ -5,6 +5,7 @@ import { endTimeMinutes, timeToMinutes } from '@/lib/booking/multi-slot';
 import { restoreGroup, restoredNote } from '@/lib/booking/restore';
 import { LATE_SLIP_RESTORED_MARKER, LATE_SLIP_RESTORE_LOG_ACTION, NOTE_MARKER } from '@/lib/payments/payment-hold';
 import { getTodayISOInBangkok } from '@/lib/utils/date-format';
+import { reverseCancelCredit } from '@/lib/credits/credits-server';
 
 /**
  * Server side of "bring a cancelled booking back": the seat checks shared by the
@@ -164,6 +165,13 @@ export async function restoreOrderForLateSlip(
 
     const seats = await checkRestoreSeats(admin, { shopId, rows: group, allowOverbook: false });
     if (!seats.ok) return { ok: false, reason: 'slot_taken', message: seats.message };
+
+    // Store credit returned when the cron cancelled the order is taken again;
+    // if the customer already spent it the order stays cancelled (staff decide).
+    for (const row of group) {
+      const reversed = await reverseCancelCredit(admin, { shopId, bookingId: row.id });
+      if (!reversed.ok) return { ok: false, reason: 'error', message: reversed.message };
+    }
 
     const restored: RestoreRow[] = [];
     for (const row of group) {

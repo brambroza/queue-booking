@@ -10,9 +10,11 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  FormControlLabel,
   InputAdornment,
   MenuItem,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -58,6 +60,7 @@ import { formatPackageMinutes } from '@/lib/packages/rules';
 import { composeLiffPackages, type LiffOwnedPackage, type ShopPackagesPublic } from '@/lib/packages/liff-view';
 import { LiffPriceBands } from '@/components/line/liff-price-bands';
 import { LiffPackagePayPicker, LiffPackagesPanel, packageChoicesFor, useLiffPackages } from '@/components/line/liff-packages';
+import { CANCEL_LATE_CODE, cancelPolicyNotice } from '@/lib/booking/cancel-policy';
 import { LiffPaymentPanel, openBankDeeplink } from '@/components/line/liff-payment-panel';
 import { canSendLateSlip, paymentResumeKind, pickLinkedPaymentTarget, readLinkedBookingId } from '@/lib/line/liff-payment-link';
 import {
@@ -165,6 +168,8 @@ type ShopMeta = {
   multi_slot_enabled?: boolean;
   /** On when the customer must pick a resource — the "ไม่ระบุ" option is hidden. */
   require_resource_choice?: boolean;
+  /** Shop cancellation policy: cancel at least N hours before the queue to get credit / package minutes back. Null = none. */
+  cancel_policy?: { cutoff_hours: number } | null;
   /** false = hide "N ที่นั่ง" on resource cards (default shown). */
   show_resource_capacity?: boolean;
   /** false = hide "แตะเลือกได้หลายช่อง …" under the time grid (default shown). */
@@ -248,6 +253,8 @@ type BookingResult = {
   status?: string | null;
   /** True when the queue is held until paid and lapses at the payment deadline. */
   awaiting_payment?: boolean;
+  /** Cancellation terms of this order (shop policy on + something was paid); shown under the arrival note. */
+  cancel_notice?: string | null;
 };
 
 /** Methods where the customer still has something to do after booking. */
@@ -660,6 +667,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     setUpcoming(json.data?.upcoming ?? []);
     setHistory(json.data?.history ?? []);
     setMyPackages(Array.isArray(json.data?.packages) ? (json.data.packages as LiffOwnedPackage[]) : null);
+    setCreditBalance(Math.max(0, Number(json.data?.credit_balance ?? 0)) || 0);
     setHasCustomer(Boolean(json.data?.customer_id));
     if (typeof json.data?.today === 'string') setTodayIso(json.data.today);
     return (json.data ?? null) as MePayload | null;
@@ -1041,6 +1049,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   const packages = useLiffPackages(shopKey, lineUserId, currentIdToken, packagesBase);
   /** Package chosen to pay for this order; '' = pay normally. */
   const [packageId, setPackageId] = useState('');
+  /** Store credit from queues cancelled in time (shop cancellation policy), in baht. */
+  const [creditBalance, setCreditBalance] = useState(0);
+  /** Spend credit on this order first (on by default when there is any). */
+  const [useCredit, setUseCredit] = useState(true);
   const packageChoices = useMemo(() => {
     const service = services.find((s) => s.id === serviceId);
     return packageChoicesFor(
@@ -1053,8 +1065,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   useEffect(() => {
     if (packageId && !packageChoices.some((c) => c.pkg.id === packageId && c.enough)) setPackageId('');
   }, [packageId, packageChoices]);
-  /** Price the customer would pay, used to decide whether to show the method picker. */
-  const effectivePrice = packageId ? 0 : priceQuote.total;
+  /** Price of the order in money (0 when a package pays). */
+  const orderPrice = packageId ? 0 : priceQuote.total;
+  /** Store credit spent on this order: as much as there is, up to the price. */
+  const creditApplied = lineUserId && useCredit && orderPrice > 0 ? Math.min(creditBalance, orderPrice) : 0;
+  /** Money still to pay after credit, used to decide whether to show the method picker. */
+  const effectivePrice = Math.max(0, Math.round((orderPrice - creditApplied) * 100) / 100);
   /** "08:00 500 · 09:00 450 (ต่อเนื่อง −50)" when a rule or discount changed the price. */
   const priceSummary = quoteSummaryLabel(priceQuote);
 
@@ -1088,6 +1104,23 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     return options;
   }, [shopPayment, isMobileLike, mobileBanks, effectivePrice]);
   const showMethodPicker = effectivePrice > 0 && paymentOptions.length > 1;
+  /**
+   * Cancellation terms for the order being built — only when the shop has a
+   * policy and the order is paid with a package, credit or an online payment.
+   */
+  const orderCancelNotice = (() => {
+    if (!shop?.cancel_policy || pickedTimes.length === 0 || !date) return null;
+    const kind = packageId ? 'package' : creditApplied > 0 || (orderPrice > 0 && paymentOptions.length > 0) ? 'money' : null;
+    if (!kind) return null;
+    return cancelPolicyNotice({
+      policy: { enabled: true, cutoffHours: shop.cancel_policy.cutoff_hours },
+      bookingDate: date,
+      startTime: [...pickedTimes].sort()[0],
+      nowMs: Date.now(),
+      kind,
+      multi: pickedTimes.length > 1,
+    });
+  })();
   const chosenOptionKey = chosenMethod === 'bank_deeplink' ? `deeplink:${chosenBank}` : chosenMethod;
 
   // With exactly one option there is nothing to choose — send it explicitly so
@@ -1158,6 +1191,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         payment_method: packageId ? undefined : chosenMethod || undefined,
         bank_provider: !packageId && isBankAppMethod(chosenMethod) && chosenBank ? chosenBank : undefined,
         customer_package_id: packageId || undefined,
+        use_credit: creditApplied > 0 ? true : undefined,
         idempotency_key: bookAttemptKey.current,
         will_echo: Boolean(echoLiff),
       }),
@@ -1198,7 +1232,15 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         setPackageId('');
         void packages.reload();
       }
+      // Credit was spent on another device meanwhile — refresh the balance.
+      if (typeof json.code === 'string' && json.code.startsWith('credit_')) void loadMe();
       return push(json.error ?? 'จองคิวไม่สำเร็จ', 'error');
+    }
+    if (json.data?.credit) {
+      const used = Number(json.data.credit.used ?? 0);
+      const left = Math.max(0, Number(json.data.credit.balance ?? 0));
+      push(`ใช้เครดิต ${used.toLocaleString('th-TH')} บาท เหลือ ${left.toLocaleString('th-TH')} บาท`, 'success');
+      setCreditBalance(left);
     }
     if (json.data?.package) {
       push(`ตัดแพ็กเกจ ${formatPackageMinutes(Number(json.data.package.minutes))} เหลือ ${formatPackageMinutes(Number(json.data.package.remaining_minutes ?? 0))}`, 'success');
@@ -1226,6 +1268,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       payment_method: paymentMethod,
       status: json.data?.status ?? null,
       awaiting_payment: json.data?.awaiting_payment === true,
+      cancel_notice: typeof json.data?.cancel_policy?.notice === 'string' ? json.data.cancel_policy.notice : null,
     };
     setBookingResult(result);
     setResumeBooking(null);
@@ -1402,23 +1445,63 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     }
   }, [filteredResources, selectedResourceId]);
 
+  /**
+   * Customer cancels a queue. With the shop's cancellation policy, a cancel
+   * past the deadline comes back 409 `cancel_late` (nothing cancelled yet): the
+   * customer reads what is lost and confirms once more.
+   */
   async function cancelBooking(bookingId: string) {
     if (!lineUserId) return;
-    const ok = window.confirm('ยืนยันยกเลิกคิวนี้?');
+    const policyHours = shop?.cancel_policy ? shop.cancel_policy.cutoff_hours : null;
+    const ok = window.confirm(
+      policyHours === null
+        ? 'ยืนยันยกเลิกคิวนี้?'
+        : `ยืนยันยกเลิกคิวนี้?\n\nคิวที่จ่ายแล้ว: ยกเลิกก่อนถึงคิว ${policyHours} ชม. ได้เครดิตหรือนาทีแพ็กเกจคืน ช้ากว่านั้นไม่ได้คืน`,
+    );
     if (!ok) return;
-    const res = await fetch(`/api/public/shop/${shopKey}/cancel-booking`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ line_user_id: lineUserId, id_token: currentIdToken() || undefined, booking_id: bookingId }),
-    });
-    const json = await res.json();
-    if (!res.ok) return push(json.error ?? 'ยกเลิกคิวไม่สำเร็จ', 'error');
+    const send = (acceptForfeit: boolean) =>
+      fetch(`/api/public/shop/${shopKey}/cancel-booking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          line_user_id: lineUserId,
+          id_token: currentIdToken() || undefined,
+          booking_id: bookingId,
+          accept_forfeit: acceptForfeit || undefined,
+        }),
+      });
+    let res: Response;
+    let json: Record<string, unknown>;
+    try {
+      res = await send(false);
+      json = await res.json();
+      if (res.status === 409 && json.code === CANCEL_LATE_CODE) {
+        const warning = typeof json.error === 'string' ? json.error : 'เลยเวลายกเลิกแล้ว ยกเลิกตอนนี้จะไม่ได้คืน';
+        if (!window.confirm(`${warning}\n\nยังต้องการยกเลิกคิวนี้?`)) return;
+        res = await send(true);
+        json = await res.json();
+      }
+    } catch {
+      return push('เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+    }
+    if (!res.ok) return push(typeof json.error === 'string' ? json.error : 'ยกเลิกคิวไม่สำเร็จ', 'error');
     const payment = (json as { payment?: { queue_number?: string; amount?: number } | null }).payment;
+    const cancel = (json as { cancel?: { outcome?: string; credit_granted?: number; credit_pending?: number; minutes_refunded?: number } }).cancel;
+    const gave = cancel?.credit_granted
+      ? ` · ได้เครดิต ${Number(cancel.credit_granted).toLocaleString('th-TH')} บาท`
+      : cancel?.credit_pending
+        ? ` · เครดิต ${Number(cancel.credit_pending).toLocaleString('th-TH')} บาท จะเข้าเมื่อร้านตรวจสลิปผ่าน`
+        : cancel?.minutes_refunded
+          ? ` · คืน ${formatPackageMinutes(Number(cancel.minutes_refunded))} เข้าแพ็กเกจ`
+          : cancel?.outcome === 'forfeit'
+            ? ' · ไม่มีเครดิตหรือนาทีคืน'
+            : '';
     push(
       payment?.amount
         ? `ยกเลิกคิวแล้ว · ยอดชำระคิว ${payment.queue_number ?? ''} เปลี่ยนเป็น ${Number(payment.amount).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`
-        : 'ยกเลิกคิวแล้ว',
+        : `ยกเลิกคิวแล้ว${gave}`,
     );
+    if (cancel?.minutes_refunded) void packages.reload();
     void loadMe();
   }
 
@@ -1535,6 +1618,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             ) : (
               <Typography variant="caption" color="text.secondary">กรุณามาก่อนเวลาประมาณ 10 นาที</Typography>
             )}
+            {bookingResult?.cancel_notice ? (
+              <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>การยกเลิก</Typography>
+                <Typography variant="caption">{bookingResult.cancel_notice}</Typography>
+              </Alert>
+            ) : null}
           </Stack>
         </Card>
 
@@ -2133,9 +2222,9 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                       ].filter(Boolean).join(' • ')}
                     </Typography>
                   </Box>
-                  {effectivePrice > 0 ? (
+                  {orderPrice > 0 ? (
                     <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                      {effectivePrice.toLocaleString('th-TH')} บาท
+                      {orderPrice.toLocaleString('th-TH')} บาท
                     </Typography>
                   ) : null}
                 </Stack>
@@ -2264,6 +2353,36 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                 <LiffPackagePayPicker choices={packageChoices} selectedId={packageId} onSelect={setPackageId} />
               ) : null}
 
+              {lineUserId && creditBalance > 0 && orderPrice > 0 && pickedTimes.length > 0 ? (
+                <LiffSection
+                  title="เครดิตของคุณ"
+                  action={
+                    <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                      {creditBalance.toLocaleString('th-TH')} บาท
+                    </Typography>
+                  }
+                >
+                  <FormControlLabel
+                    sx={{ m: 0, alignItems: 'flex-start' }}
+                    control={<Switch id="liff-use-credit" checked={useCredit} onChange={(e) => setUseCredit(e.target.checked)} />}
+                    label={
+                      <Box sx={{ pt: 0.75 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {useCredit ? `ใช้เครดิต ${creditApplied.toLocaleString('th-TH')} บาท` : 'ใช้เครดิตจ่ายคิวนี้'}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {useCredit
+                            ? effectivePrice > 0
+                              ? `ต้องชำระเพิ่ม ${effectivePrice.toLocaleString('th-TH')} บาท`
+                              : 'เครดิตพอจ่ายทั้งหมด ไม่ต้องชำระเพิ่ม'
+                            : `ราคา ${orderPrice.toLocaleString('th-TH')} บาท`}
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                </LiffSection>
+              ) : null}
+
               {showMethodPicker && (
                 <LiffSection
                   title="วิธีชำระเงิน"
@@ -2295,6 +2414,13 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   ))}
                 </LiffSection>
               )}
+
+              {orderCancelNotice ? (
+                <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>การยกเลิก</Typography>
+                  <Typography variant="caption">{orderCancelNotice}</Typography>
+                </Alert>
+              ) : null}
 
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 <Button variant="outlined" size="large" onClick={() => setStep(1)}>ย้อนกลับ</Button>
@@ -2346,6 +2472,21 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               {accountLoading ? 'กำลังบันทึก...' : 'บันทึกข้อมูลส่วนตัว'}
             </Button>
           </LiffSection>
+
+          {creditBalance > 0 ? (
+              <LiffSection
+                title="เครดิตของฉัน"
+                action={
+                  <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                    {creditBalance.toLocaleString('th-TH')} บาท
+                  </Typography>
+                }
+              >
+                <Typography variant="caption" color="text.secondary">
+                  ได้จากคิวที่ยกเลิกทันเวลา ใช้จ่ายตอนจองคิวครั้งถัดไปที่ร้านนี้
+                </Typography>
+              </LiffSection>
+          ) : null}
 
           {lineUserId ? (
             <LiffPackagesPanel shopKey={shopKey} lineUserId={lineUserId} getIdToken={currentIdToken} data={packages.data} reload={packages.reload} />

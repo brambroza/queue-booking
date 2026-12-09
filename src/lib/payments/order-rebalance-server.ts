@@ -54,6 +54,8 @@ type OrderRow = {
   resource_id?: string | null;
   price_amount?: number | null;
   price_breakdown?: unknown;
+  /** Customer credit that paid (part of) this queue (202612090001). */
+  credit_amount?: number | null;
 };
 
 const ORDER_COLUMNS =
@@ -92,7 +94,17 @@ function asPaymentMethod(value: string | null): PaymentMethod | null {
  */
 export async function rebalanceOrderAfterCustomerCancel(
   admin: SupabaseClient,
-  opts: { shopId: string; companyId: string; cancelledBookingId: string },
+  opts: {
+    shopId: string;
+    companyId: string;
+    cancelledBookingId: string;
+    /**
+     * The cancellation policy already dealt with the money of the cancelled
+     * queue (credit granted / pending, or forfeited): staff are not asked to
+     * check the amount or refund.
+     */
+    moneyHandled?: boolean;
+  },
 ): Promise<OrderRebalanceResult> {
   try {
     const { data: cancelled } = await admin
@@ -127,6 +139,16 @@ export async function rebalanceOrderAfterCustomerCancel(
         r.price_breakdown = byId.get(r.id)?.price_breakdown ?? null;
       }
     }
+    // Credit that paid part of the order (column from 202612090001; missing = none).
+    const { data: creditRows, error: creditError } = await admin
+      .from('bookings')
+      .select('id,credit_amount')
+      .eq('shop_id', opts.shopId)
+      .in('id', rows.map((r) => r.id));
+    if (!creditError) {
+      const byId = new Map(((creditRows ?? []) as Array<{ id: string; credit_amount: number | null }>).map((c) => [c.id, c.credit_amount]));
+      for (const r of rows) r.credit_amount = byId.get(r.id) ?? null;
+    }
     const payer = rows.find((r) => r.id === holdId);
     // Single-queue order, or the payer row is gone: nothing to re-price.
     if (!payer || rows.length < 2) return { kind: 'none' };
@@ -142,11 +164,16 @@ export async function rebalanceOrderAfterCustomerCancel(
     // Queues priced one by one (time-range price / consecutive discount) are
     // re-priced from what was stored; older orders are scaled as before.
     const stored = storedOrderAmount(active);
-    const newAmount = stored ? stored.total : rebalancedOrderAmount(amount, activeBefore, activeAfter);
+    // Money still owed = price of the queues left minus the credit that paid them.
+    const creditOnActive = active.reduce((sum, r) => sum + Math.max(0, Number(r.credit_amount ?? 0)), 0);
+    const newAmount = stored
+      ? Math.max(0, Math.round((stored.total - creditOnActive) * 100) / 100)
+      : rebalancedOrderAmount(amount, activeBefore, activeAfter);
     const payerQueue = payer.queue_number ?? '-';
     const cancelledQueue = rows.find((r) => r.id === opts.cancelledBookingId)?.queue_number ?? '-';
 
     if ((PAYMENT_SETTLED_STATUSES as readonly string[]).includes(String(payer.payment_status))) {
+      if (opts.moneyHandled) return { kind: 'none' };
       const paid = payer.payment_status === 'paid';
       await safeCreateNotification(admin, {
         companyId: payer.company_id,
@@ -198,6 +225,30 @@ export async function rebalanceOrderAfterCustomerCancel(
           .eq('id', row.id)
           .eq('shop_id', opts.shopId);
       }
+    }
+
+    // Credit covers everything left: nothing to collect, so the order is
+    // confirmed here instead of waiting for a payment that will never come.
+    if (newAmount <= 0) {
+      await admin
+        .from('bookings')
+        .update({ payment_amount: 0 })
+        .eq('id', target.id)
+        .eq('shop_id', opts.shopId);
+      await admin
+        .from('bookings')
+        .update({ status: 'confirmed', payment_hold_booking_id: null })
+        .in('id', active.map((r) => r.id))
+        .eq('shop_id', opts.shopId)
+        .eq('status', 'pending_approval');
+      await admin.from('booking_logs').insert({
+        company_id: payer.company_id,
+        shop_id: opts.shopId,
+        booking_id: target.id,
+        action: 'payment_rebalanced',
+        description: `Customer cancelled ${cancelledQueue} — the rest of the order is covered by credit, confirmed`,
+      });
+      return { kind: 'none' };
     }
 
     const [{ data: shop }, { data: branch }, { data: service }] = await Promise.all([

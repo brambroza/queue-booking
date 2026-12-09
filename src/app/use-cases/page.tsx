@@ -5,6 +5,7 @@ import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
 import { useCases } from '@/components/public/content';
 import { thaiAlternates } from '@/lib/seo/english-pages';
+import { useCaseHref } from '@/lib/seo/use-case-redirects';
 
 export const metadata: Metadata = {
   title: 'ตัวอย่างการใช้งาน | ระบบจองคิวผ่าน LINE OA',
@@ -47,7 +48,7 @@ export default function UseCasesPage() {
                       ))}
                     </Stack>
                     <Box sx={{ mt: 1.8 }}>
-                      <Link href={`/use-cases/${item.slug}`}>ดูรายละเอียดเพิ่มเติม</Link>
+                      <Link href={useCaseHref(item.slug)}>ดูระบบจองคิว{item.title}</Link>
                     </Box>
                   </CardContent>
                 </Card>
