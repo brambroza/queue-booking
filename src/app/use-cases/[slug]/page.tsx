@@ -7,12 +7,12 @@ import { LandingFooter } from '@/components/public/landing-footer';
 import { FaqSection } from '@/components/public/faq-section';
 import { TopicRelatedArticles } from '@/components/public/related-articles';
 import { useCases } from '@/components/public/content';
-import { useCaseDetail, useCaseFaqJsonLd } from '@/components/public/use-case-details';
+import { getUseCaseDetail, buildUseCaseFaqJsonLd } from '@/components/public/use-case-details';
 import { scenarioBySlug } from '@/lib/demo/scenarios';
 import { jsonLdScript, sandboxPath } from '@/lib/demo/scenarios/seo';
 import { thaiAlternates } from '@/lib/seo/english-pages';
 import { clampDescription, fitTitle } from '@/lib/seo/page-title';
-import { isMergedUseCase, mergedUseCaseTarget, useCaseHref } from '@/lib/seo/use-case-redirects';
+import { isMergedUseCase, mergedUseCaseTarget, getUseCaseHref } from '@/lib/seo/use-case-redirects';
 
 type Params = { slug: string };
 
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const { slug } = await params;
   const found = useCases.find((u) => u.slug === slug);
   if (!found || isMergedUseCase(slug)) return {};
-  const detail = useCaseDetail(slug);
+  const detail = getUseCaseDetail(slug);
   const title = fitTitle(detail?.seoTitle ?? `ระบบจองคิว${found.title}ผ่าน LINE`);
   const description = clampDescription(detail?.description ?? `${found.title}: ${found.summary}`);
   return {
@@ -65,7 +65,7 @@ export default async function UseCaseDetailPage({ params }: { params: Promise<Pa
   if (merged) permanentRedirect(merged);
   const item = useCases.find((u) => u.slug === slug);
   if (!item) notFound();
-  const detail = useCaseDetail(item.slug);
+  const detail = getUseCaseDetail(item.slug);
   const Icon = item.icon;
   const sandbox = detail?.sandboxSlug ? scenarioBySlug(detail.sandboxSlug) ?? null : null;
   const others = useCases.filter((u) => u.slug !== item.slug);
@@ -73,7 +73,7 @@ export default async function UseCaseDetailPage({ params }: { params: Promise<Pa
   return (
     <main>
       {detail && (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(useCaseFaqJsonLd(detail)) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(buildUseCaseFaqJsonLd(detail)) }} />
       )}
       <LandingNavbar />
       <Container maxWidth="lg" sx={{ pt: 8, pb: 2 }}>
@@ -159,7 +159,7 @@ export default async function UseCaseDetailPage({ params }: { params: Promise<Pa
         <Typography variant="h6" component="h2" fontWeight={800} gutterBottom>ระบบจองคิวสำหรับธุรกิจอื่น</Typography>
         <Stack direction="row" flexWrap="wrap" gap={1}>
           {others.map((u) => (
-            <Button key={u.slug} component={Link} href={useCaseHref(u.slug)} variant="outlined" size="small" sx={{ borderColor: '#cfe3d5', color: '#0a7043' }}>
+            <Button key={u.slug} component={Link} href={getUseCaseHref(u.slug)} variant="outlined" size="small" sx={{ borderColor: '#cfe3d5', color: '#0a7043' }}>
               {u.title}
             </Button>
           ))}

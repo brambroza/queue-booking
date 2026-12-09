@@ -310,7 +310,7 @@ export const USE_CASE_DETAILS: UseCaseDetail[] = [
  * @param slug Use-case slug.
  * @returns The detail record, or null for slugs that have none.
  */
-export function useCaseDetail(slug: string): UseCaseDetail | null {
+export function getUseCaseDetail(slug: string): UseCaseDetail | null {
   return USE_CASE_DETAILS.find((d) => d.slug === slug) ?? null;
 }
 
@@ -318,7 +318,7 @@ export function useCaseDetail(slug: string): UseCaseDetail | null {
  * FAQPage JSON-LD of a use-case page, built from the same FAQ the page shows.
  * @param detail Use-case content.
  */
-export function useCaseFaqJsonLd(detail: UseCaseDetail): Record<string, unknown> {
+export function buildUseCaseFaqJsonLd(detail: UseCaseDetail): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',

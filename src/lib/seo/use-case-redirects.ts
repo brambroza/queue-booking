@@ -38,7 +38,7 @@ export function isMergedUseCase(slug: string): boolean {
  * Use this for every internal link so no link goes through a redirect.
  * @param slug Use-case slug.
  */
-export function useCaseHref(slug: string): string {
+export function getUseCaseHref(slug: string): string {
   return mergedUseCaseTarget(slug) ?? `/use-cases/${slug}`;
 }
 

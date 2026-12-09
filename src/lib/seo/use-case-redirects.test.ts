@@ -9,7 +9,7 @@ import {
   USE_CASE_REDIRECTS,
   isMergedUseCase,
   mergedUseCaseTarget,
-  useCaseHref,
+  getUseCaseHref,
   useCaseRedirectRules,
 } from './use-case-redirects';
 
@@ -30,8 +30,8 @@ describe('use-case redirects', () => {
     }
   });
   it('links straight to the solution page for merged slugs', () => {
-    expect(useCaseHref('clinic')).toBe('/solutions/clinic-booking-system');
-    expect(useCaseHref('hospital')).toBe('/use-cases/hospital');
+    expect(getUseCaseHref('clinic')).toBe('/solutions/clinic-booking-system');
+    expect(getUseCaseHref('hospital')).toBe('/use-cases/hospital');
     expect(mergedUseCaseTarget('toString')).toBeNull();
   });
   it('builds a permanent rule for the Thai and the English URL', () => {

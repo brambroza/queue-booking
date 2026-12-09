@@ -5,7 +5,7 @@ import { LandingNavbar } from '@/components/public/landing-navbar';
 import { LandingFooter } from '@/components/public/landing-footer';
 import { useCases } from '@/components/public/content';
 import { useCasesEnBySlug } from '@/components/public/use-cases-content-en';
-import { isMergedUseCase, useCaseHref } from '@/lib/seo/use-case-redirects';
+import { isMergedUseCase, getUseCaseHref } from '@/lib/seo/use-case-redirects';
 
 export const metadata: Metadata = {
   title: 'Use Cases | ระบบจองคิวผ่าน LINE OA',
@@ -56,7 +56,7 @@ export default function UseCasesEnPage() {
                       ))}
                     </Stack>
                     <Box sx={{ mt: 1.8 }}>
-                      <Link href={isMergedUseCase(item.slug) ? useCaseHref(item.slug) : `/en/use-cases/${item.slug}`}>View details</Link>
+                      <Link href={isMergedUseCase(item.slug) ? getUseCaseHref(item.slug) : `/en/use-cases/${item.slug}`}>View details</Link>
                     </Box>
                   </CardContent>
                 </Card>
