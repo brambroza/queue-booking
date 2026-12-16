@@ -2695,6 +2695,7 @@ export const blogPosts: BlogPost[] = [
     description: 'คู่มือเชื่อม LINE Official Account กับระบบจองคิว QueueBooking สำหรับเจ้าของร้านที่ไม่ใช่สายไอที: เปิด Messaging API, คัดลอก Channel Secret และ Access Token, วาง Webhook URL, สร้าง LIFF 2 ตัว และเผยแพร่ Rich Menu พร้อมวิธีแก้เมื่อ Verify ไม่ผ่าน',
     category: 'คู่มือตั้งค่า',
     publishedAt: '2026-11-10',
+    updatedAt: '2026-12-16',
     readingMinutes: 8,
     keywords: ['เชื่อม line oa กับระบบจองคิว', 'ตั้งค่า line oa ระบบจองคิว', 'webhook line oa ตั้งค่า', 'channel access token อยู่ไหน', 'liff id หาที่ไหน', 'ตั้งค่า messaging api'],
     summary:
@@ -2708,6 +2709,7 @@ export const blogPosts: BlogPost[] = [
       {
         heading: 'สรุปก่อนเริ่ม: ต้องเตรียมอะไร และต้องได้ค่าอะไรกลับมา',
         body: [
+          'อัปเดต ธันวาคม 2569: หน้านี้คือวิธีตั้งค่าด้วยตัวเองทุกช่อง ตอนนี้ระบบตั้ง Webhook และสร้าง LIFF ให้อัตโนมัติได้แล้ว อ่านวิธีที่สั้นกว่าได้ที่ queuebooking.com/blog/line-oa-auto-setup-webhook-liff.',
           'ต้องเตรียม 4 อย่าง: บัญชี LINE ของเจ้าของร้าน, LINE Official Account ของร้าน (ยังไม่มีสมัครฟรีที่ manager.line.biz), บัญชี LINE Developers ซึ่งเข้าด้วยบัญชี LINE เดียวกัน และบัญชี QueueBooking ที่สมัครไว้แล้ว.',
           'ค่าที่ต้องคัดลอกจาก LINE มาใส่ในระบบมี 4 ค่า: Channel Secret, Channel Access Token, LIFF ID ของหน้าจองคิว และ LIFF ID ของหน้าสมาชิก ใส่ที่เมนู "ตั้งค่า LINE" ในระบบหลังบ้าน.',
           'ค่าที่ต้องคัดลอกจากระบบไปวางใน LINE มี 3 ลิงก์: Webhook URL (วางใน LINE), Endpoint ของหน้าจองคิว และ Endpoint ของหน้าสมาชิก (ใช้ตอนสร้าง LIFF) ทั้งสามลิงก์มีปุ่มคัดลอกอยู่ที่หน้า "คู่มือตั้งค่า LINE" ในระบบ.',
@@ -3225,6 +3227,225 @@ export const blogPosts: BlogPost[] = [
       { q: 'ลูกค้าจองตัดและทำสีพร้อมกันในคิวเดียวได้ไหม', a: 'ได้ โดยสร้างบริการรวม เช่น ตัด + ทำสี 3.5 ชั่วโมง ให้ลูกค้าเลือก เพราะหนึ่งคิวคือหนึ่งบริการ' },
       { q: 'ร้านเสริมสวยเก็บเงินค่าจองคิวทำสีล่วงหน้าได้ไหม', a: 'ได้ ตั้งให้ชำระค่าบริการเต็มจำนวนตอนจอง หรือสร้างค่าจองคิวเป็นบริการแยกแล้วเก็บส่วนที่เหลือที่ร้าน ชำระผ่าน PromptPay QR แอปธนาคาร หรือโอนแนบสลิป' },
     ],
+  },
+  {
+    slug: 'line-oa-auto-setup-webhook-liff',
+    title: 'ตั้งค่า LINE OA แบบใหม่: คัดลอก 4 ค่า ระบบตั้ง Webhook และสร้าง LIFF ให้อัตโนมัติ พร้อมภาพทุกขั้น',
+    seoTitle: 'ตั้งค่า LINE OA แบบใหม่ ระบบตั้ง Webhook และ LIFF ให้',
+    description: 'วิธีเชื่อมต่อ LINE OA กับระบบจองคิวแบบใหม่ คัดลอก 4 ค่าจาก LINE แล้วระบบตั้ง Webhook และสร้าง LIFF ให้อัตโนมัติ มีภาพชี้จุดกดทุกขั้น ใช้เวลาประมาณ 20 ถึง 30 นาที',
+    category: 'คู่มือตั้งค่า',
+    publishedAt: '2026-12-16',
+    readingMinutes: 8,
+    keywords: ['ตั้งค่า line oa แบบใหม่', 'เชื่อมต่อ line oa อัตโนมัติ', 'ตั้งค่า webhook line อัตโนมัติ', 'สร้าง liff อัตโนมัติ', 'use webhook line เปิดตรงไหน', 'line login provider เดียวกัน'],
+    summary:
+      'การตั้งค่า LINE OA แบบใหม่กับ QueueBooking คือคัดลอก 4 ค่าจาก LINE มาวางในหน้า "ตั้งค่า LINE" ได้แก่ Channel access token และ Channel secret ของ Messaging API กับ Channel ID และ Channel secret ของ LINE Login จากนั้นระบบตั้ง Webhook URL ให้ LINE ยิงทดสอบ และสร้าง LIFF หน้าจองคิวกับหน้าสมาชิกให้เอง ใช้เวลาประมาณ 20 ถึง 30 นาที สิ่งที่ร้านยังต้องกดเองคือสวิตช์ Use webhook เพราะ LINE ไม่ให้เปิดผ่าน API.',
+    cover: {
+      src: '/images/product/line-setup-auto/cover-line-oa-auto-setup.webp',
+      alt: 'แผนภาพการตั้งค่า LINE OA แบบใหม่ คัดลอก 4 ค่าจาก LINE แล้ว QueueBooking ตั้ง Webhook และสร้าง LIFF 2 ตัวให้',
+      caption: 'ซ้ายคือ 4 ค่าที่ร้านคัดลอก ขวาคืองานที่ระบบทำให้',
+    },
+    sections: [
+      {
+        heading: 'แบบใหม่ต่างจากแบบเดิมอย่างไร',
+        body: [
+          'แบบเดิมร้านต้องวาง Webhook URL เอง กด Verify เอง สร้าง LIFF เอง 2 ตัว กรอก Endpoint URL และ Scope ของแต่ละตัว แล้วคัดลอก LIFF ID กลับมาใส่ในระบบ จุดที่พลาดบ่อยคือวางลิงก์ผิดช่องและสลับ LIFF ID.',
+          'แบบใหม่ระบบทำงานส่วนนั้นผ่าน API ของ LINE ร้านไม่ต้องพิมพ์ลิงก์เองแม้แต่ลิงก์เดียว.',
+          'ก่อนเริ่ม เตรียมบัญชี LINE ของเจ้าของร้าน LINE OA ของร้าน และบัญชี QueueBooking แนะนำให้ทำบนคอมพิวเตอร์ เพราะต้องสลับหน้าจอระหว่าง LINE กับระบบหลายครั้ง.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/old-vs-new-line-setup.webp',
+            alt: 'ตารางเทียบการเชื่อม LINE OA แบบเดิม 8 งานที่ทำเอง กับแบบใหม่ที่ระบบตั้ง Webhook และสร้าง LIFF ให้',
+            caption: 'งานวางลิงก์ กด Verify และสร้าง LIFF ย้ายมาเป็นหน้าที่ของระบบ',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 1: เปิด Messaging API',
+        body: [
+          'เข้า manager.line.biz เลือก OA ของร้าน กด "ตั้งค่า" มุมขวาบน แล้วเลือก Messaging API ที่เมนูซ้าย.',
+          'ถ้ายังไม่เคยเปิด กดปุ่มเปิดใช้ Messaging API ระบบของ LINE จะให้เลือก Provider ร้านที่ไม่เคยมีให้สร้างใหม่และตั้งเป็นชื่อร้าน จดชื่อ Provider นี้ไว้ เพราะต้องใช้อีกครั้งในขั้นที่ 5.',
+          'ทำสำเร็จเมื่อสถานะขึ้น "กำลังใช้งาน" ช่อง "ลิงก์ Webhook" ในหน้านี้ปล่อยว่างไว้ ระบบจะตั้งให้ในขั้นที่ 4.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-1-messaging-api.webp',
+            alt: 'หน้า Messaging API ใน LINE OA Manager ชี้ตำแหน่งปุ่มตั้งค่า เมนู Messaging API และสถานะกำลังใช้งาน',
+            caption: 'กดตามเลข 1 และ 2 แล้วดูสถานะที่เลข 3',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 2: คัดลอก Channel secret และ Channel access token',
+        body: [
+          'เข้า developers.line.biz/console เลือก Provider ของร้าน แล้วเลือก channel ที่มีป้าย Messaging API.',
+          'ค่าที่ 1 อยู่แท็บ Basic settings เลื่อนลงถึง Channel secret แล้วกดไอคอนคัดลอก.',
+          'ค่าที่ 2 อยู่แท็บ Messaging API เลื่อนลงล่างสุดถึง Channel access token (long-lived) กด Issue แล้วกดไอคอนคัดลอก.',
+          'ถ้ามี token อยู่แล้วและมีระบบอื่นใช้งาน อย่ากดออกใหม่ ให้คัดลอกตัวเดิม เพราะ token เดิมจะใช้ไม่ได้เมื่อออกตัวใหม่.',
+          'สองค่านี้ใช้ควบคุม OA ของร้านได้ อย่าส่งในกลุ่มแชทหรือแคปหน้าจอลงโซเชียล.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-2-channel-secret.webp',
+            alt: 'แท็บ Basic settings ใน LINE Developers ชี้ไอคอนคัดลอก Channel secret',
+            caption: 'Channel secret อยู่แท็บ Basic settings ค่าจริงถูกปิดไว้ในภาพ',
+          },
+          {
+            src: '/images/product/line-setup-auto/step-2-access-token.webp',
+            alt: 'แท็บ Messaging API ใน LINE Developers ชี้ไอคอนคัดลอก Channel access token แบบ long-lived',
+            caption: 'Channel access token อยู่ล่างสุดของแท็บ Messaging API',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 3: เปิด Webhook และปิดข้อความตอบกลับอัตโนมัติ',
+        body: [
+          'กลับไปที่ LINE OA Manager เปิด ตั้งค่า แล้วเลือก "ตั้งค่าการตอบกลับ" เปิดสวิตช์ Webhook ให้เป็นสีเขียว ถ้ายังเปิดไม่ได้เพราะไม่มีลิงก์ Webhook ให้ทำขั้นที่ 4 ก่อนแล้วกลับมาเปิด.',
+          'หัวข้อวิธีตอบข้อความ เลือก "แชทแบบแมนนวล" ถ้าเลือกแบบที่มีข้อความตอบกลับอัตโนมัติ LINE จะตอบซ้อนกับระบบ ลูกค้าได้ข้อความสองชุด.',
+          'ร้านยังพิมพ์ตอบลูกค้าเองได้ตามปกติ.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-3-response-settings.webp',
+            alt: 'หน้าตั้งค่าการตอบกลับใน LINE OA Manager ชี้สวิตช์ Webhook สีเขียวและตัวเลือกแชทแบบแมนนวล',
+            caption: 'Webhook เป็นสีเขียว และเลือกแชทแบบแมนนวล',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 4: วาง 2 ค่า กดบันทึก ระบบตั้ง Webhook ให้',
+        body: [
+          'เปิดหลังบ้าน QueueBooking เมนู "ตั้งค่า LINE" วาง Channel access token และ Channel secret ในการ์ด "ข้อมูลเชื่อมต่อ LINE OA" แล้วกดบันทึก.',
+          'เมื่อบันทึก token ใหม่ ระบบตั้ง Webhook URL ของร้านใน LINE แล้วให้ LINE ยิงข้อความทดสอบกลับมาทันที ผลแสดงใต้ Webhook URL ในการ์ด "ลิงก์สำหรับตั้งค่าใน LINE Developer".',
+          'ขึ้นเครื่องหมายถูกครบ 3 บรรทัด แปลว่า LINE กับระบบคุยกันได้แล้ว.',
+          'ถ้า OA นี้เชื่อมกับระบบอื่นอยู่ การกดบันทึกจะไม่เขียนทับลิงก์เดิม ร้านที่ต้องการย้ายมาใช้ QueueBooking ให้กด "ตั้งค่า Webhook ให้อัตโนมัติ" หลังจากนั้นระบบเดิมจะไม่ได้รับข้อความจาก LINE อีก.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-4-paste-token-secret.webp',
+            alt: 'การ์ดข้อมูลเชื่อมต่อ LINE OA ใน QueueBooking วาง Channel access token และ Channel secret',
+            caption: 'วางค่าจากขั้นที่ 2 ให้ตรงช่อง ค่าในภาพเป็นตัวอย่าง',
+          },
+          {
+            src: '/images/product/line-setup-auto/step-4-webhook-auto-ok.webp',
+            alt: 'ผลการตั้งค่า Webhook LINE อัตโนมัติ ขึ้นเครื่องหมายถูก 3 บรรทัด ตั้ง URL แล้ว เปิด Use webhook แล้ว และทดสอบสำเร็จ',
+            caption: 'ผลที่ถูกต้อง เครื่องหมายถูกครบ 3 บรรทัด',
+          },
+        ],
+      },
+      {
+        heading: 'Use webhook เปิดตรงไหน ถ้าระบบบอกว่ายังไม่ได้เปิด',
+        body: [
+          'Use webhook เปิดได้ 2 ที่ ที่แรกคือ LINE Developers เลือก channel ของ OA แท็บ Messaging API หัวข้อ Webhook settings อีกที่คือสวิตช์ Webhook ในหน้า "ตั้งค่าการตอบกลับ" ของ LINE OA Manager ตามภาพขั้นที่ 3.',
+          'สวิตช์นี้เป็นจุดเดียวของ Webhook ที่ระบบเปิดแทนไม่ได้ ถ้าปิดอยู่ ลูกค้ายังเปิดหน้าจองได้ แต่บอทจะเงียบ และปุ่มยกเลิกคิวบนการ์ด LINE ใช้ไม่ได้.',
+          'เปิดแล้วกลับมากด "ตั้งค่า Webhook ให้อัตโนมัติ" อีกครั้ง บรรทัดสีแดงต้องเปลี่ยนเป็นเครื่องหมายถูก.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/webhook-use-webhook-off.webp',
+            alt: 'ข้อความแจ้งว่ายังไม่ได้เปิด Use webhook ในหน้าตั้งค่า LINE ของ QueueBooking พร้อมปุ่มตั้งค่า Webhook ให้อัตโนมัติ',
+            caption: 'เห็นบรรทัดสีแดงแบบนี้ ให้เปิดสวิตช์ใน LINE แล้วกดปุ่มเลข 2 ซ้ำ',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 5: สร้าง LINE Login channel ใน Provider เดียวกับ OA',
+        body: [
+          'หน้าจองคิวเป็น LIFF และ LINE ให้สร้าง LIFF ใน LINE Login channel จึงต้องมี channel นี้เพิ่มอีกหนึ่งตัว สร้างครั้งเดียวใช้ได้ตลอด.',
+          'ใน LINE Developers เข้า Provider เดียวกับขั้นที่ 1 กด Create a new channel เลือก LINE Login ตั้ง Region เป็น Thailand ใส่ชื่อร้าน ติ๊ก Web app แล้วกด Create.',
+          'กดป้าย Developing ด้านบนแล้วเปลี่ยนเป็น Published ถ้าลืมขั้นนี้ เจ้าของร้านเปิดหน้าจองได้ แต่ลูกค้าทั่วไปเปิดไม่ได้.',
+          'ในแท็บ Basic settings เลือก OA ของร้านที่ Linked LINE Official Account เพื่อให้ลูกค้ากดเพิ่มเพื่อนได้จากหน้าจอง.',
+          'Provider ต้องตรงกัน เพราะ LINE ให้รหัสลูกค้าคนละชุดในแต่ละ Provider ถ้าสร้างผิดที่ ลูกค้าจองได้แต่จะไม่ได้รับการ์ดยืนยัน.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-5-same-provider.webp',
+            alt: 'แผนภาพ LINE Login channel และ Messaging API channel ต้องอยู่ Provider เดียวกัน เทียบกับแบบผิดที่อยู่คนละ Provider',
+            caption: 'ซ้ายถูก สอง channel อยู่ Provider เดียวกัน ขวาผิด ข้อความส่งไม่ถึงลูกค้า',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 6: ให้ระบบสร้าง LIFF 2 ตัวอัตโนมัติ',
+        body: [
+          'ที่แท็บ Basic settings ของ LINE Login channel คัดลอก Channel ID ซึ่งเป็นตัวเลข 10 หลัก และ Channel secret ซึ่งยาว 32 ตัวอักษร ค่าคู่นี้เป็นคนละตัวกับขั้นที่ 2.',
+          'กลับมาที่หน้า "ตั้งค่า LINE" วางในการ์ด "สร้าง LIFF อัตโนมัติ (จองคิว + สมาชิก)" แล้วกด "สร้าง LIFF ให้อัตโนมัติ".',
+          'ระบบสร้าง LIFF หน้าจองคิวและหน้าสมาชิก ตั้ง Endpoint และ Scope แล้วบันทึก LIFF ID ให้ครบ ระบบไม่เก็บ Channel secret ของ LINE Login ไว้.',
+          'กดซ้ำได้ ถ้าเคยสร้างไว้แล้ว ระบบใช้ LIFF ตัวเดิม ไม่สร้างซ้ำ.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-6-liff-auto-fill.webp',
+            alt: 'การ์ดสร้าง LIFF อัตโนมัติ กรอก LINE Login Channel ID และ Channel Secret แล้วกดปุ่มสร้าง LIFF ให้อัตโนมัติ',
+            caption: 'วาง 2 ค่าของ LINE Login แล้วกดปุ่มเลข 3',
+          },
+          {
+            src: '/images/product/line-setup-auto/step-6-liff-auto-done.webp',
+            alt: 'ผลการสร้าง LIFF อัตโนมัติ แสดง LIFF ID หน้าจองคิวและหน้าสมาชิก สร้างใหม่ 2 ตัว',
+            caption: 'สำเร็จแล้วจะเห็น LIFF ID ครบ 2 ตัว รหัสในภาพเป็นตัวอย่าง',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 7: เผยแพร่ Rich Menu ปุ่มจองคิว',
+        body: [
+          'เปิดเมนู "สร้าง Rich Menu" เลือกประเภทธุรกิจ ระบบจัดปุ่ม ไอคอน และข้อความภาษาไทยให้ ดูตัวอย่างบนมือถือได้ทันที.',
+          'กดตามลำดับ "บันทึก" แล้ว "บันทึกรูปลงระบบ" แล้ว "เผยแพร่ไป LINE" ปุ่มเผยแพร่ใช้ได้เมื่อมี LIFF ID จากขั้นที่ 6.',
+          'เมนูที่เผยแพร่จากระบบไม่แสดงในหน้า LINE OA Manager เป็นเรื่องปกติของเมนูที่สร้างผ่าน API ให้กลับมาแก้ที่ QueueBooking.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-7-rich-menu.webp',
+            alt: 'หน้าสร้าง Rich Menu ใน QueueBooking เลือกประเภทธุรกิจและดูตัวอย่างเมนูจองคิวบนมือถือ',
+            caption: 'เลือกประเภทธุรกิจที่เลข 1 ตัวอย่างเมนูเปลี่ยนตามที่เลข 2',
+          },
+        ],
+      },
+      {
+        heading: 'ขั้นที่ 8: ลองจองเองหนึ่งคิว',
+        body: [
+          'เพิ่ม OA ของร้านเป็นเพื่อนด้วยมือถือของคุณ แล้วพิมพ์ "จองคิว" ถ้าบอทตอบ แปลว่า Webhook ทำงาน.',
+          'กดเมนูจองคิว เลือกบริการ วัน และเวลา แล้วยืนยัน ต้องได้การ์ดยืนยันพร้อมเลขคิวในแชท.',
+          'เปิดหน้า "การจอง" ในหลังบ้าน ต้องเห็นคิวเดียวกัน ให้คนในร้านที่ไม่ใช่เจ้าของบัญชี LINE Developers ลองเปิดด้วยอีกคน เพื่อยืนยันว่า LINE Login เป็น Published แล้ว.',
+        ],
+        images: [
+          {
+            src: '/images/product/line-setup-auto/step-8-test-booking.webp',
+            alt: 'หน้าจองคิวและหน้าคิวของฉันที่เปิดในแอป LINE หลังตั้งค่า LINE OA เสร็จ',
+            caption: 'หน้าจองคิวและหน้าสมาชิกคือ LIFF 2 ตัวที่ระบบสร้างให้',
+          },
+        ],
+      },
+      {
+        heading: 'ข้อความที่อาจเจอ และวิธีแก้',
+        body: [
+          '"Channel Secret ไม่ตรงกับ channel นี้": นำ secret ของ LINE Login มาใส่ช่องของ Messaging API ให้คัดลอกใหม่จาก channel ที่มีป้าย Messaging API.',
+          '"Channel ID หรือ Channel Secret ของ LINE Login ไม่ถูกต้อง": ตรวจว่าคัดลอกครบ ไม่มีช่องว่างติดมา และทั้งสองค่ามาจาก LINE Login channel เดียวกัน.',
+          '"channel นี้สร้าง LIFF ไม่ได้": ใส่ค่าของ Messaging API ในการ์ดสร้าง LIFF ให้เปลี่ยนเป็นค่าของ LINE Login.',
+          'ลูกค้าจองได้แต่ไม่ได้การ์ดยืนยัน: LINE Login อยู่คนละ Provider กับ OA ให้สร้าง LINE Login channel ใหม่ใน Provider ของ OA แล้วทำขั้นที่ 6 ซ้ำ.',
+          'บอทหยุดตอบหลังใช้งานมาได้สักพัก: มีคนออก token ใหม่ใน LINE ให้นำ token ล่าสุดมาวางแล้วบันทึก.',
+        ],
+      },
+      {
+        heading: 'ไม่ถนัดตั้งค่าเอง ให้ทีมงานช่วยได้',
+        body: [
+          'ในหน้า "ตั้งค่า LINE" มีกล่อง "ไม่ถนัดตั้งค่าเอง? ให้แอดมินช่วยตั้งค่าให้ฟรี" กดแล้วทักทีมงานได้เลย ทีมงานตอบ จันทร์ถึงศุกร์ 09:00 ถึง 18:00.',
+          'ร้านที่ยังไม่มีบัญชีเริ่มด้วยแพ็กเกจ Starter ใช้ฟรี 50 คิวต่อเดือน เชื่อม LINE ตามขั้นตอนในหน้านี้ได้ทุกขั้น.',
+        ],
+      },
+    ],
+    faqs: [
+      { q: 'ตั้งค่า LINE OA แบบใหม่ต้องคัดลอกอะไรบ้าง', a: 'คัดลอก 4 ค่า คือ Channel access token และ Channel secret จาก Messaging API channel กับ Channel ID และ Channel secret จาก LINE Login channel ส่วน Webhook URL และ LIFF ID ระบบจัดการให้' },
+      { q: 'ระบบตั้ง Webhook ให้แล้ว ทำไมบอทยังไม่ตอบ', a: 'ส่วนใหญ่เพราะสวิตช์ Use webhook ยังปิดอยู่ LINE ไม่ให้ระบบภายนอกเปิดแทน ให้เปิดที่ LINE Developers แท็บ Messaging API แล้วตรวจว่าวิธีตอบข้อความเป็นแชทแบบแมนนวล' },
+      { q: 'ร้านที่เชื่อม LINE แบบเดิมไว้แล้ว ต้องตั้งค่าใหม่ไหม', a: 'ไม่ต้อง ถ้าบอทตอบและลูกค้าจองได้ การตั้งค่าเดิมใช้ต่อได้ ใช้ปุ่มอัตโนมัติเมื่อเปลี่ยน token ย้าย OA หรือ LIFF มีปัญหา' },
+      { q: 'LINE Login กับ OA อยู่คนละ Provider แก้อย่างไร', a: 'สร้าง LINE Login channel ใหม่ใน Provider เดียวกับ OA เปลี่ยนเป็น Published แล้วนำ Channel ID และ Channel secret ตัวใหม่มากดสร้าง LIFF อัตโนมัติอีกครั้ง จากนั้นเผยแพร่ Rich Menu ใหม่ให้ปุ่มชี้ไป LIFF ตัวล่าสุด' },
+      { q: 'ให้ Channel secret กับระบบปลอดภัยไหม', a: 'Channel secret ของ Messaging API ใช้ตรวจว่าข้อความมาจาก LINE จริง หลังบันทึกแล้วหน้าจอแสดงแค่ 4 ตัวท้าย ส่วน Channel secret ของ LINE Login ใช้ตอนสร้าง LIFF เท่านั้นและระบบไม่เก็บไว้' },
+      { q: 'ใช้ OA เดิมที่เชื่อมระบบอื่นอยู่ได้ไหม', a: 'LINE ส่ง Webhook ได้ที่เดียวต่อหนึ่ง OA ถ้าย้ายมาใช้ QueueBooking ระบบเดิมจะไม่ได้รับข้อความอีก การกดบันทึกไม่เขียนทับลิงก์เดิม ต้องกดปุ่มตั้งค่า Webhook ให้อัตโนมัติเองเท่านั้น' },
+    ],
+    assets: {
+      pdfUrl: '/docs/line-setup-walkthrough-th.pdf',
+      pdfLabel: 'ดาวน์โหลดคู่มือเชื่อม LINE OA ฉบับ PDF',
+    },
   },
 ];
 
