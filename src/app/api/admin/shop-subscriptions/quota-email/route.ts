@@ -5,9 +5,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { writeAuditLog } from '@/lib/audit/activity-log';
 import { hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
 import { getSubscriptionState } from '@/lib/subscription/enforcement';
+import { quotaPeriodKey } from '@/lib/subscription/billing-cycle';
 import { countShopUsage } from '@/lib/subscription/usage';
 import { thresholdCount } from '@/lib/subscription/quota-alerts';
-import { getTodayISOInBangkok } from '@/lib/utils/date-format';
 import { buildAdminQuotaEmail, buildOwnerQuotaEmail } from '@/lib/notifications/quota-emails';
 import { resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
 import { sendCustomerEmail } from '@/lib/notifications/customer-email';
@@ -62,15 +62,15 @@ export async function POST(req: Request) {
     if (shopError) throw shopError;
     if (!shop) return NextResponse.json({ error: 'ไม่พบร้านนี้' }, { status: 404 });
 
-    const [state, usage, owner] = await Promise.all([
-      getSubscriptionState(shop.id),
-      countShopUsage(shop.id),
+    const state = await getSubscriptionState(shop.id);
+    const [usage, owner] = await Promise.all([
+      countShopUsage(shop.id, state.quotaAnchorDay),
       resolveShopOwnerContact(admin, shop.id),
     ]);
     const realLimit = state.limits.max_monthly_bookings;
     const limit = realLimit ?? SAMPLE_LIMIT;
     const used = thresholdCount(limit, body.threshold);
-    const period = getTodayISOInBangkok().slice(0, 7);
+    const period = quotaPeriodKey(usage.quotaPeriod);
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? null;
     const teamTo = resolveSalesRecipient();
     const adminEmail = user.email ?? (profile as { email?: string | null }).email ?? null;

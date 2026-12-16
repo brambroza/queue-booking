@@ -79,10 +79,10 @@ async function readSettings(client: SupabaseClient, shopId: string): Promise<{ s
  * Bangkok month, so sales calls while the owner is feeling the limit.
  * Runs after the response; never throws.
  */
-async function maybeCreateQuotaLead(shopId: string, companyId: string | null, limit: number | null) {
+async function maybeCreateQuotaLead(shopId: string, companyId: string | null, limit: number | null, anchorDay: number | null) {
   try {
     if (!limit || limit <= 0) return;
-    const usage = await countShopUsage(shopId);
+    const usage = await countShopUsage(shopId, anchorDay);
     if (usage.bookings < limit * QUOTA_UPSELL_RATIO) return;
 
     const admin = createAdminClient();
@@ -105,7 +105,7 @@ async function maybeCreateQuotaLead(shopId: string, companyId: string | null, li
       phone: shop?.phone ?? null,
       email: shop?.email ?? null,
       shopName: shop?.name ?? null,
-      note: `ใช้คิวไปแล้ว ${usage.bookings}/${limit} ของเดือนนี้ (ระบบสร้างอัตโนมัติ)`,
+      note: `ใช้คิวไปแล้ว ${usage.bookings}/${limit} ของ${anchorDay === null ? 'เดือน' : 'รอบ'}นี้ (ระบบสร้างอัตโนมัติ)`,
       source: 'quota_80',
     });
   } catch (e) {
@@ -151,7 +151,7 @@ export async function GET() {
       }
     }
 
-    if (isStarter) after(() => maybeCreateQuotaLead(shopId, profile.company_id ?? null, sub.limits.max_monthly_bookings));
+    if (isStarter) after(() => maybeCreateQuotaLead(shopId, profile.company_id ?? null, sub.limits.max_monthly_bookings, sub.quotaAnchorDay));
 
     return NextResponse.json({
       data: {

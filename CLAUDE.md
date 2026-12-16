@@ -338,8 +338,9 @@ vspin's LINE OA Free plan ran out of push quota (each paid booking cost 4 pushes
 
 ## Booking Quota Alerts + Owner LINE (2026-11-02)
 
-Monthly booking quota (`max_monthly_bookings`, counted by `booking_date` month) alerts the shop in the bell **and** the owner's linked LINE
-- `quota_near_limit` at 80 / 90 / 100 % — once per threshold per quota month (dedup on `notifications.metadata->>period` + `->>threshold`); fired in `after()` from `/api/public/shop/[shopKey]/book` and `/api/bookings` POST. Multi-pick jumping past several thresholds reports the highest only
+Booking quota (`max_monthly_bookings`, counted by `booking_date` inside the shop's quota round) alerts the shop in the bell **and** the owner's linked LINE
+- **Quota round = payment cycle (2026-12-16)**: `src/lib/subscription/billing-cycle.ts` (pure, vitest). Paid plan with `expires_at` → round starts the day after the last paid day (expires 14 Jan = 15th–14th; a shorter month starts on its last day); Starter / no `expires_at` → calendar month as before. `SubscriptionState.quotaAnchorDay` carries it (kept after a lapse, so the free quota starts fresh the day after expiry). `/book`, `/api/bookings` POST, `countShopUsage(shopId, anchorDay)`, alerts and emails all use `quotaBounds`; never count a quota by calendar month by hand. `expires_at` must be the last paid day. Alert dedup key `quotaPeriodKey` = `yyyy-mm` or `from_to`. No migration. LINE push quota and the automation cap stay calendar months (LINE resets that way)
+- `quota_near_limit` at 80 / 90 / 100 % — once per threshold per quota round (dedup on `notifications.metadata->>period` + `->>threshold`); fired in `after()` from `/api/public/shop/[shopKey]/book` and `/api/bookings` POST. Multi-pick jumping past several thresholds reports the highest only
 - `quota_exceeded` when a booking is refused (LIFF customer or portal staff, also suspended plan) — once per shop per Bangkok day (was one per refused tap)
 - Rules + vitest `src/lib/subscription/quota-alerts.ts`; senders `quota-alerts-server.ts` (never throw)
 - Each threshold (80/90/100, once per month) also: **owner email** (`buildOwnerQuotaEmail`, to `resolveShopOwnerContact` via `sendCustomerEmail` = SMTP sender info@goalong.co.th), **team email** (`buildAdminQuotaEmail` → `SALES_NOTIFY_EMAIL` via `sendSalesEmail`, says whether owner email/LINE got through) and **one Sales Inbox lead per shop per Bangkok month** (`upgrade_requests` source `quota_80`, shared dedup with `/api/automation`, `notifySales: false` so no second plain email). Only the earliest notification row of a race sends LINE/email. Builders + vitest `src/lib/notifications/quota-emails.ts` (layout/`contactBox` exported from `onboarding-emails.ts`). Refused-booking `quota_exceeded` stays bell + LINE only (no email)
@@ -712,6 +713,7 @@ Omise Mobile Banking: toggle `shops.mobile_banking_enabled` (migration `20260916
 | `LIFF_ID` | LINE | LIFF App ID |
 | `RESEND_API_KEY` | Email | Signup notification |
 | `SMTP_*` | Email | Gmail SMTP fallback |
+| `SUBSCRIPTION_NOTIFY_EMAIL` | Email | Extra recipients (comma-separated) of the plan-expiry digest, 14 / 7 / 1 days ahead, on top of `SALES_NOTIFY_EMAIL` (`/api/cron/subscription-reminders`, Vercel cron 09:00 Bangkok, needs `CRON_SECRET`) |
 | `SLIP_VERIFY_PROVIDER` / `EASYSLIP_API_KEY` | Slip | Platform slip-verification key (Professional+); shops may use their own instead |
 | `SLIP_VERIFY_EASYSLIP_ENABLED` | Slip | Kill switch for the EasySlip adapter (default on) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Rush | Optional shared cache + rate limit + booking guards (memory-only without) |

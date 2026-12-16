@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { buildDetailTable, sendSalesEmail } from '@/lib/notifications/sales-email';
+import { sendSalesEmail } from '@/lib/notifications/sales-email';
+import { buildRenewalDigest, resolveRenewalRecipients, type RenewalRow } from '@/lib/notifications/renewal-digest';
+import { resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { isCronAuthorized } from '@/lib/cron/auth';
 
@@ -17,8 +19,8 @@ function dayBoundsFromNow(days: number): { start: string; end: string } {
 }
 
 /**
- * Notifies shops whose paid plan expires in 14 / 7 / 1 days, and sends sales a
- * digest so renewals get chased before the plan lapses.
+ * Notifies shops whose paid plan expires in 14 / 7 / 1 days, and emails a
+ * digest to SUBSCRIPTION_NOTIFY_EMAIL + the sales recipient, so renewals get chased before the plan lapses.
  *
  * Sales-led renewals need a human to follow up; nothing here changes a plan.
  * Expiry itself is handled at read time by the enforcement layer, which drops
@@ -31,14 +33,14 @@ export async function GET(req: Request) {
 
   const admin = createAdminClient();
   const summary: Array<{ days: number; shops: number }> = [];
-  const digestRows: Array<[string, string]> = [];
+  const digestRows: RenewalRow[] = [];
 
   for (const days of REMINDER_DAYS) {
     const { start, end } = dayBoundsFromNow(days);
 
     const { data, error } = await admin
       .from('shop_subscriptions')
-      .select('shop_id,company_id,plan_code,expires_at,shops(name,shop_key)')
+      .select('shop_id,company_id,plan_code,expires_at,shops(name,shop_key,phone)')
       .eq('is_deleted', false)
       .eq('is_active', true)
       .not('expires_at', 'is', null)
@@ -54,7 +56,8 @@ export async function GET(req: Request) {
     summary.push({ days, shops: rows.length });
 
     for (const row of rows) {
-      const shop = (row.shops as { name?: string | null; shop_key?: string | null } | null) ?? null;
+      const shop = (row.shops as { name?: string | null; shop_key?: string | null; phone?: string | null } | null) ?? null;
+      const owner = await resolveShopOwnerContact(admin, String(row.shop_id)).catch(() => null);
 
       await safeCreateNotification(admin, {
         companyId: String(row.company_id),
@@ -68,19 +71,27 @@ export async function GET(req: Request) {
         metadata: { days_remaining: days, plan_code: row.plan_code },
       });
 
-      digestRows.push([
-        `${shop?.name ?? row.shop_id} (${shop?.shop_key ?? '-'})`,
-        `${row.plan_code ?? '-'} • เหลือ ${days} วัน • หมดอายุ ${String(row.expires_at).slice(0, 10)}`,
-      ]);
+      digestRows.push({
+        shopName: shop?.name ?? String(row.shop_id),
+        shopKey: shop?.shop_key ?? null,
+        planCode: row.plan_code,
+        daysLeft: days,
+        expiresAt: String(row.expires_at),
+        ownerName: owner?.name ?? null,
+        ownerEmail: owner?.email ?? null,
+        phone: shop?.phone ?? null,
+      });
     }
   }
 
+  // One message per address, so a bad recipient does not cost the others theirs.
+  let emailsSent = 0;
   if (digestRows.length > 0) {
-    await sendSalesEmail({
-      subject: `Renewals due: ${digestRows.length} shop(s)`,
-      html: buildDetailTable('Subscriptions expiring soon', digestRows),
-    });
+    const digest = buildRenewalDigest(digestRows, process.env.NEXT_PUBLIC_APP_URL);
+    const results = await Promise.all(resolveRenewalRecipients().map((to) => sendSalesEmail({ to, ...digest })));
+    emailsSent = results.filter(Boolean).length;
+    if (emailsSent === 0) console.warn('[subscription-reminders] digest not sent (recipient env / SMTP?)');
   }
 
-  return NextResponse.json({ data: { summary, notified: digestRows.length } });
+  return NextResponse.json({ data: { summary, notified: digestRows.length, emails_sent: emailsSent } });
 }

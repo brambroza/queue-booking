@@ -13,7 +13,8 @@ import {
   p as emailParagraph,
   type BuiltEmail,
 } from '@/lib/notifications/onboarding-emails';
-import { quotaPeriodLabel, type QuotaAlertThreshold } from '@/lib/subscription/quota-alerts';
+import { quotaPeriodLabel, quotaPeriodUnit } from '@/lib/subscription/billing-cycle';
+import type { QuotaAlertThreshold } from '@/lib/subscription/quota-alerts';
 
 /** Plan ladder for the "suggested next plan" line. */
 const PLAN_LADDER = ['starter', 'professional', 'business', 'enterprise'] as const;
@@ -45,7 +46,7 @@ export type QuotaEmailInput = {
   threshold: QuotaAlertThreshold;
   used: number;
   limit: number;
-  /** `yyyy-mm` of the quota month. */
+  /** Quota round, from `quotaPeriodKey` (calendar month or payment cycle). */
   period: string;
   planCode: string | null;
   /** Base app URL; links are left out when it is not https. */
@@ -97,7 +98,8 @@ function button(href: string, label: string, color: string): string {
 export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
   const owner = escapeHtml(input.ownerName);
   const shop = escapeHtml(input.shopName);
-  const month = quotaPeriodLabel(input.period);
+  const unit = quotaPeriodUnit(input.period);
+  const period = `${unit} ${quotaPeriodLabel(input.period)}`;
   const remaining = Math.max(0, input.limit - input.used);
   const full = input.threshold >= 100;
   const tone = toneFor(input.threshold);
@@ -107,25 +109,25 @@ export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
   const planUrl = base ? `${base}/portal/settings` : null;
 
   const headline = full
-    ? `โควต้าการจองเดือน ${month} ของร้าน ${shop} ครบแล้ว`
-    : `โควต้าการจองเดือน ${month} ของร้าน ${shop} ใช้ไปแล้ว ${input.threshold}%`;
+    ? `โควต้าการจอง${period} ของร้าน ${shop} ครบแล้ว`
+    : `โควต้าการจอง${period} ของร้าน ${shop} ใช้ไปแล้ว ${input.threshold}%`;
 
   const consequence = full
-    ? 'ตั้งแต่ตอนนี้ ลูกค้าจะ<b>ไม่สามารถจองคิวที่มีวันนัดในเดือนนี้เพิ่มได้</b> ทั้งผ่าน LINE และการสร้างคิวในระบบหลังร้าน จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ'
-    : `เหลืออีก <b>${remaining} คิว</b> ก่อนครบโควต้า เมื่อครบแล้วลูกค้าจะจองคิวที่มีวันนัดในเดือนนี้เพิ่มไม่ได้ เพื่อไม่ให้เสียโอกาสรับลูกค้า แนะนำให้ปรับแพ็กเกจก่อนโควต้าเต็ม`;
+    ? `ตั้งแต่ตอนนี้ ลูกค้าจะ<b>ไม่สามารถจองคิวที่มีวันนัดใน${unit}นี้เพิ่มได้</b> ทั้งผ่าน LINE และการสร้างคิวในระบบหลังร้าน จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ`
+    : `เหลืออีก <b>${remaining} คิว</b> ก่อนครบโควต้า เมื่อครบแล้วลูกค้าจะจองคิวที่มีวันนัดใน${unit}นี้เพิ่มไม่ได้ เพื่อไม่ให้เสียโอกาสรับลูกค้า แนะนำให้ปรับแพ็กเกจก่อนโควต้าเต็ม`;
 
   const html = emailLayout(
     [
       `<div style="border-left:4px solid ${tone};padding:2px 0 2px 14px;margin:0 0 18px;font-size:18px;font-weight:700;color:${tone};">${headline}</div>`,
       emailParagraph(`เรียน คุณ${owner}`),
-      emailParagraph(`ขอแจ้งสถานะการใช้งานโควต้าการจองของร้าน <b>${shop}</b> ประจำเดือน ${month} ดังนี้`),
+      emailParagraph(`ขอแจ้งสถานะการใช้งานโควต้าการจองของร้าน <b>${shop}</b> ประจำ${period} ดังนี้`),
       statRow([
         ['จองแล้ว', `${input.used} / ${input.limit}`, tone],
         ['คงเหลือ', `${remaining} คิว`],
         ['แพ็กเกจปัจจุบัน', plan],
       ]),
       usageBar(input.used, input.limit, tone),
-      `<div style="font-size:12px;color:#5b6b62;margin:0 0 18px;">นับเฉพาะคิวที่มีวันนัดในเดือน ${month} · คิวของเดือนถัดไปนับโควต้าแยกใหม่</div>`,
+      `<div style="font-size:12px;color:#5b6b62;margin:0 0 18px;">นับเฉพาะคิวที่มีวันนัดใน${period} · คิวของ${unit}ถัดไปนับโควต้าแยกใหม่</div>`,
       emailParagraph(consequence),
       next
         ? emailParagraph(`แพ็กเกจที่แนะนำ: <b>${escapeHtml(planLabel(next))}</b> รองรับจำนวนคิวต่อเดือนมากขึ้น ทีมงานพร้อมช่วยปรับให้ภายในวันทำการ`)
@@ -138,22 +140,22 @@ export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
         ['อีเมล', SUPPORT_CONTACT.emailSecondary],
       ]),
       emailParagraph('ขอแสดงความนับถือ<br><b>QueueBooking Team</b><br>GO Along Co., Ltd.'),
-      `<div style="font-size:12px;color:#8a978f;margin-top:8px;">อีเมลนี้ส่งอัตโนมัติเมื่อการใช้งานถึง 80%, 90% และ 100% ของโควต้า (ระดับละครั้งต่อเดือน)</div>`,
+      `<div style="font-size:12px;color:#8a978f;margin-top:8px;">อีเมลนี้ส่งอัตโนมัติเมื่อการใช้งานถึง 80%, 90% และ 100% ของโควต้า (ระดับละครั้งต่อ${unit})</div>`,
     ].join(''),
   );
 
   const text = [
-    full ? `โควต้าการจองเดือน ${month} ของร้าน ${input.shopName} ครบแล้ว` : `โควต้าการจองเดือน ${month} ของร้าน ${input.shopName} ใช้ไปแล้ว ${input.threshold}%`,
+    full ? `โควต้าการจอง${period} ของร้าน ${input.shopName} ครบแล้ว` : `โควต้าการจอง${period} ของร้าน ${input.shopName} ใช้ไปแล้ว ${input.threshold}%`,
     '',
     `เรียน คุณ${input.ownerName}`,
     '',
     `จองแล้ว: ${input.used} / ${input.limit} คิว`,
     `คงเหลือ: ${remaining} คิว`,
     `แพ็กเกจปัจจุบัน: ${plan}`,
-    `(นับเฉพาะคิวที่มีวันนัดในเดือน ${month})`,
+    `(นับเฉพาะคิวที่มีวันนัดใน${period})`,
     '',
     full
-      ? 'ลูกค้าจะไม่สามารถจองคิวที่มีวันนัดในเดือนนี้เพิ่มได้จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ'
+      ? `ลูกค้าจะไม่สามารถจองคิวที่มีวันนัดใน${unit}นี้เพิ่มได้จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ`
       : `เหลืออีก ${remaining} คิวก่อนครบโควต้า แนะนำให้ปรับแพ็กเกจก่อนโควต้าเต็ม`,
     next ? `แพ็กเกจที่แนะนำ: ${planLabel(next)}` : '',
     planUrl ? `ดูแพ็กเกจ: ${planUrl}` : '',
@@ -168,8 +170,8 @@ export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
     .join('\n');
 
   const subject = full
-    ? `[QueueBooking] โควต้าการจองเดือน ${month} ของ ${input.shopName} ครบแล้ว`
-    : `[QueueBooking] ${input.shopName} ใช้โควต้าการจองเดือน ${month} ไปแล้ว ${input.threshold}%`;
+    ? `[QueueBooking] โควต้าการจอง${period} ของ ${input.shopName} ครบแล้ว`
+    : `[QueueBooking] ${input.shopName} ใช้โควต้าการจอง${period} ไปแล้ว ${input.threshold}%`;
   return { subject, html, text };
 }
 
@@ -186,7 +188,8 @@ export type AdminQuotaEmailInput = QuotaEmailInput & {
  * upgrade conversation to have now.
  */
 export function buildAdminQuotaEmail(input: AdminQuotaEmailInput): BuiltEmail {
-  const month = quotaPeriodLabel(input.period);
+  const unit = quotaPeriodUnit(input.period);
+  const periodLabel = quotaPeriodLabel(input.period);
   const tone = toneFor(input.threshold);
   const next = nextPlanCode(input.planCode);
   const base = httpsBase(input.appUrl);
@@ -200,7 +203,7 @@ export function buildAdminQuotaEmail(input: AdminQuotaEmailInput): BuiltEmail {
 
   const rows: Array<[string, string]> = [
     ['ร้าน', `${input.shopName}${input.shopKey ? ` (${input.shopKey})` : ''}`],
-    ['การใช้งาน', `${input.used} / ${input.limit} คิว (${input.threshold}%) · เดือน ${month}`],
+    ['การใช้งาน', `${input.used} / ${input.limit} คิว (${input.threshold}%) · ${unit} ${periodLabel}`],
     ['แพ็กเกจ', `${planLabel(input.planCode)}${next ? ` → แนะนำ ${planLabel(next)}` : ''}`],
     ['เจ้าของร้าน', input.ownerName],
     ['อีเมลเจ้าของ', `${input.ownerEmail ?? '-'} · ${status[input.ownerEmailStatus]}`],
@@ -222,7 +225,7 @@ export function buildAdminQuotaEmail(input: AdminQuotaEmailInput): BuiltEmail {
       `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 18px;font-size:15px;">${table}</table>`,
       emailParagraph(
         input.threshold >= 100
-          ? 'ร้านนี้รับคิวของเดือนนี้เพิ่มไม่ได้แล้ว ควรติดต่อเจ้าของร้านวันนี้เพื่อปรับแพ็กเกจหรือเพิ่มโควต้า (override)'
+          ? `ร้านนี้รับคิวของ${unit}นี้เพิ่มไม่ได้แล้ว ควรติดต่อเจ้าของร้านวันนี้เพื่อปรับแพ็กเกจหรือเพิ่มโควต้า (override)`
           : 'ช่วงเวลาที่เหมาะกับการเสนออัปเกรด ร้านยังรับคิวได้ แต่จะเต็มในไม่ช้า',
       ),
       adminUrl ? button(adminUrl, 'เปิดหน้าแพ็กเกจร้าน', EMAIL_BRAND) : '',
@@ -238,5 +241,5 @@ export function buildAdminQuotaEmail(input: AdminQuotaEmailInput): BuiltEmail {
     adminUrl ? `หน้าแพ็กเกจร้าน: ${adminUrl}` : '',
   ].join('\n');
 
-  return { subject: `[Quota ${input.threshold}%] ${input.shopName} · ${input.used}/${input.limit} คิว (${month})`, html, text };
+  return { subject: `[Quota ${input.threshold}%] ${input.shopName} · ${input.used}/${input.limit} คิว (${periodLabel})`, html, text };
 }

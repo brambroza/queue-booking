@@ -19,7 +19,8 @@ export async function GET() {
 
     if (error) throw error;
 
-    const [state, usage] = await Promise.all([getSubscriptionState(profile.shop_id), countShopUsage(profile.shop_id)]);
+    const state = await getSubscriptionState(profile.shop_id);
+    const { quotaPeriod, ...usage } = await countShopUsage(profile.shop_id, state.quotaAnchorDay);
 
     const expiresAt = data?.expires_at ? new Date(String(data.expires_at)) : null;
     const daysRemaining =
@@ -38,6 +39,8 @@ export async function GET() {
         days_remaining: daysRemaining,
       },
       usage,
+      // Booking-quota round (inclusive days); `by_payment_cycle` false = calendar month.
+      quota_period: { ...quotaPeriod, by_payment_cycle: state.quotaAnchorDay !== null },
     });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });

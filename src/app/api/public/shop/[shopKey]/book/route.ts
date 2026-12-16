@@ -7,9 +7,9 @@ import { bookingConfirmFlex } from '@/lib/line/messages';
 import { packBookingMessages } from '@/lib/line/booking-delivery';
 import { refreshLineQuota } from '@/lib/line/quota-server';
 import { claimBookingDelivery, releaseBookingDelivery } from '@/lib/line/booking-messages-server';
-import { assertFeatureQuota, SubscriptionInactiveError, SubscriptionQuotaError } from '@/lib/subscription/enforcement';
-import { excludeFromQuota, getQuotaExcludedServiceId, monthBounds } from '@/lib/subscription/usage';
-import { quotaPeriod } from '@/lib/subscription/quota-alerts';
+import { assertQuotaForState, getSubscriptionState, SubscriptionInactiveError, SubscriptionQuotaError } from '@/lib/subscription/enforcement';
+import { excludeFromQuota, getQuotaExcludedServiceId } from '@/lib/subscription/usage';
+import { quotaBounds, quotaPeriodKey } from '@/lib/subscription/billing-cycle';
 import { safeNotifyQuotaExceeded, safeNotifyQuotaThreshold } from '@/lib/subscription/quota-alerts-server';
 import { createNotification } from '@/lib/notifications/createNotification';
 import { resolvePaymentForBooking, type PaymentBankInfo, type PaymentDeeplinkInfo } from '@/lib/payments/resolve';
@@ -269,7 +269,9 @@ async function createBooking(
     return NextResponse.json({ error: bookingWindowMessage(maxDate), code: BOOKING_WINDOW_CODE }, { status: 400 });
   }
 
-  const bounds = monthBounds(payload.booking_date);
+  // The plan decides which bookings count: its payment cycle, or the calendar month.
+  const quotaState = await getSubscriptionState(shop.id);
+  const bounds = quotaBounds(payload.booking_date, quotaState.quotaAnchorDay);
   if (!bounds) return NextResponse.json({ error: invalidFieldMessage('booking_date') }, { status: 400 });
   // null for every shop unless a super_admin excluded pickup bookings from its
   // quota; cached so a booking rush does not add reads.
@@ -299,7 +301,7 @@ async function createBooking(
   let planCode: string | null = null;
   try {
     // Each picked slot is its own booking, so the quota must have room for all.
-    const quotaState = await assertFeatureQuota(shop.id, 'bookings', (monthlyCount ?? 0) + pickedTimes.length - 1);
+    assertQuotaForState(quotaState, 'bookings', (monthlyCount ?? 0) + pickedTimes.length - 1);
     monthlyLimit = quotaState.limits.max_monthly_bookings;
     planCode = quotaState.planCode;
   } catch (quotaErr) {
@@ -978,7 +980,7 @@ async function createBooking(
       before: monthlyCount ?? 0,
       after: (monthlyCount ?? 0) + created.length,
       limit: monthlyLimit,
-      period: quotaPeriod(payload.booking_date),
+      period: quotaPeriodKey(bounds),
       planCode,
     });
   });

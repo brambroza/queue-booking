@@ -1,39 +1,50 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// `usage.ts` builds a service-role client at call time; the date helper under test never touches it.
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }));
+/** `booking_date` filters the count query was given. */
+let filters: Record<string, string> = {};
 
-import { monthBounds } from './usage';
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from: (table: string) => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        gte: (_column: string, value: string) => {
+          filters.from = value;
+          return query;
+        },
+        lte: (_column: string, value: string) => {
+          filters.to = value;
+          return query;
+        },
+        maybeSingle: async () => ({ data: null, error: null }),
+        then: (resolve: (v: unknown) => void) => resolve({ count: table === 'bookings' ? 7 : 1, error: null }),
+      };
+      return query;
+    },
+  }),
+}));
 
-describe('monthBounds', () => {
-  it('ends a 30-day month on the 30th, not an invalid 31st', () => {
-    expect(monthBounds('2026-09-21')).toEqual({ from: '2026-09-01', to: '2026-09-30' });
+import { countShopUsage } from './usage';
+
+// The calendar / payment-cycle rules themselves are tested in billing-cycle.test.ts.
+describe('countShopUsage', () => {
+  beforeEach(() => {
+    filters = {};
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-16T05:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('counts the calendar month without a payment cycle', async () => {
+    const usage = await countShopUsage('s', null);
+    expect(usage).toMatchObject({ bookings: 7, branches: 1, quotaPeriod: { from: '2026-12-01', to: '2026-12-31' } });
+    expect(filters).toEqual({ from: '2026-12-01', to: '2026-12-31' });
   });
 
-  it('ends February on the 28th in a common year', () => {
-    expect(monthBounds('2026-02-10')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
-  });
-
-  it('ends February on the 29th in a leap year', () => {
-    expect(monthBounds('2028-02-10')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
-  });
-
-  it('keeps the 31st for 31-day months and does not roll into the next year', () => {
-    expect(monthBounds('2026-12-31')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
-  });
-
-  it('works from the first day of the month', () => {
-    expect(monthBounds('2026-04-01')).toEqual({ from: '2026-04-01', to: '2026-04-30' });
-  });
-
-  it('returns null for malformed input instead of throwing', () => {
-    expect(monthBounds('')).toBeNull();
-    expect(monthBounds('2026-9-1')).toBeNull();
-    expect(monthBounds('not-a-date')).toBeNull();
-  });
-
-  it('returns null for a day that does not exist', () => {
-    expect(monthBounds('2026-02-30')).toBeNull();
-    expect(monthBounds('2026-13-01')).toBeNull();
+  it('counts the payment cycle when the shop has one', async () => {
+    const usage = await countShopUsage('s', 15);
+    expect(usage.quotaPeriod).toEqual({ from: '2026-12-15', to: '2027-01-14' });
+    expect(filters).toEqual({ from: '2026-12-15', to: '2027-01-14' });
   });
 });

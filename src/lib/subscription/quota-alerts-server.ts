@@ -13,6 +13,7 @@ import { FALLBACK_OWNER_NAME, resolveShopOwnerContact } from '@/lib/notification
 import { buildAdminQuotaEmail, buildOwnerQuotaEmail, nextPlanCode } from '@/lib/notifications/quota-emails';
 import { createUpgradeRequest } from '@/lib/subscription/upgrade-request';
 import { bangkokMonthStartIso } from '@/lib/automation/cap';
+import { quotaPeriodLabel, quotaPeriodUnit } from './billing-cycle';
 import {
   QUOTA_EXCEEDED_TYPE,
   QUOTA_NEAR_LIMIT_TYPE,
@@ -36,14 +37,14 @@ type ThresholdArgs = ShopRef & {
   before: number;
   after: number;
   limit: number | null;
-  /** `yyyy-mm` of the booking month. */
+  /** Quota round of the booking, from `quotaPeriodKey`. */
   period: string;
   /** Effective plan code, for the emails. */
   planCode?: string | null;
 };
 
 /**
- * Alert once per threshold (80 / 90 / 100 %) per quota month when a new
+ * Alert once per threshold (80 / 90 / 100 %) per quota round when a new
  * booking pushes usage across it: bell + owner LINE + owner email, then the
  * GoAlong team (email + one Sales Inbox lead per month).
  *
@@ -168,7 +169,7 @@ async function createQuotaLeadOnce(
       phone: contact.phone,
       email: contact.email,
       shopName: contact.shopName,
-      note: `ใช้คิวไปแล้ว ${args.after}/${args.limit} (${args.threshold}%) ของเดือน ${args.period} (ระบบสร้างอัตโนมัติ)`,
+      note: `ใช้คิวไปแล้ว ${args.after}/${args.limit} (${args.threshold}%) ของ${quotaPeriodUnit(args.period)} ${quotaPeriodLabel(args.period)} (ระบบสร้างอัตโนมัติ)`,
       source: 'quota_80',
       notifySales: false,
     });

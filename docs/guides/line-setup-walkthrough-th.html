@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คู่มือเชื่อมต่อ LINE OA กับ QueueBooking (ฉบับทำตามจริง)</title>
+<style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+/* Layout: cover page, then an A4 flow of numbered setup steps; each step = number, action, "ได้อะไรกลับมา", "เอาไปใส่ที่ไหนใน Portal". */
+:root{
+  --ink:#14211a; --muted:#5b6b62; --line:#dbe5de; --paper:#ffffff; --tint:#f1f7f3;
+  --brand:#0e9f5a; --brand-deep:#0a6b3d; --brand-soft:#e4f5ec;
+  --amber:#a15c07; --amber-soft:#fdf1dc; --blue:#1b5aa6; --blue-soft:#e6effa; --red:#b3261e; --red-soft:#fdecea;
+}
+@page{size:A4;margin:16mm 16mm 18mm}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:'Kanit','Sarabun','Noto Sans Thai',sans-serif;font-weight:400;color:var(--ink);font-size:11pt;line-height:1.5}
+h1,h2,h3{margin:0;font-weight:700;line-height:1.25}
+p{margin:0}
+code,.mono{font-family:ui-monospace,Menlo,monospace;font-size:9.5pt}
+.page{page-break-after:always}
+.page:last-child{page-break-after:auto}
+
+/* cover */
+.cover{height:262mm;display:flex;flex-direction:column;justify-content:space-between;padding:0}
+.cover .top{background:var(--brand-deep);color:#fff;border-radius:18px;padding:34px 34px 38px;position:relative;overflow:hidden}
+.cover .top::after{content:"";position:absolute;right:-60px;bottom:-90px;width:260px;height:260px;border-radius:50%;background:var(--brand);opacity:.45}
+.brand{font-size:12pt;letter-spacing:.04em;opacity:.9}
+.cover h1{font-size:30pt;margin-top:34px;max-width:420px;position:relative;z-index:1}
+.cover .sub{margin-top:12px;font-size:12.5pt;opacity:.92;max-width:430px;position:relative;z-index:1}
+.chips{display:flex;gap:8px;margin-top:22px;position:relative;z-index:1;flex-wrap:wrap}
+.chips span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:3px 14px;font-size:10.5pt}
+.need h2{font-size:15pt;margin-bottom:10px}
+.need ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.need li{display:flex;gap:12px;align-items:center;background:var(--tint);border-radius:10px;padding:9px 12px}
+.need li b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:10.5pt}
+.map{border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.map h2{font-size:13.5pt;margin-bottom:4px}
+.map p.s{color:var(--muted);font-size:10.5pt;margin-bottom:10px}
+.map table{width:100%;border-collapse:collapse;font-size:10.5pt}
+.map td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.map td:first-child{width:28px;color:var(--brand-deep);font-weight:700}
+.map td:nth-child(2){font-weight:700;width:150px}
+.map td:last-child{color:var(--muted)}
+.foot{display:flex;justify-content:space-between;color:var(--muted);font-size:9.5pt;border-top:1px solid var(--line);padding-top:8px}
+
+/* steps */
+.step{break-inside:auto;margin:0 0 14px;border-radius:14px;background:#fff}
+.step .head-block>header{display:flex;gap:12px;align-items:center;background:var(--brand-soft);padding:10px 16px;border-radius:14px;break-after:avoid;break-inside:avoid}
+.step .head-block>header .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700}
+.step .head-block>header h2{font-size:13.5pt}
+.step .head-block>header .where{margin-left:auto;font-size:9.5pt;color:var(--brand-deep);border:1px solid var(--brand);border-radius:999px;padding:1px 10px;white-space:nowrap}
+.step .body{padding:10px 6px 4px;display:flex;flex-direction:column;gap:7px}
+.step .body>*{break-inside:avoid}
+.step ol.acts{break-after:avoid}
+.step ol.acts{margin:0;padding-left:20px}
+.step ol.acts li{margin:2px 0}
+.url{background:var(--blue-soft);color:var(--blue);border-radius:8px;padding:6px 10px;display:inline-block;word-break:break-all}
+.get,.put,.warn{border-radius:10px;padding:8px 12px;font-size:10.5pt}
+.get{background:var(--tint);border:1px solid var(--line)}
+.get b,.put b{display:block;font-size:9.5pt;letter-spacing:.03em;margin-bottom:2px}
+.get b{color:var(--brand-deep)}
+.put{background:var(--blue-soft)}
+.put b{color:var(--blue)}
+.warn{background:var(--amber-soft);color:#6b3e03}
+table.t{width:100%;border-collapse:collapse;font-size:10.5pt;table-layout:fixed}
+table.t td.mono{font-size:8.5pt;overflow-wrap:anywhere}
+table.t th{background:var(--ink);color:#fff;text-align:left;padding:6px 10px;font-weight:700}
+table.t td{padding:6px 10px;border:1px solid var(--line);vertical-align:top}
+table.t td:first-child{font-weight:700;background:var(--tint);width:24%}
+
+/* wrap-up */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;break-inside:avoid}
+.card h3{font-size:12pt;margin-bottom:6px}
+.card.bad{border-left:5px solid var(--red);background:var(--red-soft)}
+.card ul{margin:0;padding-left:18px}
+.check{list-style:none;padding:0!important;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.check li{display:flex;gap:9px;align-items:center}
+.check li::before{content:"";flex:none;width:15px;height:15px;border:2px solid var(--brand);border-radius:4px}
+.contact{background:var(--brand-deep);color:#fff;border-radius:14px;padding:16px 20px;margin-top:14px;break-inside:avoid}
+.contact h2{font-size:14pt;margin-bottom:6px}
+.contact div{display:flex;gap:18px;flex-wrap:wrap}
+.contact p{opacity:.95}
+.sec-title{font-size:15pt;margin:2px 0 12px;color:var(--brand-deep)}
+
+/* figures: real screenshots; a missing file becomes a labelled placeholder (see script at the end) */
+.fig{break-inside:avoid;margin:2px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--tint)}
+.fig img{display:block;width:100%;max-height:96mm;object-fit:contain;object-position:top;background:#fff}
+.fig.tall img{max-height:150mm}
+.fig.phone{max-width:62mm;margin:0 auto}
+.fig.phone img{max-height:120mm}
+.fig figcaption{font-size:9.5pt;color:var(--muted);padding:5px 10px;border-top:1px solid var(--line);background:#fff;line-height:1.4}
+.fig figcaption b{color:var(--ink);font-weight:700}
+.figrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+.figrow .fig{margin:0}
+.fig .ph{min-height:42mm;display:grid;place-items:center;text-align:center;padding:10px 14px;color:var(--amber);background:var(--amber-soft);font-size:10pt;line-height:1.4}
+.fig .ph code{display:block;margin-top:4px;color:var(--ink);font-size:9pt}
+.steps-in-app{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
+.steps-in-app .fig img{max-height:48mm;object-fit:cover}
+</style>
+<style>
+.problems td:nth-child(2){color:var(--muted)}
+.ph-note{font-size:9pt;color:var(--muted);margin-top:6px}
+.head-block{break-inside:avoid}
+.head-block .body{padding-bottom:0}
+/* The cover carries more text than line-setup-guide.html: let it size to its content and keep it under one A4 page. */
+.cover{height:auto;min-height:0;gap:16px}
+.cover h1{font-size:24pt;margin-top:22px;max-width:460px}
+.cover .top{padding:26px 30px 28px}
+.cover .sub{font-size:11.5pt}
+.need li{font-size:10pt;padding:7px 11px}
+.map table{font-size:10pt}
+.map td{padding:5px 8px}
+</style>
+</head>
+<body>
+<section class="page cover">
+  <div>
+    <div class="top">
+      <div class="brand">QueueBooking · ระบบจองคิวผ่าน LINE OA</div>
+      <h1>คู่มือเชื่อมต่อ LINE OA กับ QueueBooking (ฉบับทำตามจริง)</h1>
+      <p class="sub">ทำตามทีละขั้นตามลำดับที่ทีมงานพาร้านทำจริง ใช้เวลาประมาณ 20–30 นาที ตั้งแต่เปิด Messaging API จนถึงเผยแพร่ Rich Menu</p>
+      <div class="chips"><span>LINE OA Manager</span><span>LINE Developers</span><span>Portal ตั้งค่า LINE</span><span>LIFF อัตโนมัติ</span><span>Rich Menu</span></div>
+    </div>
+    <div class="need" style="margin-top:22px">
+      <h2>สิ่งที่ต้องเตรียม</h2>
+      <ol><li><b>1</b>บัญชี LINE ของเจ้าของร้าน (ใช้ล็อกอินทั้ง OA Manager และ LINE Developers)</li><li><b>2</b>LINE Official Account (OA) ของร้าน</li><li><b>3</b>บัญชี QueueBooking สิทธิ์เจ้าของร้าน</li><li><b>4</b>คอมพิวเตอร์ + เบราว์เซอร์ (ทำบนมือถือได้แต่สลับหน้าจอลำบาก)</li></ol>
+    </div>
+  </div>
+  <div class="map">
+    <h2>สิ่งที่จะได้เมื่อทำครบ</h2>
+    <p class="s">ค่าทั้งหมดอยู่ที่ Portal → ตั้งค่า LINE หน้าเดียว ค่าที่บันทึกแล้วจะแสดงแค่ 4 ตัวท้าย</p>
+    <table><tr><td>1</td><td>Channel Access Token</td><td>ให้ระบบส่งข้อความหาลูกค้าผ่าน OA ของร้าน</td></tr><tr><td>2</td><td>Channel Secret</td><td>ให้ระบบตรวจว่าข้อความที่ LINE ส่งมาเป็นของจริง</td></tr><tr><td>3</td><td>Webhook + Use webhook</td><td>ให้ LINE ส่งข้อความของลูกค้ามาที่ระบบ (ลืมเปิดบ่อยที่สุด)</td></tr><tr><td>4</td><td>LIFF 2 ตัว (จองคิว + สมาชิก)</td><td>ระบบสร้างให้อัตโนมัติจาก LINE Login channel</td></tr><tr><td>5</td><td>Rich Menu</td><td>เมนูด้านล่างแชทที่ลูกค้ากดจองคิว</td></tr></table>
+    <p class="ph-note">ตัวอย่างในคู่มือ (SHOP-XXXXXX, 20XXXXXXXX, MyShopProvider) เป็นค่าสมมติ ใช้ค่าของร้านคุณเองจากหน้า ตั้งค่า LINE</p>
+  </div>
+  <div class="foot"><span>QueueBooking by GO Along Co., Ltd.</span><span>queuebooking.com</span></div>
+</section>
+<section class="page"><h2 class="sec-title">ส่วนที่ 1 เปิด Messaging API และตั้ง Webhook (LINE OA Manager)</h2><article class="step"><div class="head-block"><header><span class="n">1</span><h2>เข้า LINE Official Account Manager</h2><span class="where">LINE OA Manager</span></header><div class="body"><div><span class="url">https://manager.line.biz/</span></div>
+
+<ol class="acts"><li>ล็อกอินด้วยบัญชี LINE ของเจ้าของร้าน แล้วเลือก OA ของร้าน</li><li>กดปุ่ม <b>ตั้งค่า</b> (Settings) มุมขวาบน</li><li>เมนูซ้ายเลือก <b>Messaging API</b></li></ol></div></div><div class="body"><div class="warn">ถ้าหน้าขึ้นข้อความภาษาญี่ปุ่น "ファイルの読み込みに失敗しました" ให้รีเฟรชหน้าหรือเปิดลิงก์ใหม่ เป็นหน้า error ของ LINE ไม่ใช่ของระบบ</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">2</span><h2>เปิด Messaging API และตั้งชื่อ Provider</h2><span class="where">LINE OA Manager</span></header><div class="body">
+
+<ol class="acts"><li>กดปุ่มเขียว <b>Enable Messaging API</b></li><li>หน้าต่าง Select provider เลือก <b>New provider</b> ตั้งชื่อเป็นชื่อร้านต่อท้ายด้วย Provider เช่น <span class="mono">MyShopProvider</span></li><li>หน้าต่าง Privacy Policy / Terms of Use เป็นช่องไม่บังคับ กด <b>OK</b> ผ่านไปได้เลย</li></ol></div></div><div class="body"><figure class="fig "><img data-fig src="images/line/line-02-messaging-api.png" alt=""><figcaption><b>OA Manager → ตั้งค่า → Messaging API</b> เปิดแล้วสถานะขึ้น Enabled พร้อม Channel ID, Channel secret และช่อง Webhook URL</figcaption></figure>
+<div class="get"><b>ได้อะไรกลับมา</b>สถานะ Enabled, Channel ID (10 หลัก), Channel secret และช่อง Webhook URL ว่าง ๆ</div>
+<div class="warn">ร้านที่มี Provider อยู่แล้ว (เคยทำ LINE Login หรือบริการอื่น) เลือก Provider เดิมได้ แต่ขั้นที่ 7 ต้องสร้าง LINE Login channel ใน Provider เดียวกันนี้</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">3</span><h2>วาง Webhook URL ของร้าน</h2><span class="where">Portal + LINE OA Manager</span></header><div class="body"><div><span class="url">https://queuebooking.com/api/line/webhook/SHOP-XXXXXX</span></div>
+
+<ol class="acts"><li>เปิด Portal → <b>ตั้งค่า LINE</b> คัดลอก Webhook URL ของร้าน (ลงท้ายด้วยรหัสร้าน SHOP-XXXXXX ของร้านคุณเอง)</li><li>กลับมาที่ OA Manager → Messaging API วางในช่อง <b>Webhook URL</b> แล้วกด <b>Save</b></li></ol></div></div><div class="body"><figure class="fig "><img data-fig src="images/line/line-06-webhook.png" alt=""><figcaption><b>OA Manager → ตั้งค่า → Messaging API</b> ช่อง Webhook URL ต้องขึ้นต้นด้วย https:// แล้วกด Save</figcaption></figure>
+<p><b>Note:</b> ทางลัด: ถ้าทำขั้นที่ 5 (บันทึก Token) ก่อน หน้า ตั้งค่า LINE มีปุ่ม "ตั้งค่า Webhook ให้อัตโนมัติ" ระบบจะตั้ง URL ให้เองและทดสอบให้ แต่สวิตช์ Use webhook ในขั้นที่ 6 ยังต้องเปิดเองอยู่ดี</p></div></article></section>
+<section class="page"><h2 class="sec-title">ส่วนที่ 2 นำ Token และ Secret มาใส่ระบบ (LINE Developers + Portal)</h2><article class="step"><div class="head-block"><header><span class="n">4</span><h2>ออก Channel Access Token</h2><span class="where">LINE Developers Console</span></header><div class="body"><div><span class="url">https://developers.line.biz/console/</span></div>
+
+<ol class="acts"><li>ในหน้า Messaging API ของ OA Manager เลื่อนลงล่างสุด กดลิงก์ <b>LINE Developers Console</b></li><li>เลือก Provider ของร้าน แล้วคลิกการ์ด channel ของ OA (มีป้าย Messaging API)</li><li>แท็บ <b>Messaging API</b> เลื่อนลงท้ายสุดถึงหัวข้อ <b>Channel access token (long-lived)</b> กด <b>Issue</b> แล้วกดคัดลอก</li></ol></div></div><div class="body"><figure class="fig "><img data-fig src="images/line/line-05-access-token.png" alt=""><figcaption><b>Developers Console → Messaging API</b> กด Issue ครั้งแรก ได้ token ยาวประมาณ 170 ตัวอักษร</figcaption></figure>
+<div class="put"><b>นำไปใส่ใน Portal</b>ตั้งค่า LINE → ช่อง <b>LINE Channel Access Token</b></div>
+<div class="warn">กด Issue ซ้ำ = token เดิมใช้ไม่ได้ทันที ต้องเอาตัวใหม่มาวางในระบบด้วย</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">5</span><h2>คัดลอก Channel Secret แล้วบันทึก</h2><span class="where">LINE Developers Console + Portal</span></header><div class="body">
+
+<ol class="acts"><li>แท็บ <b>Basic settings</b> ของ channel เดียวกัน เลื่อนลงถึง <b>Channel secret</b> (32 ตัวอักษร) กดคัดลอก</li><li>วางใน Portal → ตั้งค่า LINE → ช่อง <b>LINE Channel Secret</b></li><li>กด <b>บันทึก</b> ระบบจะทดสอบการเชื่อมต่อและแสดงผลเป็น 3 บรรทัด</li></ol></div></div><div class="body"><table class="t"><tr><th>ผลหลังบันทึก</th><th>ความหมาย</th></tr><tr><td>✓ เชื่อมต่อ OA สำเร็จ</td><td>Token ใช้ได้ ระบบเห็นชื่อ OA ของร้าน</td></tr><tr><td>✕ Channel Secret ไม่ตรง (401)</td><td>คัดลอก secret จาก channel ผิดตัว ตรวจว่ามาจาก channel ที่มีป้าย Messaging API ไม่ใช่ LINE Login</td></tr><tr><td>✕ ยังไม่ได้เปิด Use webhook</td><td>ไปทำขั้นที่ 6</td></tr></table>
+<div class="figrow"><figure class="fig "><img data-fig src="images/line/line-04-channel-secret.png" alt=""><figcaption><b>Basic settings</b> Channel secret อยู่ด้านล่างของแท็บนี้</figcaption></figure><figure class="fig "><img data-fig src="../../public/images/product/guide/guide-line-settings.webp" alt=""><figcaption><b>Portal → ตั้งค่า LINE</b> ช่อง Token, Secret และ LIFF ID ค่าที่บันทึกแล้วแสดง 4 ตัวท้าย</figcaption></figure></div>
+<div class="warn">Token และ Secret คือรหัสผ่านของ OA ส่งให้ทีมงานทางแชทส่วนตัวเท่านั้น ห้ามโพสต์ในกลุ่ม และลบข้อความทิ้งหลังใส่ระบบแล้ว</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">6</span><h2>เปิดสวิตช์ Use webhook (ขั้นที่ร้านลืมบ่อยที่สุด)</h2><span class="where">LINE Developers Console + OA Manager</span></header><div class="body">
+<p>การวาง URL ในขั้นที่ 3 แค่บอก LINE ว่าจะส่งไปที่ไหน ยังไม่ได้สั่งให้ส่ง ถ้าสวิตช์นี้ปิด บอทจะไม่ตอบ ปุ่มยกเลิกคิวบนการ์ดไม่ทำงาน และระบบต้องใช้โควตาส่งข้อความมากขึ้น</p>
+<ol class="acts"><li>Developers Console → channel ของ OA → แท็บ <b>Messaging API</b> → หัวข้อ <b>Webhook settings</b></li><li>เปิด <b>Use webhook</b> ให้เป็นสีเขียว</li><li>กด <b>Verify</b> ข้าง Webhook URL ต้องขึ้น <b>Success</b></li><li>OA Manager → ตั้งค่า → <b>Response settings</b> ตั้งตามตาราง</li></ol></div></div><div class="body"><table class="t"><tr><th>หัวข้อใน Response settings</th><th>ตั้งเป็น</th></tr><tr><td>Chat</td><td>เปิด</td></tr><tr><td>Webhook</td><td>เปิด</td></tr><tr><td>Auto-response messages (ตอบกลับอัตโนมัติ)</td><td>ปิด</td></tr><tr><td>Greeting message (ทักทายเพื่อนใหม่)</td><td>เปิดได้ ไม่ชนกับระบบ</td></tr></table>
+<figure class="fig "><img data-fig src="images/line/line-07-response-settings.png" alt=""><figcaption><b>OA Manager → ตั้งค่า → Response settings</b> เปิด Chat + Webhook ปิดตอบกลับอัตโนมัติ</figcaption></figure>
+<div class="get"><b>ตรวจว่าเปิดแล้วจริง</b>พิมพ์ "จองคิว" ใส่ OA ของร้าน ถ้าบอทตอบกลับ = webhook ทำงาน; หน้า Portal ตั้งค่า LINE ก็บอกสถานะ Use webhook ให้</div></div></article></section>
+<section class="page"><h2 class="sec-title">ส่วนที่ 3 สร้าง LIFF อัตโนมัติ และ Rich Menu</h2><article class="step"><div class="head-block"><header><span class="n">7</span><h2>สร้าง LINE Login channel</h2><span class="where">LINE Developers Console</span></header><div class="body">
+
+<ol class="acts"><li>กดชื่อ Provider ด้านบน (breadcrumb) กลับมาหน้ารายการ channel</li><li>คลิกการ์ด <b>Create a new channel</b> แล้วเลือก <b>LINE Login</b></li></ol></div></div><div class="body"><table class="t"><tr><th>ช่อง</th><th>ใส่ค่า</th></tr><tr><td>Region to provide the service</td><td>Thailand</td></tr><tr><td>Company or owner's country or region</td><td>Thailand</td></tr><tr><td>Channel name</td><td>ชื่อร้าน (ลูกค้าเห็นตอนขอสิทธิ์)</td></tr><tr><td>Channel description</td><td>คำอธิบายสั้น ๆ เช่น "จองคิวร้าน…"</td></tr><tr><td>App types</td><td>ติ๊ก Web app (ติ๊ก Mobile app ด้วยก็ได้)</td></tr><tr><td>Email address</td><td>อีเมลร้าน</td></tr></table>
+<div class="get"><b>กด Create</b>ได้ LINE Login channel ใหม่ สถานะมุมบนเป็น Developing</div>
+<div class="warn">ต้องอยู่ใน <b>Provider เดียวกับ OA</b> เท่านั้น ถ้าคนละ Provider LINE จะให้รหัสลูกค้าคนละชุด ระบบจะส่งข้อความหาลูกค้าไม่ถึง</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">8</span><h2>เปลี่ยนสถานะเป็น Published</h2><span class="where">LINE Developers Console</span></header><div class="body">
+
+<ol class="acts"><li>ในหน้า LINE Login channel ที่เพิ่งสร้าง กดป้าย <b>Developing</b> ด้านบน แล้วยืนยันให้เป็น <b>Published</b></li><li>(แนะนำ) แท็บ Basic settings → <b>Linked LINE Official Account</b> เลือก OA ของร้าน เพื่อให้ปุ่มเพิ่มเพื่อนใน LIFF ทำงาน</li></ol></div></div><div class="body"><div class="warn">ถ้ายังเป็น Developing ลูกค้าทั่วไปเปิดหน้าจองไม่ได้ เปิดได้เฉพาะบัญชีที่เป็น Admin/Tester ของ channel</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">9</span><h2>ให้ระบบสร้าง LIFF อัตโนมัติ</h2><span class="where">LINE Developers Console + Portal</span></header><div class="body">
+
+<ol class="acts"><li>แท็บ Basic settings ของ LINE Login channel คัดลอก <b>Channel ID</b> (10 หลัก เช่น 20XXXXXXXX)</li><li>Portal → ตั้งค่า LINE → การ์ด <b>สร้าง LIFF อัตโนมัติ (จองคิว + สมาชิก)</b> วางในช่อง <b>LINE Login Channel ID</b></li><li>กลับไปเลื่อนลงที่ <b>Channel secret</b> ของ LINE Login channel (ตัวนี้ไม่ใช่ตัวเดียวกับขั้นที่ 5) คัดลอกมาวางช่อง <b>LINE Login Channel Secret</b></li><li>กดปุ่มเขียว <b>สร้าง LIFF ให้อัตโนมัติ</b></li></ol></div></div><div class="body"><div class="get"><b>ผลที่ถูกต้อง</b>ขึ้นบรรทัดเขียว "✓ จองคิว: 20XXXXXXXX-xxxxxxxx · สมาชิก: 20XXXXXXXX-xxxxxxxx (สร้างใหม่ 2 ตัว)" และช่อง LIFF ID ทั้งสองในฟอร์มถูกเติมให้เอง</div>
+<p><b>Note:</b> ระบบสร้าง LIFF 2 ตัวพร้อม endpoint, scope (profile, openid) และ Bot link ให้ครบ ไม่เก็บ Channel Secret ของ LINE Login ไว้ กดซ้ำได้ ถ้ามี LIFF อยู่แล้วระบบจะใช้ของเดิม</p></div></article>
+<article class="step"><div class="head-block"><header><span class="n">10</span><h2>สร้างและเผยแพร่ Rich Menu</h2><span class="where">Portal</span></header><div class="body">
+
+<ol class="acts"><li>เมนู <b>LINE & การสื่อสาร → สร้าง Rich Menu</b></li><li>เลือกประเภทธุรกิจและแบบเมนู ระบบจัดปุ่ม ไอคอน และข้อความภาษาไทยให้</li><li>กด <b>บันทึก</b> → <b>บันทึกรูปลงระบบ</b> → <b>เผยแพร่ไป LINE</b></li></ol></div></div><div class="body"><figure class="fig "><img data-fig src="../../public/images/product/portal-rich-menu.webp" alt=""><figcaption><b>Portal → สร้าง Rich Menu</b> เลือกประเภทธุรกิจ ดูตัวอย่างบนมือถือ แล้วเผยแพร่</figcaption></figure>
+<div class="get"><b>ผลที่ได้</b>เมนู จองคิว / คิวของฉัน / ติดต่อร้าน ขึ้นด้านล่างแชท OA ของร้านภายในไม่กี่วินาที</div>
+<div class="warn">ร้านที่เคยสร้าง Rich Menu ใน OA Manager ไว้แล้ว: เมนูที่เผยแพร่จากระบบจะแสดงแทนของเดิมอัตโนมัติ ไม่ต้องลบก่อน แต่เมนูจากระบบจะไม่โผล่ในหน้า OA Manager ให้จัดการจาก Portal</div>
+<div class="warn">ต้องมี LIFF ID (ขั้นที่ 9) ก่อน ปุ่มเผยแพร่จึงจะกดได้</div></div></article>
+<article class="step"><div class="head-block"><header><span class="n">11</span><h2>ทดสอบด้วยตัวเอง</h2><span class="where">LINE + Portal</span></header><div class="body">
+
+<ol class="acts"><li>เพิ่ม OA ของร้านเป็นเพื่อนด้วยมือถือของตัวเอง</li><li>พิมพ์ "จองคิว" ในแชท บอทต้องตอบกลับ (พิสูจน์ว่า webhook เปิด)</li><li>กดเมนู <b>จองคิว</b> เลือกสาขา บริการ วันเวลา แล้วยืนยัน ต้องได้การ์ดยืนยันคิวในแชท</li><li>เปิด Portal → <b>การจอง</b> เห็นคิวที่เพิ่งจอง ลองกด <b>เรียกคิว</b> มือถือต้องได้ข้อความ "ถึงคิวของคุณแล้ว"</li></ol></div></div><div class="body"><div class="get"><b>เสร็จสมบูรณ์</b>แดชบอร์ดขึ้น 5/5 และร้านพร้อมรับคิวจากลูกค้าจริง</div></div></article></section>
+<section class="page">
+  <h2 class="sec-title">ตรวจสอบก่อนปิดงาน + ปัญหาที่พบบ่อย</h2>
+  <div class="card"><h3>เช็กลิสต์</h3><ul class="check"><li>Token บันทึกแล้ว ขึ้น ✓ เชื่อมต่อ OA</li><li>Secret ตรง (ไม่ขึ้น 401)</li><li>Webhook URL ชี้มาที่ระบบ</li><li>Use webhook เปิด + Verify Success</li><li>Response settings ปิดตอบกลับอัตโนมัติ</li><li>LINE Login channel เป็น Published</li><li>LIFF ID ครบ 2 ช่อง</li><li>Rich Menu เผยแพร่แล้ว</li><li>พิมพ์ "จองคิว" แล้วบอทตอบ</li><li>จองทดสอบแล้วเห็นใน Portal</li></ul></div>
+  <div class="card bad" style="margin-top:12px"><h3>อาการ → สาเหตุ → วิธีแก้</h3>
+    <table class="t problems"><tr><td>บอทเงียบ พิมพ์อะไรก็ไม่ตอบ</td><td>Use webhook ยังปิด หรือ Response settings เป็นตอบกลับอัตโนมัติ</td><td>ทำขั้นที่ 6 ใหม่ แล้วกด Verify</td></tr><tr><td>ลูกค้าจองได้ แต่ไม่ได้การ์ดยืนยันใน LINE</td><td>LINE Login channel อยู่คนละ Provider กับ OA</td><td>สร้าง LINE Login channel ใหม่ใน Provider ของ OA แล้วทำขั้นที่ 9 ซ้ำ</td></tr><tr><td>Portal ขึ้น Channel Secret ไม่ตรง (401)</td><td>คัดลอก secret จาก LINE Login channel มาใส่ช่องของ Messaging API</td><td>ใช้ secret จาก channel ที่มีป้าย Messaging API (ขั้นที่ 5)</td></tr><tr><td>Portal ขึ้น Token ไม่ถูกต้อง (401)</td><td>กด Issue ซ้ำแล้ว token เก่าถูกยกเลิก</td><td>คัดลอก token ล่าสุดมาวางแล้วบันทึกใหม่</td></tr><tr><td>เปิดลิงก์แล้วขึ้น "กรุณาเปิดหน้านี้ผ่าน LINE"</td><td>เปิดด้วยเบราว์เซอร์ธรรมดา ไม่ใช่จากในแอป LINE</td><td>เปิดจาก Rich Menu หรือลิงก์ liff.line.me ในแชทเท่านั้น</td></tr><tr><td>ลูกค้าทั่วไปเปิดหน้าจองไม่ได้ แต่เจ้าของร้านเปิดได้</td><td>LINE Login channel ยังเป็น Developing</td><td>เปลี่ยนเป็น Published (ขั้นที่ 8)</td></tr></table>
+  </div>
+  <div class="contact"><h2>ติดต่อทีมงาน</h2><div><p>LINE OA: @queuebooking</p><p>เว็บไซต์: queuebooking.com</p><p>เวลาทำการ จ–ศ 09:00–18:00 (ระบบล่ม 24 ชม.)</p></div></div>
+</section>
+<script>
+// A screenshot that is not on disk becomes a labelled placeholder instead of a broken image.
+document.querySelectorAll('img[data-fig]').forEach((img) => {
+  img.addEventListener('error', () => {
+    const ph = document.createElement('div');
+    ph.className = 'ph';
+    ph.innerHTML = 'รอภาพ<code>' + img.getAttribute('src') + '</code>';
+    img.replaceWith(ph);
+  });
+});
+</script>
+</body>
+</html>

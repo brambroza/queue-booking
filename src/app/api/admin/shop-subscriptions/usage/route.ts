@@ -19,15 +19,16 @@ export async function GET(req: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
 
     const shopId = parsed.data.shop_id;
-    const [usage, state, daily] = await Promise.all([
-      countShopUsage(shopId),
-      getSubscriptionState(shopId),
+    const state = await getSubscriptionState(shopId);
+    const [{ quotaPeriod, ...usage }, daily] = await Promise.all([
+      countShopUsage(shopId, state.quotaAnchorDay),
       getDailyBookingUsage(shopId),
     ]);
 
     return NextResponse.json({
       data: {
         usage,
+        quota_period: { ...quotaPeriod, by_payment_cycle: state.quotaAnchorDay !== null },
         daily,
         effective: {
           plan_code: state.planCode,

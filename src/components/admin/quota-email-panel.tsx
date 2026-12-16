@@ -143,7 +143,7 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
 
       {preview ? (
         <p className="mb-2 text-xs" style={{ color: 'var(--muted)' }}>
-          ตัวเลขในตัวอย่าง {preview.sample_numbers.used}/{preview.sample_numbers.limit} คิว · ใช้จริงเดือนนี้ {preview.real_usage}/
+          ตัวเลขในตัวอย่าง {preview.sample_numbers.used}/{preview.sample_numbers.limit} คิว · ใช้จริงรอบนี้ {preview.real_usage}/
           {preview.real_limit ?? 'ไม่จำกัด'}
           {preview.real_limit === null ? ' (ใช้ 100 คิวเป็นตัวอย่าง)' : ''}
         </p>

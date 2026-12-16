@@ -4,8 +4,6 @@ import {
   crossedQuotaThreshold,
   ownerQuotaLineText,
   quotaExceededText,
-  quotaPeriod,
-  quotaPeriodLabel,
   quotaThresholdText,
   thresholdCount,
 } from './quota-alerts';
@@ -44,20 +42,18 @@ describe('crossedQuotaThreshold', () => {
   });
 });
 
-describe('period', () => {
-  it('uses the booking month', () => {
-    expect(quotaPeriod('2026-11-30')).toBe('2026-11');
-    expect(quotaPeriodLabel('2026-11')).toBe('พ.ย. 2569');
-    expect(quotaPeriodLabel('bad')).toBe('bad');
-  });
-});
-
 describe('texts', () => {
   it('threshold wording', () => {
     const t80 = quotaThresholdText({ threshold: 80, used: 40, limit: 50, period: '2026-11' });
     expect(t80.title).toContain('80%');
     expect(t80.message).toContain('เหลืออีก 10 คิว');
     expect(quotaThresholdText({ threshold: 100, used: 50, limit: 50, period: '2026-11' }).title).toContain('เต็มแล้ว');
+  });
+
+  it('names the payment cycle instead of a month', () => {
+    const t = quotaThresholdText({ threshold: 100, used: 50, limit: 50, period: '2026-12-15_2027-01-14' });
+    expect(t.title).toBe('โควต้าการจองรอบ 15 ธ.ค. 2569 – 14 ม.ค. 2570 เต็มแล้ว');
+    expect(t.message).toContain('คิวของรอบนี้');
   });
 
   it('refusal wording by source', () => {

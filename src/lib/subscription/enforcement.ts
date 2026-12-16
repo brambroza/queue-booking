@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import { quotaAnchorDay } from '@/lib/subscription/billing-cycle';
 
 export type FeatureKey = 'branches' | 'services' | 'staff' | 'resources' | 'bookings';
 
@@ -19,6 +20,8 @@ export type SubscriptionState = {
   downgraded: boolean;
   planCode: string | null;
   limits: Limits;
+  /** Day of the month the booking quota restarts (payment cycle); null = calendar month. */
+  quotaAnchorDay: number | null;
 };
 
 const FEATURE_LABEL_TH: Record<FeatureKey, string> = {
@@ -140,12 +143,15 @@ async function getShopSubscriptionState(shopId: string): Promise<SubscriptionSta
       downgraded: false,
       planCode: FREE_PLAN_CODE,
       limits: await getFreePlanLimits(),
+      quotaAnchorDay: null,
     };
   }
 
   const plan = (sub.subscription_plans as PlanLimitRow | null) ?? null;
   const planLimits = planToLimits(plan);
   const planCode = (sub.plan_code as string | null) ?? plan?.code ?? FREE_PLAN_CODE;
+
+  const anchorDay = quotaAnchorDay(planCode, sub.expires_at as string | null);
 
   const expiresAt = sub.expires_at ? new Date(String(sub.expires_at)) : null;
   const expired = Boolean(expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() < Date.now());
@@ -159,6 +165,7 @@ async function getShopSubscriptionState(shopId: string): Promise<SubscriptionSta
       downgraded: true,
       planCode: FREE_PLAN_CODE,
       limits: await getFreePlanLimits(),
+      quotaAnchorDay: anchorDay,
     };
   }
 
@@ -166,6 +173,7 @@ async function getShopSubscriptionState(shopId: string): Promise<SubscriptionSta
     active: Boolean(sub.is_active),
     downgraded: false,
     planCode,
+    quotaAnchorDay: anchorDay,
     limits: {
       max_branches: toNullableInt(sub.max_branches_override) ?? planLimits.max_branches,
       max_services: toNullableInt(sub.max_services_override) ?? planLimits.max_services,
@@ -197,16 +205,27 @@ export async function assertShopSubscriptionActive(shopId: string): Promise<Subs
   return sub;
 }
 
+/**
+ * Quota check against a state the caller already loaded. The booking routes
+ * need the state first (its quota round decides which bookings to count), and
+ * a booking rush must not pay for reading it twice.
+ *
+ * @throws SubscriptionInactiveError | SubscriptionQuotaError
+ */
+export function assertQuotaForState(sub: SubscriptionState, feature: FeatureKey, currentCount: number): void {
+  if (!sub.active) throw new SubscriptionInactiveError();
+  const limit = getLimitForFeature(sub.limits, feature);
+  if (limit !== null && currentCount >= limit) {
+    throw new SubscriptionQuotaError(feature, limit, sub.planCode);
+  }
+}
+
 export async function assertFeatureQuota(
   shopId: string,
   feature: FeatureKey,
   currentCount: number
 ): Promise<SubscriptionState> {
-  const sub = await assertShopSubscriptionActive(shopId);
-  const limit = getLimitForFeature(sub.limits, feature);
-  if (limit === null) return sub;
-  if (currentCount >= limit) {
-    throw new SubscriptionQuotaError(feature, limit, sub.planCode);
-  }
+  const sub = await getShopSubscriptionState(shopId);
+  assertQuotaForState(sub, feature, currentCount);
   return sub;
 }

@@ -13,6 +13,8 @@ import { SETUP_STEP_LABEL_TH, type SetupStatus } from '@/lib/onboarding/status';
 import { PlatformOaSetup, ShopLineCell, ShopLinePanel, useShopLineStatuses } from '@/components/admin/shop-line-link';
 import { QuotaEmailPanel } from '@/components/admin/quota-email-panel';
 import { ShopAddonsPanel } from '@/components/admin/shop-addons-panel';
+import { quotaAnchorDay, quotaBounds, quotaRangeLabel } from '@/lib/subscription/billing-cycle';
+import { getTodayISOInBangkok } from '@/lib/utils/date-format';
 
 /** Plan code every shop falls back to. Mirrors FREE_PLAN_CODE in src/lib/subscription/enforcement.ts */
 const FREE_PLAN_CODE = 'starter';
@@ -164,6 +166,7 @@ type DailyUsage = {
 
 type UsageResponse = {
   usage: ShopUsage;
+  quota_period?: { from: string; to: string; by_payment_cycle: boolean };
   daily?: DailyUsage | null;
   effective: { plan_code: string | null; limits: PlanLimits; active: boolean; downgraded: boolean };
 };
@@ -843,6 +846,13 @@ export function ShopSubscriptionsCrud() {
     void load();
   }
 
+  // Live preview: the expiry date also decides when the booking quota restarts.
+  const draftAnchor = quotaAnchorDay(selectedPlan?.code ?? FREE_PLAN_CODE, draft.expires_at ? `${String(draft.expires_at)}T23:59:59+07:00` : null);
+  const draftRound = draftAnchor === null ? null : quotaBounds(getTodayISOInBangkok(), draftAnchor);
+  const expiryHint = draftRound
+    ? `วันสุดท้ายที่ชำระเงินไว้ · โควต้าคิวตัดรอบตามวันนี้: ${quotaRangeLabel(draftRound)}`
+    : 'ใส่วันสุดท้ายที่ชำระเงินไว้ · ปล่อยว่าง หรือ Starter = ตัดโควต้าคิวตามเดือนปฏิทิน';
+
   const editingSub = editing ? subMap.get(editing.id) : undefined;
   const editingAccount = resolveAccountState(editing ? ownerMap.get(editing.id) : undefined);
 
@@ -1120,6 +1130,9 @@ export function ShopSubscriptionsCrud() {
                     สิทธิ์ที่มีผลตอนนี้: {usage.effective.plan_code ?? '-'}
                     {usage.effective.downgraded ? ' (หมดอายุ — ใช้สิทธิ์ฟรี)' : ''}
                     {usage.effective.active ? '' : ' • ถูกระงับ'}
+                    {usage.quota_period
+                      ? ` • โควต้าคิวรอบนี้ ${quotaRangeLabel(usage.quota_period)}${usage.quota_period.by_payment_cycle ? '' : ' (เดือนปฏิทิน)'}`
+                      : ''}
                   </p>
                 </div>
               ) : (
@@ -1183,7 +1196,7 @@ export function ShopSubscriptionsCrud() {
                 </select>
               </Field>
 
-              <Field label="วันหมดอายุ" hint="ปล่อยว่าง = ไม่มีวันหมดอายุ">
+              <Field label="วันหมดอายุ" hint={expiryHint}>
                 <input
                   className="input"
                   type="date"

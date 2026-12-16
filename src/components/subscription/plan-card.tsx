@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { quotaRangeLabel } from '@/lib/subscription/billing-cycle';
 import { useUpgrade, type UpgradeSource } from '@/components/subscription/upgrade-provider';
 
 type Limits = {
@@ -34,13 +35,14 @@ type CurrentSubscription = {
     days_remaining: number | null;
   };
   usage?: Usage;
+  quota_period?: { from: string; to: string; by_payment_cycle: boolean };
 };
 
 const ROWS: Array<{ label: string; usageKey: keyof Usage; limitKey: keyof Limits }> = [
   { label: 'สาขา', usageKey: 'branches', limitKey: 'max_branches' },
   { label: 'บริการ', usageKey: 'services', limitKey: 'max_services' },
   { label: 'พนักงาน', usageKey: 'staff', limitKey: 'max_staff' },
-  { label: 'คิวเดือนนี้', usageKey: 'bookings', limitKey: 'max_monthly_bookings' },
+  { label: 'คิวรอบนี้', usageKey: 'bookings', limitKey: 'max_monthly_bookings' },
 ];
 
 /**
@@ -142,6 +144,12 @@ export function PlanCard({ source = 'settings' }: { source?: UpgradeSource }) {
               </div>
             );
           })}
+          {state?.quota_period ? (
+            <p className="text-xs sm:col-span-2" style={{ color: 'var(--muted)' }}>
+              โควต้าคิวนับตามวันนัด รอบนี้ {quotaRangeLabel(state.quota_period)}
+              {state.quota_period.by_payment_cycle ? ' (ตามรอบชำระเงิน)' : ''}
+            </p>
+          ) : null}
         </div>
       )}
     </div>

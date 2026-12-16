@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>QueueBooking LINE OA profile image</title>
+<style>
+  /* Same mark as .brandMark in src/components/public/landing-page.module.css, scaled by --u (1u = 1px on the site). */
+  @font-face { font-family: 'Kanit'; font-weight: 700; src: url('../../../public/fonts/Kanit-Bold.ttf'); }
+  :root { --green: #0eaa5c; --ink: #111714; }
+  html, body { margin: 0; }
+  body { width: 640px; height: 640px; display: grid; place-items: center; background: #fff; font-family: 'Kanit', sans-serif; }
+  body.green { background: var(--green); --ring: #fff; }
+  .stack { display: grid; justify-items: center; gap: 34px; }
+  .mark { --ring: var(--green); position: relative; box-sizing: border-box; width: calc(31 * var(--u)); height: calc(31 * var(--u)); border: calc(7 * var(--u)) solid var(--ring); border-radius: 50%; }
+  body.green .mark { --ring: #fff; }
+  .mark::after { content: ''; position: absolute; right: calc(-5 * var(--u)); bottom: calc(-5 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); background: var(--ring); clip-path: polygon(0 0, 100% 100%, 0 78%); }
+  .word { font-size: 74px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
+  .word strong { color: var(--green); font-weight: 700; }
+  body.full { --u: 7.2px; }
+  body.mark-only { --u: 11.5px; }
+  body.mark-only .word { display: none; }
+</style>
+</head>
+<body>
+  <div class="stack">
+    <span class="mark"></span>
+    <span class="word"><strong>Queue</strong>Booking</span>
+  </div>
+<script>document.body.className = new URLSearchParams(location.search).get('v') || 'full';</script>
+</body>
+</html>
