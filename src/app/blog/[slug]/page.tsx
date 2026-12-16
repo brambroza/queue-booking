@@ -91,6 +91,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<Param
     keywords: post.keywords.join(', '),
     articleSection: post.category,
     ...(images.length ? { image: images.map((img) => `${appUrl}${img.src}`) } : {}),
+    ...(post.sources?.length ? { citation: post.sources.map((source) => source.url) } : {}),
     author: {
       '@type': 'Organization',
       name: 'QueueBooking LINE',
@@ -262,6 +263,19 @@ export default async function BlogDetailPage({ params }: { params: Promise<Param
                 </Box>
               ))}
             </Stack>
+          </Box>
+        ) : null}
+
+        {post.sources?.length ? (
+          <Box sx={{ mt: 5 }}>
+            <Typography variant="h6" component="h2" fontWeight={700}>แหล่งอ้างอิง</Typography>
+            <Box component="ul" sx={{ mt: 1, mb: 0, pl: 3 }}>
+              {post.sources.map((source) => (
+                <li key={source.url}>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>{source.label}</a>
+                </li>
+              ))}
+            </Box>
           </Box>
         ) : null}
 
