@@ -49,10 +49,10 @@ function quickPostback(label: string, data: string): QuickItem {
  * moves to the front when the bot failed to answer twice in a row.
  *
  * @param extra - Context buttons placed first.
- * @param opts.humanFirst - Put "คุยกับคน" before the other main buttons.
+ * @param opts.humanFirst - Put "ติดต่อเจ้าหน้าที่" before the other main buttons.
  */
 export function mainQuickReply(extra: QuickItem[] = [], opts: { humanFirst?: boolean } = {}): { items: QuickItem[] } {
-  const human = quickPostback('คุยกับคน', postback.human());
+  const human = quickPostback('ติดต่อเจ้าหน้าที่', postback.human());
   const main = [
     quickPostback('ราคา', postback.pricing()),
     quickPostback('ทดลองใช้', postback.trial()),
@@ -396,7 +396,7 @@ export function diagnosisMessages(d: Diagnosis, linkId?: string | null): LineMes
 
 /** The check could not run (shop not found, database error). */
 export function checkFailedMessages(): LineMessage[] {
-  return [text('ตรวจการตั้งค่าไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง หรือกดคุยกับคน', mainQuickReply([], { humanFirst: true }))];
+  return [text('ตรวจการตั้งค่าไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง หรือกดติดต่อเจ้าหน้าที่', mainQuickReply([], { humanFirst: true }))];
 }
 
 const BACK_TO_BOT = { items: [quickPostback('กลับไปคุยกับบอท', postback.bot())] };
@@ -430,8 +430,8 @@ export function secretWarningMessages(links: BotLinks): LineMessage[] {
  */
 export function unknownMessages(offerHuman: boolean): LineMessage[] {
   return offerHuman
-    ? [text('ขออภัยค่ะ ยังตอบเรื่องนี้ไม่ได้ กดคุยกับคนเพื่อส่งเรื่องให้ทีมงานได้เลย', mainQuickReply([], { humanFirst: true }))]
-    : [text('ยังตอบเรื่องนี้ไม่ได้ เลือกหัวข้อด้านล่าง หรือกดคุยกับคน', mainQuickReply())];
+    ? [text('ขออภัยค่ะ ยังตอบเรื่องนี้ไม่ได้ กดติดต่อเจ้าหน้าที่เพื่อส่งเรื่องให้ทีมงานได้เลย', mainQuickReply([], { humanFirst: true }))]
+    : [text('ยังตอบเรื่องนี้ไม่ได้ เลือกหัวข้อด้านล่าง หรือกดติดต่อเจ้าหน้าที่', mainQuickReply())];
 }
 
 /**

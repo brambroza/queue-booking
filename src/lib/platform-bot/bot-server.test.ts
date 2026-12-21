@@ -163,7 +163,7 @@ describe('handlePlatformBotEvent', () => {
     expect(t.replied()).toContain('ส่งเรื่องให้ทีมงานแล้ว');
     expect(t.tables.platform_line_users?.[0]).toMatchObject({ mode: 'human' });
     expect(t.sendEmail).toHaveBeenCalledTimes(1);
-    expect(t.sendEmail.mock.calls[0][0].subject).toContain('[LINE OA] ขอคุยกับคน');
+    expect(t.sendEmail.mock.calls[0][0].subject).toContain('[LINE OA] ขอติดต่อเจ้าหน้าที่');
     expect(t.tables.upgrade_requests?.[0]).toMatchObject({ source: 'line_oa' });
 
     const second = await t.send(message('ราคาเท่าไหร่'));

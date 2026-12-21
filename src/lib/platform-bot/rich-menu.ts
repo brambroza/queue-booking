@@ -23,7 +23,7 @@ export const PLATFORM_RICH_MENU_BUTTONS: ReadonlyArray<{ key: string; label: str
   { key: 'pricing', label: 'ราคา', hint: 'ดูแพ็กเกจทั้งหมด', data: postback.pricing(true) },
   { key: 'trial', label: 'ทดลองใช้', hint: 'เริ่มฟรี ไม่มีวันหมดอายุ', data: postback.trial(true) },
   { key: 'line_setup', label: 'วิธีเชื่อม LINE', hint: '6 ขั้นตอน + ตรวจร้านให้', data: postback.lineSetup(true) },
-  { key: 'human', label: 'คุยกับคน', hint: 'จ-ศ 09:00–18:00', data: postback.human(true) },
+  { key: 'human', label: 'ติดต่อเจ้าหน้าที่', hint: 'จ-ศ 09:00–18:00', data: postback.human(true) },
 ];
 
 /**

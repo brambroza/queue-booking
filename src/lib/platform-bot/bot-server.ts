@@ -382,10 +382,10 @@ async function notifyTeam(
     const shops = pickShopChoices(userLinks);
     const shopNames = shops.map((s) => s.shopName).join(', ');
 
-    const subject = args.outage ? `[P1] แจ้งระบบล่มทาง LINE OA — ${name}` : `[LINE OA] ขอคุยกับคน — ${name}`;
+    const subject = args.outage ? `[P1] แจ้งระบบล่มทาง LINE OA — ${name}` : `[LINE OA] ขอติดต่อเจ้าหน้าที่ — ${name}`;
     await send({
       subject,
-      html: buildDetailTable(args.outage ? 'แจ้งระบบล่ม (นอกเวลาทำการ)' : 'ขอคุยกับคน', [
+      html: buildDetailTable(args.outage ? 'แจ้งระบบล่ม (นอกเวลาทำการ)' : 'ขอติดต่อเจ้าหน้าที่', [
         ['ชื่อ LINE', name],
         ['ร้านที่ผูก', shopNames || 'ยังไม่ผูกกับร้าน'],
         ['ข้อความล่าสุด', lines.length > 0 ? lines.join('\n') : '(ยังไม่มีข้อความ)'],
@@ -400,7 +400,7 @@ async function notifyTeam(
         shopId: shops[0]?.shopId ?? null,
         requestedPlanCode: 'line_oa_chat',
         contactName: name,
-        note: [`ขอคุยกับคนทาง LINE OA`, shopNames ? `ร้าน: ${shopNames}` : null, ...lines].filter(Boolean).join('\n').slice(0, 2000),
+        note: [`ขอติดต่อเจ้าหน้าที่ทาง LINE OA`, shopNames ? `ร้าน: ${shopNames}` : null, ...lines].filter(Boolean).join('\n').slice(0, 2000),
         source: 'line_oa',
         shopName: shops[0]?.shopName ?? null,
         notifySales: false,

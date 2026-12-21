@@ -53,7 +53,7 @@ const INTENT_LABEL: Record<string, string> = {
   line_setup: 'วิธีเชื่อม LINE',
   line_setup_step: 'ขั้นตอนเชื่อม LINE',
   line_setup_check: 'ตรวจร้าน',
-  human: 'คุยกับคน',
+  human: 'ติดต่อเจ้าหน้าที่',
   human_cancel: 'กลับไปคุยกับบอท',
   secret_warning: 'ส่งรหัสลับในแชท',
   menu: 'เมนู / ทักทาย',
@@ -162,7 +162,7 @@ export function PlatformOaBotCard() {
             {stats.bot_enabled ? 'เปิดอยู่' : 'ปิดอยู่ (PLATFORM_BOT_ENABLED=false) รับเฉพาะรหัสผูกร้าน'}
           </span>
         ) : null}
-        {notMigrated ? <span style={{ color: TONE.warn }}>ยังไม่ได้รัน migration 202612210002 — บอทตอบได้ แต่ไม่มีสถิติและโหมดคุยกับคน</span> : null}
+        {notMigrated ? <span style={{ color: TONE.warn }}>ยังไม่ได้รัน migration 202612210002 — บอทตอบได้ แต่ไม่มีสถิติและโหมดติดต่อเจ้าหน้าที่</span> : null}
         {waiting > 0 ? <span style={{ color: TONE.warn }}>รอทีมงานตอบ {waiting} คน</span> : null}
         <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => setOpen((v) => !v)}>
           {open ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด'}
@@ -204,7 +204,7 @@ export function PlatformOaBotCard() {
 
           <section>
             <p className="mb-1 font-medium" style={{ color: 'var(--text)' }}>
-              รอคุยกับคน ({waiting})
+              รอเจ้าหน้าที่ตอบ ({waiting})
             </p>
             {waiting === 0 ? (
               <p>ไม่มีเคสค้าง</p>
@@ -232,7 +232,7 @@ export function PlatformOaBotCard() {
                 {stats.days} วันล่าสุด
               </p>
               <p>
-                ข้อความ/ปุ่ม {stats.total ?? 0} · บอทตอบไม่ได้ {stats.unknown ?? 0} ({stats.unknown_rate ?? 0}%) · ขอคุยกับคน {stats.handoffs ?? 0} · เพื่อนใหม่{' '}
+                ข้อความ/ปุ่ม {stats.total ?? 0} · บอทตอบไม่ได้ {stats.unknown ?? 0} ({stats.unknown_rate ?? 0}%) · ขอติดต่อเจ้าหน้าที่ {stats.handoffs ?? 0} · เพื่อนใหม่{' '}
                 {stats.follows ?? 0} · บล็อก {stats.unfollows ?? 0}
               </p>
               {(stats.by_intent?.length ?? 0) > 0 ? (
