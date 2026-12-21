@@ -110,10 +110,11 @@ function formatDateTime(value: string | null | undefined) {
  * "everything still waiting, oldest first, across all dates", which the
  * date-filtered bookings view cannot express.
  */
-export function PaymentVerificationInbox({ initialBookingId }: { initialBookingId?: string }) {
+export function PaymentVerificationInbox({ initialBookingId, initialTab }: { initialBookingId?: string; initialTab?: string }) {
   const { push } = useToast();
   const { openUpgrade } = useUpgrade();
-  const [tab, setTab] = useState<SlipStatus>('pending');
+  // `?tab=approved` deep link: a slip staff attached to a counter payment is stored approved.
+  const [tab, setTab] = useState<SlipStatus>(initialTab === 'approved' || initialTab === 'rejected' ? initialTab : 'pending');
   const [rows, setRows] = useState<SlipRow[]>([]);
   const [verifyMeta, setVerifyMeta] = useState<SlipVerifyMeta | null>(null);
   const [loading, setLoading] = useState(true);

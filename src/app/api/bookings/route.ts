@@ -49,6 +49,7 @@ import { loadServicePricing } from '@/lib/pricing/pricing-server';
 import { planPackageCharge, redeemPackage, reredeemPackageForBooking, safeRefundPackageForBooking, type PackagePlan } from '@/lib/packages/packages-server';
 import { planBookingCancel, reverseCancelCredit, settleBookingCancel } from '@/lib/credits/credits-server';
 import { escapePostgrestSearch } from '@/lib/utils/postgrest';
+import { recordCounterPayment } from '@/lib/payments/counter-payment-server';
 import { bookingOrderColumns, parseBookingSort } from '@/lib/booking/list-sort';
 import {
   MULTI_SLOT_NEEDS_RESOURCE_CODE,
@@ -413,6 +414,9 @@ export async function POST(req: Request) {
 
     // Staff may take the hours from the customer's prepaid package.
     let packagePlan: PackagePlan | null = null;
+    if (payload.customer_package_id && payload.counter_payment) {
+      return NextResponse.json({ error: 'คิวที่ใช้แพ็กเกจชั่วโมงไม่ต้องรับเงิน', code: 'package' }, { status: 400 });
+    }
     if (payload.customer_package_id) {
       if (!customerId) return NextResponse.json({ error: 'ไม่พบลูกค้า', code: 'package_unavailable' }, { status: 409 });
       const planned = await planPackageCharge(createAdminClient(), {
@@ -515,6 +519,10 @@ export async function POST(req: Request) {
     let linePushSent = false;
     let linePushError: string | null = null;
     let qrPaymentCreated = false;
+    // Staff already took the money: the confirm card waits and goes out in one
+    // push together with the receipt (one unit of the shop's LINE quota).
+    const counterPayment = payload.counter_payment ?? null;
+    let counterLeadMessages: object[] = [];
 
     if (payload.line_user_external_id) {
       const adminLine = createAdminClient();
@@ -531,33 +539,35 @@ export async function POST(req: Request) {
       const liffUrl = shop?.shop_key && appUrl ? `${appUrl}/liff/${encodeURIComponent(shop.shop_key)}` : undefined;
 
       // LINE booking confirmation
-      if (token) {
+      const confirmMessage = bookingConfirmFlex({
+        shopName,
+        queueNumber,
+        branch: branch?.branch_name ?? '-',
+        service: (service as unknown as { service_name?: string } | null)?.service_name ?? '-',
+        date: dateLabel,
+        time: timeLabel,
+        assignedTo: assignedResource?.resource_name ?? null,
+        assignedLabel: assignedResource ? resourceTypeLabel(assignedResource.resource_type) : null,
+        liffUrl,
+        bookingId: inserted.id,
+      });
+      if (!token) {
+        linePushError = 'LINE token not configured';
+      } else if (counterPayment) {
+        counterLeadMessages = [confirmMessage];
+      } else {
         try {
-          await pushMessage(token, payload.line_user_external_id, [
-            bookingConfirmFlex({
-              shopName,
-              queueNumber,
-              branch: branch?.branch_name ?? '-',
-              service: (service as unknown as { service_name?: string } | null)?.service_name ?? '-',
-              date: dateLabel,
-              time: timeLabel,
-              assignedTo: assignedResource?.resource_name ?? null,
-              assignedLabel: assignedResource ? resourceTypeLabel(assignedResource.resource_type) : null,
-              liffUrl,
-              bookingId: inserted.id,
-            }),
-          ]);
+          await pushMessage(token, payload.line_user_external_id, [confirmMessage]);
           linePushSent = true;
         } catch (e) {
           linePushError = e instanceof Error ? e.message : 'LINE push failed';
         }
-      } else {
-        linePushError = 'LINE token not configured';
       }
 
       // Payment setup — non-blocking, never fails the booking. Nothing to
-      // collect when the hours came from a prepaid package.
-      if (!packagePlan) try {
+      // collect when the hours came from a prepaid package or staff already
+      // received the money.
+      if (!packagePlan && !counterPayment) try {
         const paymentPrice = quote.total;
         const payment = await resolvePaymentForBooking({
           bookingId: inserted.id,
@@ -585,6 +595,43 @@ export async function POST(req: Request) {
       }
     }
 
+    // Counter payment: mark the new queue paid and send confirm + receipt in one
+    // push. The queue is already created, so a failure here is reported, not thrown.
+    let counterPaymentRecorded: boolean | null = null;
+    let receiptSent = false;
+    if (counterPayment) {
+      const recorded = await recordCounterPayment(createAdminClient(), {
+        shopId: profile.shop_id,
+        companyId: profile.company_id,
+        bookingId: inserted.id,
+        method: counterPayment.method,
+        amountTHB: counterPayment.amount,
+        actorId: user.id,
+        leadMessages: counterLeadMessages,
+      });
+      counterPaymentRecorded = recorded.ok;
+      if (recorded.ok) {
+        receiptSent = recorded.receiptSent;
+        if (recorded.receiptSent) linePushSent = true;
+        else if (recorded.hasLine && !linePushError) linePushError = 'ส่งใบเสร็จทาง LINE ไม่สำเร็จ';
+      } else {
+        console.error('[counter_payment] new booking not marked paid:', recorded.code);
+        // The confirm card was held back for the receipt push: send it on its own.
+        if (payload.line_user_external_id && counterLeadMessages.length > 0) {
+          try {
+            const { data: lineShop } = await createAdminClient().from('shops').select('line_channel_access_token').eq('id', profile.shop_id).maybeSingle();
+            const lineToken = lineShop?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
+            if (lineToken) {
+              await pushMessage(lineToken, payload.line_user_external_id, counterLeadMessages);
+              linePushSent = true;
+            }
+          } catch (e) {
+            linePushError = e instanceof Error ? e.message : 'LINE push failed';
+          }
+        }
+      }
+    }
+
     // 80 / 90 / 100 % of the monthly quota → bell + owner LINE, once per threshold.
     after(() =>
       safeNotifyQuotaThreshold(createAdminClient(), {
@@ -598,7 +645,19 @@ export async function POST(req: Request) {
       }),
     );
 
-    return NextResponse.json({ data: { ok: true, queue_number: queueNumber, line_push_sent: linePushSent, line_push_error: linePushError, qr_payment_created: qrPaymentCreated } });
+    return NextResponse.json({
+      data: {
+        ok: true,
+        id: inserted.id,
+        queue_number: queueNumber,
+        line_push_sent: linePushSent,
+        line_push_error: linePushError,
+        qr_payment_created: qrPaymentCreated,
+        // null = no counter payment asked; false = queue created but the money was not recorded.
+        counter_payment_recorded: counterPaymentRecorded,
+        receipt_sent: receiptSent,
+      },
+    });
   } catch (e) {
     const quota = subscriptionErrorResponse(e);
     if (quota) return quota;

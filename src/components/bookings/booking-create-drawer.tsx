@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import {
   Alert,
-  Avatar,
   Box,
   Button,
+  Checkbox,
   Divider,
   Drawer,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Stack,
@@ -22,6 +23,8 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { NICKNAME_MAX } from '@/lib/booking/customer-label';
 import { formatDateDMY, getTodayISOInBangkok } from '@/lib/utils/date-format';
 import type { Branch, LineUser, Resource, Service } from './booking-types';
+import { LineUserPicker } from './line-user-picker';
+import { CounterPaymentFields, EMPTY_COUNTER_DRAFT, toCounterPaymentInput, type CounterPaymentDraft, type CounterPaymentInput } from './counter-payment-fields';
 import { filterResourcesForService } from '@/lib/booking/resource-service-link';
 import { resolveMaxBookingDate, resolveMinBookingDate } from '@/lib/booking/booking-window';
 import { maxSlotCount, minSlotCount, slotUnitMinutes } from '@/lib/booking/multi-slot';
@@ -72,7 +75,6 @@ export function BookingCreateDrawer({
   onClose,
   branches,
   services,
-  lineUsers,
   resources,
   resourceLabel,
   creating,
@@ -85,13 +87,13 @@ export function BookingCreateDrawer({
   onClose: () => void;
   branches: Branch[];
   services: Service[];
-  lineUsers: LineUser[];
   resources: Resource[];
   resourceLabel: string;
   creating: boolean;
   /** Set by the parent after a successful create; switches to the result step. */
   result: CreateResult | null;
-  onSubmit: (draft: CreateDraft, lineUserId: string) => void;
+  /** `counter` = staff already received the money: the queue is created paid and the receipt is sent. */
+  onSubmit: (draft: CreateDraft, lineUser: LineUser | null, counter: CounterPaymentInput | null) => void;
   onReset: () => void;
   /** Shop switch `shops.multi_slot_enabled`; hides the slot count picker when off. */
   multiSlotEnabled?: boolean;
@@ -99,7 +101,11 @@ export function BookingCreateDrawer({
   const { t } = useTranslation('bookings');
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<CreateDraft>(EMPTY_CREATE_DRAFT);
-  const [lineUserId, setLineUserId] = useState('');
+  const [lineUser, setLineUser] = useState<LineUser | null>(null);
+  const [counterOn, setCounterOn] = useState(false);
+  const [counter, setCounter] = useState<CounterPaymentDraft>(EMPTY_COUNTER_DRAFT);
+  /** Until staff type an amount, the field follows the quoted total. */
+  const [counterAmountTouched, setCounterAmountTouched] = useState(false);
 
   const activeStep = result ? 2 : step;
   const set = (key: keyof CreateDraft) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -116,7 +122,10 @@ export function BookingCreateDrawer({
   function resetAll() {
     setStep(0);
     setDraft(EMPTY_CREATE_DRAFT);
-    setLineUserId('');
+    setLineUser(null);
+    setCounterOn(false);
+    setCounter(EMPTY_COUNTER_DRAFT);
+    setCounterAmountTouched(false);
     onReset();
   }
 
@@ -203,25 +212,11 @@ export function BookingCreateDrawer({
   const totalPrice = priceQuote.ruled ? priceQuote.total : slotPrice(selectedService, selectedResource) * slotCount;
   const priceSummary = quoteSummaryLabel(priceQuote);
 
-  /** LINE profile avatar + "nickname (display name)" for the picker. */
-  function renderLineUser(u: LineUser) {
-    const displayName = u.display_name?.trim() || 'LINE User';
-    const nickname = u.nickname?.trim() || '';
-    return (
-      <Stack direction="row" alignItems="center" spacing={1.25} sx={{ minWidth: 0 }}>
-        <Avatar src={u.picture_url ?? undefined} alt={displayName} sx={{ width: 28, height: 28, fontSize: 13 }}>
-          {(nickname || displayName).charAt(0)}
-        </Avatar>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="body2" noWrap>
-            {nickname ? <><b>{nickname}</b> ({displayName})</> : displayName}
-          </Typography>
-        </Box>
-      </Stack>
-    );
-  }
-
-  const selectedLineUser = lineUsers.find((x) => x.id === lineUserId) ?? null;
+  // Counter payment ("รับเงินแล้ว"): offered only when there is something to pay.
+  const counterShown = totalPrice > 0;
+  const counterDraft: CounterPaymentDraft = counterAmountTouched ? counter : { ...counter, amount: String(totalPrice) };
+  const counterInput = counterOn && counterShown ? toCounterPaymentInput(counterDraft) : null;
+  const counterInvalid = counterOn && counterShown && !counterInput;
 
   return (
     <Drawer anchor="right" open={open} onClose={handleClose} PaperProps={{ sx: { width: { xs: '100%', sm: 520 } } }}>
@@ -242,38 +237,22 @@ export function BookingCreateDrawer({
       <Box sx={{ flex: 1, overflowY: 'auto', px: 3, py: 3 }}>
         {activeStep === 0 ? (
           <Stack spacing={2}>
-            <TextField
-              id="create-line-user"
-              select
-              size="small"
+            <LineUserPicker
               label={t('line_user', 'LINE User (ไม่บังคับ — ส่งยืนยันอัตโนมัติ)')}
-              value={lineUserId}
-              onChange={(e) => {
-                setLineUserId(e.target.value);
-                const u = lineUsers.find((x) => x.id === e.target.value);
+              value={lineUser}
+              disabled={creating}
+              onChange={(u) => {
+                setLineUser(u);
                 if (!u) return;
-                // Prefill untouched fields from the LINE profile; never overwrite what staff typed.
+                // Prefill untouched fields from the LINE profile / customer record; never overwrite what staff typed.
                 setDraft((p) => ({
                   ...p,
-                  customer_name: p.customer_name.trim() ? p.customer_name : (u.display_name ?? ''),
+                  customer_name: p.customer_name.trim() ? p.customer_name : (u.full_name?.trim() || u.display_name || ''),
                   customer_nickname: p.customer_nickname.trim() ? p.customer_nickname : (u.nickname ?? ''),
+                  customer_phone: p.customer_phone.trim() ? p.customer_phone : (u.phone ?? ''),
                 }));
               }}
-              slotProps={{
-                select: {
-                  displayEmpty: false,
-                  renderValue: () => (selectedLineUser ? renderLineUser(selectedLineUser) : null),
-                  MenuProps: { PaperProps: { sx: { maxHeight: 360 } } },
-                },
-              }}
-              // Keep the small-input height stable when the avatar row is rendered as the value.
-              sx={{ '& .MuiSelect-select': { display: 'flex', alignItems: 'center', py: 0.75 } }}
-            >
-              <MenuItem value="">{t('none', 'ไม่เลือก')}</MenuItem>
-              {lineUsers.map((u) => (
-                <MenuItem key={u.id} value={u.id}>{renderLineUser(u)}</MenuItem>
-              ))}
-            </TextField>
+            />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField id="create-branch" select required fullWidth size="small" label={t('branch', 'สาขา')} value={draft.branch_id} onChange={set('branch_id')}>
                 {branches.map((b) => <MenuItem key={b.id} value={b.id}>{b.branch_name}</MenuItem>)}
@@ -342,6 +321,40 @@ export function BookingCreateDrawer({
                 <Typography variant="subtitle1" fontWeight={700}>{formatBaht(totalPrice)}</Typography>
               </Stack>
             ) : null}
+            {counterShown ? (
+              <Box sx={{ border: 1, borderColor: counterOn ? 'primary.main' : 'divider', borderRadius: 2, px: 2, py: 1 }}>
+                <FormControlLabel
+                  control={<Checkbox id="create-counter-paid" checked={counterOn} disabled={creating} onChange={(e) => setCounterOn(e.target.checked)} />}
+                  label={
+                    <Box>
+                      <Typography variant="body2" fontWeight={600}>{t('counter_toggle', 'รับเงินแล้ว ส่งใบเสร็จให้ลูกค้า')}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {t('counter_toggle_hint', 'ลูกค้าจ่ายเงินสดหรือโอนให้ร้านแล้ว คิวเป็น "ชำระแล้ว" ทันที ไม่ส่ง QR ให้จ่ายอีก')}
+                      </Typography>
+                    </Box>
+                  }
+                  sx={{ alignItems: 'flex-start', m: 0, '& .MuiCheckbox-root': { mt: -0.5, ml: -1 } }}
+                />
+                {counterOn ? (
+                  <Stack spacing={1.5} sx={{ pt: 1.5, pb: 1 }}>
+                    <CounterPaymentFields
+                      idPrefix="create-counter"
+                      value={counterDraft}
+                      disabled={creating}
+                      onChange={(next) => {
+                        if (next.amount !== counterDraft.amount) setCounterAmountTouched(true);
+                        setCounter(next);
+                      }}
+                    />
+                    <Alert severity={lineUser ? 'info' : 'warning'}>
+                      {lineUser
+                        ? t('counter_line_yes_new', 'ลูกค้าจะได้การ์ดจองคิวและใบเสร็จรับเงินทาง LINE พร้อมกัน')
+                        : t('counter_line_no_new', 'ยังไม่ได้เลือก LINE User ระบบบันทึกรับเงินอย่างเดียว ไม่มีใบเสร็จส่งให้ลูกค้า')}
+                    </Alert>
+                  </Stack>
+                ) : null}
+              </Box>
+            ) : null}
             <TextField id="create-note" fullWidth size="small" label={t('note', 'หมายเหตุ (ไม่บังคับ)')} value={draft.note} onChange={set('note')} multiline minRows={2} />
           </Stack>
         ) : null}
@@ -373,7 +386,7 @@ export function BookingCreateDrawer({
         {activeStep === 1 ? (
           <>
             <Button color="inherit" onClick={() => setStep(0)} disabled={creating}>{t('back', 'ย้อนกลับ')}</Button>
-            <Button variant="contained" disabled={creating || !step2Ok} onClick={() => onSubmit(draft, lineUserId)}>
+            <Button variant="contained" disabled={creating || !step2Ok || counterInvalid} onClick={() => onSubmit(draft, lineUser, counterInput)}>
               {creating ? t('creating', 'กำลังสร้าง…') : t('create_confirm', 'ยืนยันสร้างคิว')}
             </Button>
           </>

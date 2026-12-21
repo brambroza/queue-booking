@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QueueBooking Customer User Manual | GoAlong Co., Ltd.</title><meta name="author" content="GoAlong Co., Ltd."><style>
+@font-face{font-family:'Kanit';font-weight:400;src:url('../../public/fonts/Kanit-Regular.ttf')}
+@font-face{font-family:'Kanit';font-weight:700;src:url('../../public/fonts/Kanit-Bold.ttf')}
+:root{--ink:#14211a;--muted:#56655d;--line:#d6e1da;--tint:#f1f7f3;--brand:#0a6b3d;--soft:#e4f5ec;--amber:#6b3e03;--amber-soft:#fdf1dc}
+@page{size:A4;margin:17mm 17mm 18mm;@bottom-left{content:"GoAlong Co., Ltd. · QueueBooking";font:8.5pt Kanit;color:#56655d}@bottom-right{content:counter(page);font:8.5pt Kanit;color:#56655d}}
+@page:first{@bottom-left{content:""}@bottom-right{content:""}}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0 auto;max-width:176mm;font:400 10.5pt/1.55 Kanit,sans-serif;color:var(--ink)}
+h1,h2,h3{margin:0;line-height:1.25}
+p{margin:0 0 7px}
+.th{color:var(--brand);background:var(--soft);border-radius:4px;padding:0 5px;white-space:nowrap;font-size:.95em}
+td .th,figcaption .th,li .th{white-space:normal;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cover{min-height:255mm;display:flex;flex-direction:column;break-after:page}
+.cover .logo{width:30mm;height:30mm;object-fit:contain}
+.cover .name{font-size:13pt;font-weight:700;margin-top:8px}
+.cover h1{font-size:36pt;margin-top:38mm}
+.cover .product{font-size:15pt;color:var(--brand);font-weight:700}
+.cover .sub{font-size:14pt;color:var(--muted);margin-top:8px;max-width:130mm}
+.cover .intro{margin-top:14mm;max-width:140mm}
+.cover .foot{margin-top:auto;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);display:flex;justify-content:space-between}
+.toc{break-after:page}
+.toc h2,.ch>h2{font-size:20pt;color:var(--brand);margin-bottom:12px}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc li{border-bottom:1px solid var(--line);padding:9px 0}
+.toc a{color:inherit;text-decoration:none;font-weight:700;font-size:12pt}
+.toc p{color:var(--muted);margin:2px 0 0}
+.ch{break-before:page}
+.toc+.ch{break-before:auto}
+h3{font-size:13pt;margin:16px 0 6px;break-after:avoid}
+.ch>h2+.sub-sec h3{margin-top:0}
+ol.acts,ul{margin:0 0 8px;padding-left:20px}
+li{margin:3px 0;break-inside:avoid}
+ol.acts li::marker{font-weight:700;color:var(--brand)}
+.note,.warn{border-radius:8px;padding:8px 12px;margin:8px 0;break-inside:avoid}
+.note{background:var(--tint)}
+.warn{background:var(--amber-soft);color:var(--amber)}
+.warn .th{background:#fff8ea;color:inherit}
+table.t{width:100%;border-collapse:collapse;margin:8px 0 10px;font-size:10pt}
+.t th{text-align:left;background:var(--brand);color:#fff;padding:6px 9px;font-weight:700}
+.t td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+.t tr{break-inside:avoid}
+.roles td:not(:first-child),.roles th:not(:first-child){width:27mm}
+.three td:first-child{width:50mm}.two td:first-child{width:62mm}
+.fig{margin:10px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;break-inside:avoid}
+.fig img{display:block;width:100%}
+.crop{overflow:hidden}
+figcaption{font-size:9pt;color:var(--muted);padding:5px 9px;border-top:1px solid var(--line);background:#fff}
+.phones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;break-inside:avoid}
+.phones .fig{margin:0}
+.phones img{height:118mm;object-fit:cover;background:var(--tint)}
+.contact{background:var(--tint);border:1px solid var(--line);border-radius:10px;padding:9px 16px;margin-top:10px;break-inside:avoid}
+.contact h2{font-size:13pt;margin-bottom:6px}
+.contact td{padding:3px 14px 3px 0;vertical-align:top}
+.contact td:nth-child(odd){color:var(--muted);white-space:nowrap}
+</style></head><body>
+<section class="cover"><div><img class="logo" src="images/payment/goalong-logo.png" alt="GoAlong"><div class="name">GoAlong Co., Ltd.</div></div>
+<h1>Customer User Manual</h1><div class="product">QueueBooking</div><p class="sub">How to book, pay, check in and manage your queue in LINE</p><div class="intro"><p>You can book with any shop that uses QueueBooking from inside the LINE app. There is nothing else to install. The screens are in Thai, so this manual gives the English meaning of each button followed by the Thai text you will see, for example <b>Confirm booking</b> <span class="th">ยืนยันจองคิว</span>.</p></div>
+<div class="foot"><span>Version 1.0 · December 2026</span><span>© 2026 GoAlong Co., Ltd.</span></div></section>
+<nav class="toc"><h2>Contents</h2><ol><li><a href="#c1">1. Book a queue</a><p>Open the booking page · Enter your details and choose a service · Choose a date and time · Keep your queue number</p></li><li><a href="#c2">2. Pay online</a><p>Transfer and upload a slip · Automatic QR or banking app · If your slip is rejected · Hour packages and credit</p></li><li><a href="#c3">3. On the day</a><p>Order food and drinks</p></li><li><a href="#c4">4. Check, change or cancel</a><p>Check your queue · If the shop changes your booking · Change the date or time · Cancel · What you get back</p></li><li><a href="#c5">5. Help</a><p>Common questions · Useful Thai words · Who to contact</p></li></ol><p style="margin-top:14px">Screenshots use sample names and sample data. Some features depend on your plan and settings, so your screen may look slightly different.</p></nav>
+<section class="ch" id="c1"><h2>1. Book a queue</h2><div class="sub-sec"><h3>Step 1. Open the booking page</h3><ol class="acts"><li>Add the shop’s LINE Official Account as a friend, using its QR code or link.</li><li>Open the chat and tap the booking button in the menu at the bottom. It may say <b>Book</b> <span class="th">จองคิว</span>, <b>Book a table</b> <span class="th">จองโต๊ะ</span> or something similar.</li><li>The first time, LINE asks for permission to share your profile. Tap <b>Allow</b>.</li></ol><div class="warn"><b>Important.</b> Open the page from the LINE app. It does not work from a link opened in a normal browser.</div></div>
+<div class="sub-sec"><h3>Step 2. Enter your details and choose a service</h3><ol class="acts"><li>Enter your <b>Name</b> <span class="th">ชื่อผู้จอง</span> and 10-digit <b>Phone number</b> <span class="th">เบอร์โทร</span>. The shop will remember them next time.</li><li>A <b>Nickname</b> <span class="th">ชื่อเล่น</span> is optional. The shop may use it to call you and show it on the queue screen.</li><li>Choose a service. If the shop offers a choice of table, room, court or provider, pick one, or choose <b>No preference</b> <span class="th">ไม่ระบุ</span> if it is available.</li><li>Tap <b>Next: choose a time</b> <span class="th">ถัดไป: เลือกคิว</span>.</li></ol></div>
+<div class="sub-sec"><h3>Step 3. Choose a date and time</h3><ol class="acts"><li>Tap a date. The calendar shows only days you can book.</li><li>Tap a time. Grey times marked <b>Full</b> <span class="th">เต็ม</span> are taken, and times with a dashed border have passed.</li><li>Check the summary and price, then tap <b>Confirm booking</b> <span class="th">ยืนยันจองคิว</span>.</li></ol><p>Some shops let you pick up to 4 times in one order. You get one queue number for each time.</p></div>
+<div class="phones"><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-liff-service.webp" alt="" style="object-position:top"><figcaption>Your details and the service</figcaption></figure><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-liff-time.webp" alt="" style="object-position:bottom"><figcaption>Date and time</figcaption></figure><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-liff-success.webp" alt="" style="object-position:top"><figcaption>Booked, with your queue number</figcaption></figure></div>
+<div class="sub-sec"><h3>Step 4. Keep your queue number</h3><p>Your <b>Queue number</b> <span class="th">เลขคิว</span>, such as A012, appears on the screen, and the shop’s LINE chat sends you a confirmation card. Read the heading: it tells you whether you still have something to do.</p><table class="t "><thead><tr><th>Heading</th><th>Meaning</th></tr></thead><tbody><tr><td><b>Booking successful</b> <span class="th">จองคิวสำเร็จ</span></td><td>Your booking is confirmed</td></tr><tr><td><b>Waiting for payment</b> <span class="th">รอชำระเงิน</span></td><td>Pay before the time limit or the booking is cancelled</td></tr><tr><td><b>Waiting for the shop to confirm</b> <span class="th">รอร้านยืนยัน</span></td><td>The shop will reply in LINE</td></tr></tbody></table></div></section>
+<section class="ch" id="c2"><h2>2. Pay online</h2><p>Some shops ask you to pay when you book. Others take payment at the shop, so you may not see this step. The methods on offer depend on the shop.</p>
+<div class="sub-sec"><h3>Transfer and upload a slip</h3><ol class="acts"><li>Scan the PromptPay QR code with your banking app, or save the picture and open it in the app.</li><li>Check the receiver name and the amount, then pay.</li><li>Return to the page and upload a picture of the slip.</li><li>Wait for the shop to check it. The result is sent to you in LINE.</li></ol><p>If you closed the page, open <b>My queue</b> <span class="th">คิวของฉัน</span> and tap <b>Pay / upload slip</b> <span class="th">ชำระเงิน / อัปโหลดสลิป</span>.</p><div class="warn"><b>Important.</b> The page shows how much time you have left. If you do not pay and send the slip in time, the booking is cancelled automatically.</div></div>
+<div class="phones"><figure class="fig"><img src="../../public/images/product/payment-guide/pay-liff-awaiting-payment.webp" alt="" style="object-position:center 20%"><figcaption>Amount, time left and QR code</figcaption></figure><figure class="fig"><img src="../../public/images/product/payment-guide/pay-liff-my-queue-unpaid.webp" alt="" style="object-position:top"><figcaption>Return to payment from My queue</figcaption></figure><figure class="fig"><img src="../../public/images/product/payment-guide/pay-liff-slip-review.webp" alt="" style="object-position:top"><figcaption>Slip sent, shop is checking it</figcaption></figure></div>
+<div class="sub-sec"><h3>Automatic QR or banking app</h3><p>With <b>Automatic QR payment</b> <span class="th">สแกน QR ชำระอัตโนมัติ</span> or <b>Pay with banking app</b> <span class="th">จ่ายผ่านแอปธนาคาร</span>, the system confirms your payment without a slip. Check the amount, approve it in your banking app, then return to LINE.</p></div>
+<div class="sub-sec"><h3>If your slip is rejected</h3><p>The page shows the reason. Tap <b>Upload a new slip</b> <span class="th">อัปโหลดสลิปใหม่</span> and send a clear picture of the correct slip. If you have paid and the booking was still cancelled, contact the shop and keep your slip.</p></div>
+<div class="sub-sec"><h3>Hour packages and credit</h3><ul><li><b>Hour package.</b> If you have bought hours from the shop, choose the package under <b>Pay with package</b> <span class="th">ชำระด้วยแพ็กเกจ</span>. The page shows the hours used and the hours left.</li><li><b>Credit.</b> Credit from an earlier cancellation appears as <b>Your credit</b> <span class="th">เครดิตของคุณ</span> and can pay for all or part of a new booking at the same shop. It cannot be exchanged for cash.</li></ul></div></section>
+<section class="ch" id="c3"><h2>3. On the day</h2><ol class="acts"><li>Arrive about 10 minutes early. If the shop uses reminders, LINE sends you one before your time.</li><li>When you arrive, open <b>My queue</b> <span class="th">คิวของฉัน</span> and tap <b>I have arrived</b> <span class="th">ฉันมาถึงแล้ว</span>. The button works only on the day of your booking.</li><li>Wait nearby. When it is your turn, LINE sends <b>It is your turn</b> <span class="th">ถึงคิวของคุณแล้ว</span> with the place to go. Your number may also appear on the shop’s screen.</li></ol>
+<div class="phones"><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-liff-my-queue.webp" alt="" style="object-position:bottom"><figcaption>Tap “I have arrived”</figcaption></figure><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-liff-checked-in.webp" alt="" style="object-position:bottom"><figcaption>Checked in</figcaption></figure><figure class="fig"><img src="../../public/images/product/restaurant-flow/rf-line-called.webp" alt="" style="object-position:top; object-fit:contain"><figcaption>The message when you are called</figcaption></figure></div>
+<div class="sub-sec"><h3>Order food and drinks</h3><p>Some shops take orders through LINE after you check in.</p><ol class="acts"><li>On your queue, tap <b>Order food / drinks</b> <span class="th">สั่งอาหาร / เครื่องดื่ม</span>.</li><li>Tap + to add items, then tap the green button at the bottom to send the order.</li><li>Use <b>Call staff</b> <span class="th">เรียกพนักงาน</span> or <b>Ask for the bill</b> <span class="th">เช็คบิล</span> when you need them.</li></ol><p>The bill on the page is an estimate. Staff confirm the final amount.</p></div></section>
+<section class="ch" id="c4"><h2>4. Check, change or cancel</h2><div class="sub-sec"><h3>Check your queue</h3><p>Tap the queue or member button in the shop’s menu, or type <b>เช็คคิว</b> (check my queue) in the chat if the shop uses automatic replies. <b>My queue</b> <span class="th">คิวของฉัน</span> lists current bookings and your history.</p></div>
+<div class="sub-sec"><h3>If the shop changes your booking</h3><p>LINE sends you the new details. Check them and tap <b>Acknowledge</b> <span class="th">รับทราบ</span>. If the new time does not suit you, contact the shop or cancel.</p></div>
+<div class="sub-sec"><h3>Change the date or time</h3><p>You cannot edit a booking yourself. Ask the shop to move it, or cancel and book again. Check the cancellation terms first if you have paid.</p></div>
+<div class="sub-sec"><h3>Cancel</h3><ol class="acts"><li>Open <b>My queue</b> <span class="th">คิวของฉัน</span> and tap <b>Cancel queue</b> <span class="th">ยกเลิกคิว</span>, then confirm.</li><li>Or tap <b>Cancel queue</b> <span class="th">ยกเลิกคิว</span> on the booking card in the chat.</li></ol><div class="warn"><b>Important.</b> The button in the chat cancels at once, without asking again. Once you have been called, only the shop can cancel.</div></div>
+<div class="sub-sec"><h3>What you get back</h3><p>Each shop sets its own terms. If the shop has a cancellation policy, you see it before you confirm a paid booking.</p><table class="t "><thead><tr><th>When you cancel</th><th>Paid with money</th><th>Paid with an hour package</th></tr></thead><tbody><tr><td>Before the shop’s deadline</td><td>Credit for your next booking at that shop</td><td>Hours go back to your package</td></tr><tr><td>After the deadline</td><td>Nothing. The system warns you first</td><td>Nothing. The system warns you first</td></tr></tbody></table><p>If no policy is shown, ask the shop about refunds.</p></div></section>
+<section class="ch" id="c5"><h2>5. Help</h2><div class="sub-sec"><h3>Common questions</h3><table class="t two"><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody><tr><td>The page says to open it through LINE</td><td>Open it from the menu in the shop’s LINE chat</td></tr><tr><td>The date I want is missing</td><td>The shop is closed that day or has not opened it for booking</td></tr><tr><td>I did not receive a LINE message</td><td>Make sure you have not blocked the shop’s account. Your booking is always shown in <b>My queue</b> <span class="th">คิวของฉัน</span></td></tr><tr><td>I cannot book a second queue on the same day</td><td>Some shops allow one booking per person per day. Ask the shop</td></tr><tr><td>The page says many people are booking</td><td>Do not refresh. It tries again by itself</td></tr><tr><td>I transferred the wrong amount</td><td>Contact the shop. The money goes directly to the shop, not to QueueBooking</td></tr></tbody></table></div>
+<div class="sub-sec"><h3>Useful Thai words</h3><table class="t words"><thead><tr><th>Thai</th><th>English</th><th>Thai</th><th>English</th></tr></thead><tbody><tr><td>จองคิว</td><td>Book</td><td>ยืนยันแล้ว</td><td>Confirmed</td></tr><tr><td>คิวของฉัน</td><td>My queue</td><td>รอยืนยัน</td><td>Waiting for confirmation</td></tr><tr><td>บริการ</td><td>Service</td><td>เช็คอินแล้ว</td><td>Checked in</td></tr><tr><td>สาขา</td><td>Branch</td><td>กำลังเรียก</td><td>Being called</td></tr><tr><td>วันที่ / เวลา</td><td>Date / time</td><td>เสร็จสิ้น</td><td>Completed</td></tr><tr><td>ย้อนกลับ</td><td>Back</td><td>ยกเลิก</td><td>Cancel / cancelled</td></tr><tr><td>ชั่วโมง / นาที</td><td>Hours / minutes</td><td>บาท</td><td>Baht (THB)</td></tr></tbody></table></div>
+<div class="sub-sec"><h3>Who to contact</h3><p>For bookings, payments, refunds or changes, message the shop in its LINE chat. For a technical problem with the booking page, the shop can contact GoAlong, or you can reach us below.</p></div>
+<div class="contact"><h2>Contact GoAlong support</h2>
+<table><tr><td>LINE</td><td>@queuebooking</td><td>Phone</td><td>+66 85-608-3298</td></tr>
+<tr><td>Email</td><td>info@goalong.co.th</td><td>Website</td><td>queuebooking.com</td></tr>
+<tr><td>Hours</td><td colspan="3">Monday to Friday, 09:00–18:00 (Bangkok time). Report system outages 24 hours a day.</td></tr></table></div></section>
+</body></html>

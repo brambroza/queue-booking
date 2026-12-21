@@ -7,6 +7,7 @@ import { bangkokLocalToIso } from '@/lib/booking/booking-release';
 import { endTimeMinutes, timeToMinutes } from '@/lib/booking/multi-slot';
 import { breakTimeIssue } from '@/lib/booking/working-hours-break';
 import { RESOURCE_IMAGE_MAX } from '@/lib/storage/shop-assets';
+import { COUNTER_PAYMENT_MAX_THB, COUNTER_PAYMENT_METHODS } from '@/lib/payments/counter-payment';
 
 /** A stored photo URL. Ownership (own shop-assets prefix) is checked in the route. */
 const imageUrlSchema = z.string().trim().url().max(500);
@@ -203,6 +204,16 @@ export const bookingSchema = z.object({
   customer_package_id: z.preprocess(emptyToUndefined, z.string().uuid().optional()),
   /** Consecutive slots in one booking; >1 only for `flexible_duration` services with a resource. */
   slot_count: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(24).optional()),
+  /**
+   * Staff already received the money (cash / transfer to the shop): the queue is
+   * created paid, no payment card is sent and the customer gets the LINE receipt.
+   */
+  counter_payment: z
+    .object({
+      method: z.enum(COUNTER_PAYMENT_METHODS),
+      amount: z.number().positive().max(COUNTER_PAYMENT_MAX_THB).multipleOf(0.01),
+    })
+    .optional(),
 });
 
 export const bookingResourceSchema = z.object({

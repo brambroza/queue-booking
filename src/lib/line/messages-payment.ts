@@ -470,6 +470,8 @@ export function paymentReceiptFlex(payload: {
   amountTHB: number;
   receiptRef: string;
   paidAt: string;
+  /** How the shop received the money ("เงินสด", "โอนเงิน"); set only for payments staff recorded. */
+  paidBy?: string | null;
 }) {
   const paidLabel = new Date(payload.paidAt).toLocaleString('th-TH', {
     day: 'numeric', month: 'short', year: 'numeric',
@@ -515,6 +517,7 @@ export function paymentReceiptFlex(payload: {
               { type: 'text', text: 'ใบเสร็จรับเงิน', weight: 'bold', size: 'md', color: '#111827' },
               { type: 'text', text: `เลขที่: ${payload.receiptRef}`, size: 'xs', color: '#6b7280' },
               { type: 'text', text: `ชำระเมื่อ: ${paidLabel}`, size: 'xs', color: '#6b7280', margin: 'sm' },
+              ...(payload.paidBy ? [{ type: 'text', text: `รับชำระโดย: ${payload.paidBy}`, size: 'xs', color: '#6b7280' }] : []),
             ],
           },
           { type: 'separator' },

@@ -20,6 +20,7 @@ import { BookingsFilterBar, dateForRange, type BookingsFilter } from '@/componen
 import { BookingsTable } from '@/components/bookings/bookings-table';
 import { BookingMoveDialog, type MoveDraft } from '@/components/bookings/booking-move-dialog';
 import { BookingCreateDrawer, type CreateDraft, type CreateResult } from '@/components/bookings/booking-create-drawer';
+import { uploadCounterSlip, type CounterPaymentInput } from '@/components/bookings/counter-payment-fields';
 import { BookingEditDrawer } from '@/components/bookings/booking-edit-drawer';
 import { useCancelRefundChoice } from '@/components/bookings/cancel-refund-dialog';
 import { PAYMENT_META, customerName, hhmm, type BookingRow, type Branch, type LineUser, type Resource, type Service } from '@/components/bookings/booking-types';
@@ -77,7 +78,6 @@ export function BookingsCrud() {
 
   const [branches, setBranches] = useState<Branch[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [lineUsers, setLineUsers] = useState<LineUser[]>([]);
   const [resources, setResources] = useState<Resource[]>([]);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -156,18 +156,16 @@ export function BookingsCrud() {
   useEffect(() => {
     (async () => {
       try {
-        const [brRes, sRes, uRes, rRes] = await Promise.all([
+        const [brRes, sRes, rRes] = await Promise.all([
           fetch('/api/branches', { cache: 'no-store' }),
           fetch('/api/services', { cache: 'no-store' }),
-          fetch('/api/chat-inbox?page_size=100', { cache: 'no-store' }),
           fetch('/api/resources?page_size=500', { cache: 'no-store' }),
         ]);
-        const [br, s, u, r] = (await Promise.all([brRes.json(), sRes.json(), uRes.json(), rRes.json()])) as [
-          { data?: Branch[] }, { data?: Service[] }, { data?: { users?: LineUser[] } }, { data?: Resource[] },
+        const [br, s, r] = (await Promise.all([brRes.json(), sRes.json(), rRes.json()])) as [
+          { data?: Branch[] }, { data?: Service[] }, { data?: Resource[] },
         ];
         setBranches(br.data ?? []);
         setServices(s.data ?? []);
-        setLineUsers(u.data?.users ?? []);
         setResources(r.data ?? []);
       } catch {
         // Reference data only feeds dropdowns; the list still renders without it.
@@ -211,22 +209,23 @@ export function BookingsCrud() {
     });
   }
 
-  async function submitCreate(draft: CreateDraft, lineUserId: string) {
+  async function submitCreate(draft: CreateDraft, selected: LineUser | null, counter: CounterPaymentInput | null) {
     if (creating) return;
     // Untouched optional inputs hold '' — the API validates party_size/resource_id as
     // number/uuid, so sending '' fails the whole payload. Drop blanks instead.
     const payload: Record<string, unknown> = Object.fromEntries(
       Object.entries(draft).filter(([, v]) => String(v ?? '').trim() !== ''),
     );
-    const selected = lineUsers.find((x) => x.id === lineUserId);
     if (selected) {
       payload.line_user_pk = selected.id;
       payload.line_user_external_id = selected.line_user_id;
     }
+    // Staff already received the money: the API creates the queue paid and sends the receipt.
+    if (counter) payload.counter_payment = { method: counter.method, amount: counter.amount };
 
     setCreating(true);
     try {
-      type CreateResponse = { data?: { queue_number?: string; line_push_sent?: boolean; line_push_error?: string }; error?: string; code?: string };
+      type CreateResponse = { data?: { id?: string; queue_number?: string; line_push_sent?: boolean; line_push_error?: string; counter_payment_recorded?: boolean | null; receipt_sent?: boolean }; error?: string; code?: string };
       const send = (body: Record<string, unknown>) =>
         fetch('/api/bookings', {
           method: 'POST',
@@ -248,9 +247,19 @@ export function BookingsCrud() {
       if (!res.ok) { push(j.error ?? t('create_failed', 'เพิ่มคิวไม่สำเร็จ'), 'error'); return; }
 
       track('booking_created', { channel: 'portal', line_push_sent: Boolean(j.data?.line_push_sent) });
-      if (j.data?.line_push_sent) push(t('create_ok_line', 'เพิ่มคิวสำเร็จ และส่งข้อความ LINE แล้ว'));
+      const paid = j.data?.counter_payment_recorded === true;
+      if (counter && !paid) push(t('create_ok_counter_failed', 'เพิ่มคิวสำเร็จ แต่บันทึกรับเงินไม่สำเร็จ กรุณากด "รับเงินแล้ว ส่งใบเสร็จ" ในรายละเอียดคิว'), 'error');
+      else if (paid && j.data?.receipt_sent) push(t('create_ok_receipt', 'เพิ่มคิวสำเร็จ บันทึกรับเงินแล้ว และส่งใบเสร็จทาง LINE แล้ว'));
+      else if (paid && selected) push(`${t('create_ok_receipt_failed', 'เพิ่มคิวและบันทึกรับเงินแล้ว แต่ส่ง LINE ไม่สำเร็จ')}: ${j.data?.line_push_error ?? '-'}`, 'error');
+      else if (paid) push(t('create_ok_paid', 'เพิ่มคิวสำเร็จ และบันทึกรับเงินแล้ว'));
+      else if (j.data?.line_push_sent) push(t('create_ok_line', 'เพิ่มคิวสำเร็จ และส่งข้อความ LINE แล้ว'));
       else if (selected) push(`${t('create_ok_line_failed', 'เพิ่มคิวสำเร็จ แต่ส่ง LINE ไม่สำเร็จ')}: ${j.data?.line_push_error ?? '-'}`, 'error');
       else push(t('create_ok', 'เพิ่มคิวสำเร็จ'));
+
+      if (paid && counter?.slip && j.data?.id) {
+        const slipOk = await uploadCounterSlip(j.data.id, counter.slip);
+        if (!slipOk) push(t('counter_slip_failed', 'แนบสลิปไม่สำเร็จ การรับเงินบันทึกแล้ว'), 'error');
+      }
 
       setCreateResult({
         queueNo: String(j.data?.queue_number ?? '-'),
@@ -489,12 +498,11 @@ export function BookingsCrud() {
         onClose={() => setCreateOpen(false)}
         branches={branches}
         services={activeServices}
-        lineUsers={lineUsers}
         resources={activeResources}
         resourceLabel={resourceLabel}
         creating={creating}
         result={createResult}
-        onSubmit={(d, u) => void submitCreate(d, u)}
+        onSubmit={(d, u, c) => void submitCreate(d, u, c)}
         onReset={() => setCreateResult(null)}
         multiSlotEnabled={multiSlotEnabled}
       />
@@ -509,6 +517,7 @@ export function BookingsCrud() {
         onMove={setMoveTarget}
         slotMinutes={services.find((s) => s.id === editTarget?.service_id)?.duration_minutes ?? null}
         onExtend={multiSlotEnabled ? (b, end) => void extendBooking(b, end) : undefined}
+        onCounterPaid={() => { setEditTarget(null); reload(); }}
       />
 
       <BookingMoveDialog

@@ -2,6 +2,7 @@ import type { PaymentMethod, PaymentStatus } from '@/types/db';
 import type { StatusPaletteKey } from '@/lib/booking/status-meta';
 import { customerLabel } from '@/lib/booking/customer-label';
 import { displayThaiPhone } from '@/lib/utils/thai-phone';
+import { counterPaymentLabel, isCounterPaymentMethod, type CounterPaymentMethod } from '@/lib/payments/counter-payment';
 
 /** One row of `/api/bookings` as rendered by the portal list. */
 export type BookingRow = {
@@ -12,8 +13,15 @@ export type BookingRow = {
   end_time?: string | null;
   status: string;
   payment_status?: PaymentStatus | null;
-  payment_method?: PaymentMethod | null;
+  /** Online method, or how staff received the money at the counter. */
+  payment_method?: PaymentMethod | CounterPaymentMethod | null;
   payment_amount?: number | null;
+  /** Price stored at booking time (time-range pricing); absent on older rows. */
+  price_amount?: number | null;
+  /** Set when the hours came from a prepaid package. */
+  package_id?: string | null;
+  /** Queue that carries the payment of a multi-queue order. */
+  payment_hold_booking_id?: string | null;
   payment_reject_reason?: string | null;
   resource_id?: string | null;
   resource_name?: string | null;
@@ -60,6 +68,10 @@ export type LineUser = {
   picture_url?: string | null;
   /** Customer nickname (customers.nickname) linked to this LINE user, if any. */
   nickname?: string | null;
+  /** Customer name / staff memo name / phone linked to this LINE user (from `/api/line-users`). */
+  full_name?: string | null;
+  memo_name?: string | null;
+  phone?: string | null;
 };
 export type Resource = {
   id: string;
@@ -93,7 +105,8 @@ export const PAYMENT_META: Record<PaymentStatus, { label: string; palette: Statu
 };
 
 /** Human label for a payment method. */
-export function paymentMethodLabel(method: PaymentMethod | null | undefined): string {
+export function paymentMethodLabel(method: PaymentMethod | CounterPaymentMethod | null | undefined): string {
+  if (isCounterPaymentMethod(method)) return `รับที่ร้าน · ${counterPaymentLabel(method)}`;
   switch (method) {
     case 'bank_transfer':
       return 'โอนเงิน + แนบสลิป';

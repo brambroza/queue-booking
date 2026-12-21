@@ -31,6 +31,7 @@ export default function LineSettingsPage() {
     auto_reply_enabled: true,
     booking_echo_enabled: true,
     fallback_reply_enabled: true,
+    check_queue_reply_enabled: false,
     reminder_enabled: false,
     reminder_minutes: REMINDER_MINUTES_DEFAULT as number,
     shop_key: '',
@@ -55,6 +56,7 @@ export default function LineSettingsPage() {
         auto_reply_enabled: Boolean(json.data.auto_reply_enabled),
         booking_echo_enabled: json.data.booking_echo_enabled !== false,
         fallback_reply_enabled: json.data.fallback_reply_enabled !== false,
+        check_queue_reply_enabled: json.data.check_queue_reply_enabled === true,
         reminder_enabled: json.data.reminder_enabled === true,
         reminder_minutes: Number(json.data.reminder_minutes) || REMINDER_MINUTES_DEFAULT,
         shop_key: json.data.shop_key ?? '',
@@ -232,6 +234,23 @@ export default function LineSettingsPage() {
               <span className="mt-0.5 block text-xs text-slate-500">
                 ลูกค้าพิมพ์ข้อความที่บอทไม่รู้จัก บอทจะตอบ &quot;ต้องการทำรายการใดคะ?&quot; พร้อมปุ่มลัด
                 ปิดไว้ถ้าร้านตอบแชทเองใน LINE OA Chat — ข้อความลูกค้ายังเข้ากล่องแชทตามปกติ
+              </span>
+            </span>
+          </label>
+          <label className={`mt-2 flex items-start gap-2 pl-6 ${form.auto_reply_enabled ? 'opacity-50' : ''}`}>
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={form.auto_reply_enabled || form.check_queue_reply_enabled}
+              disabled={form.auto_reply_enabled}
+              onChange={(e) => setForm((s) => ({ ...s, check_queue_reply_enabled: e.target.checked }))}
+            />
+            <span>
+              ตอบ &quot;เช็คคิวของฉัน&quot; แม้ปิด Auto Reply
+              <span className="mt-0.5 block text-xs text-slate-500">
+                ปิด Auto Reply ไว้แต่ยังให้บอทตอบเฉพาะเมื่อลูกค้าถามคิว (กดปุ่ม &quot;เช็คคิวของฉัน&quot; หรือพิมพ์ &quot;เช็คคิว&quot;)
+                ข้อความอื่นร้านตอบเองตามเดิม — ไม่เสียโควต้าข้อความ LINE
+                {form.auto_reply_enabled ? ' (เปิด Auto Reply อยู่ บอทตอบเรื่องนี้ให้แล้ว)' : ''}
               </span>
             </span>
           </label>

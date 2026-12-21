@@ -21,6 +21,7 @@ import { buildBookingDeliveryMessages, claimBookingDelivery, releaseBookingDeliv
 import { looksLikeOwnerLinkMessage, parseOwnerLinkMessage } from '@/lib/line/owner-line';
 import { linkOwnerLineFromCode } from '@/lib/line/owner-line-server';
 import { isFallbackReplyEnabled } from '@/lib/line/fallback-reply';
+import { isCheckQueueReplyEnabled, isCheckQueueText } from '@/lib/line/check-queue-reply';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import type { LineWebhookBody, LineWebhookEvent } from '@/lib/line/types';
 import { env } from '@/lib/utils/env';
@@ -724,7 +725,23 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   ]);
 
   if (!shop.auto_reply_enabled) {
-    return NextResponse.json({ ok: true, skipped: 'auto_reply_disabled', postbacks: postbacks.length, echoes: bookingEchoes.length + slipEchoes.length });
+    // Auto reply is off, but the shop may still want "เช็คคิวของฉัน" answered
+    // (a free reply). Only that intent passes; the flag is read only when such
+    // a message is actually in this delivery.
+    const queueChecks = events.filter(
+      (e) => isText(e) && !ownerLinks.includes(e) && !bookingEchoes.includes(e) && !slipEchoes.includes(e) && isCheckQueueText(e.message?.text),
+    );
+    const answerQueueChecks = queueChecks.length > 0 && (await isCheckQueueReplyEnabled(admin, shop.id));
+    if (answerQueueChecks) {
+      await Promise.all(queueChecks.map((event) => handleTextEvent(admin, webhookShop, event, channelToken)));
+    }
+    return NextResponse.json({
+      ok: true,
+      skipped: 'auto_reply_disabled',
+      postbacks: postbacks.length,
+      echoes: bookingEchoes.length + slipEchoes.length,
+      queue_checks: answerQueueChecks ? queueChecks.length : 0,
+    });
   }
 
   await Promise.all(

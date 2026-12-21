@@ -11,7 +11,16 @@ import { formatThaiDateLabel } from '@/lib/utils/date-format';
  */
 export async function pushPaymentReceipt(
   admin: SupabaseClient,
-  opts: { bookingId: string; shopId: string; receiptRef: string; paidAt: string },
+  opts: {
+    bookingId: string;
+    shopId: string;
+    receiptRef: string;
+    paidAt: string;
+    /** Printed as "รับชำระโดย: …" for payments staff recorded at the counter. */
+    paidBy?: string | null;
+    /** Messages sent in the same push, before the receipt (one push = one unit of LINE quota). */
+    leadMessages?: object[];
+  },
 ): Promise<boolean> {
   try {
     const { data: booking } = await admin
@@ -43,6 +52,7 @@ export async function pushPaymentReceipt(
     const branches = booking.branches as unknown as { branch_name: string } | null;
     const services = booking.services as unknown as { service_name: string } | null;
     await pushMessage(lineToken, externalLineId, [
+      ...(opts.leadMessages ?? []),
       paymentReceiptFlex({
         shopName: shop?.name ?? 'Queue Booking',
         queueNumber: booking.queue_number as string,
@@ -53,6 +63,7 @@ export async function pushPaymentReceipt(
         amountTHB: Number(booking.payment_amount ?? 0),
         receiptRef: opts.receiptRef,
         paidAt: opts.paidAt,
+        paidBy: opts.paidBy ?? null,
       }),
     ]);
     return true;

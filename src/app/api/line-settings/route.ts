@@ -5,6 +5,7 @@ import { writeAuditLog } from '@/lib/audit/activity-log';
 import { isValidLiffId, normalizeLiffId } from '@/lib/line/liff-id';
 import { isBookingEchoEnabled } from '@/lib/line/booking-echo';
 import { isFallbackReplyEnabled } from '@/lib/line/fallback-reply';
+import { isCheckQueueReplyEnabled } from '@/lib/line/check-queue-reply';
 import { getReminderSettings, REMINDER_PRESETS } from '@/lib/line/booking-reminder';
 
 const PatchSchema = z.object({
@@ -15,6 +16,7 @@ const PatchSchema = z.object({
   auto_reply_enabled: z.boolean().optional(),
   booking_echo_enabled: z.boolean().optional(),
   fallback_reply_enabled: z.boolean().optional(),
+  check_queue_reply_enabled: z.boolean().optional(),
   reminder_enabled: z.boolean().optional(),
   // Only the portal presets are accepted; the DB range is wider on purpose.
   reminder_minutes: z
@@ -56,9 +58,10 @@ export async function GET() {
       .single();
     if (error) throw error;
     // Read separately so a not-yet-migrated column cannot blank the whole page.
-    const [bookingEchoEnabled, fallbackReplyEnabled, reminder] = await Promise.all([
+    const [bookingEchoEnabled, fallbackReplyEnabled, checkQueueReplyEnabled, reminder] = await Promise.all([
       isBookingEchoEnabled(supabase, profile.shop_id as string),
       isFallbackReplyEnabled(supabase, profile.shop_id as string),
+      isCheckQueueReplyEnabled(supabase, profile.shop_id as string),
       getReminderSettings(supabase, profile.shop_id as string),
     ]);
     // Secrets never leave the server in full: the form shows a hint and sends
@@ -76,6 +79,7 @@ export async function GET() {
         line_channel_secret_set: Boolean(secret),
         booking_echo_enabled: bookingEchoEnabled,
         fallback_reply_enabled: fallbackReplyEnabled,
+        check_queue_reply_enabled: checkQueueReplyEnabled,
         reminder_enabled: reminder.enabled,
         reminder_minutes: reminder.minutes,
       },
@@ -166,6 +170,24 @@ export async function PATCH(req: Request) {
       }
     }
 
+    // Same isolation for the check-queue-reply column (migration 202612210001).
+    // Turning it ON and failing is reported back: the shop would otherwise
+    // believe customers get an answer. A failed OFF equals the default (off).
+    let checkQueueReplyEnabled: boolean | null = null;
+    let checkQueueReplyFailed = false;
+    if (body.check_queue_reply_enabled !== undefined) {
+      const { error: checkQueueError } = await supabase
+        .from('shops')
+        .update({ check_queue_reply_enabled: body.check_queue_reply_enabled, updated_by: user.id })
+        .eq('id', profile.shop_id);
+      if (checkQueueError) {
+        console.error('[line_settings_check_queue_reply_failed]', checkQueueError.message);
+        checkQueueReplyFailed = body.check_queue_reply_enabled === true;
+      } else {
+        checkQueueReplyEnabled = body.check_queue_reply_enabled;
+      }
+    }
+
     // Same isolation for the reminder columns (migration 202609120004).
     let reminderAfter: { enabled: boolean; minutes: number } | null = null;
     if (body.reminder_enabled !== undefined || body.reminder_minutes !== undefined) {
@@ -198,6 +220,7 @@ export async function PATCH(req: Request) {
           auto_reply_enabled: Boolean(body.auto_reply_enabled),
           booking_echo_enabled: bookingEchoEnabled,
           fallback_reply_enabled: fallbackReplyEnabled,
+          check_queue_reply_enabled: checkQueueReplyEnabled,
           reminder_enabled: reminderAfter?.enabled ?? null,
           reminder_minutes: reminderAfter?.minutes ?? null,
           has_line_channel_access_token: 'line_channel_access_token' in tokenPatch
@@ -213,6 +236,13 @@ export async function PATCH(req: Request) {
     if (fallbackReplyFailed) {
       return NextResponse.json(
         { error: 'บันทึกค่าอื่นแล้ว แต่ตั้งค่าการตอบเมื่อบอทไม่เข้าใจไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ' },
+        { status: 500 }
+      );
+    }
+
+    if (checkQueueReplyFailed) {
+      return NextResponse.json(
+        { error: 'บันทึกค่าอื่นแล้ว แต่เปิดการตอบ "เช็คคิวของฉัน" ไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ' },
         { status: 500 }
       );
     }

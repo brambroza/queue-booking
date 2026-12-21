@@ -6,6 +6,12 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import MoreTimeRoundedIcon from '@mui/icons-material/MoreTimeRounded';
 import RestoreRoundedIcon from '@mui/icons-material/RestoreRounded';
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import { counterPaymentBlock, isCounterPaymentMethod } from '@/lib/payments/counter-payment';
+import { CounterPaymentDialog } from './counter-payment-fields';
+import { receiptResendBlock } from '@/lib/payments/receipt-resend';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useToast } from '@/components/ui/toast';
 import { isPaymentExpiredCancel } from '@/lib/booking/restore';
 import { END_OF_DAY_MINUTES, effectiveEndMinutes, isExtendableStatus, minutesToTime } from '@/lib/booking/multi-slot';
 import { StatusChip } from '@/components/shared/status-chip';
@@ -14,14 +20,31 @@ import { formatDateDMY, formatDateTimeDMY, getTodayISOInBangkok } from '@/lib/ut
 import { AckChip, PaymentChip } from './bookings-table';
 import { CANCELLABLE, MOVABLE, NEXT_STATUSES, RESTORABLE, changeAckState, customerName, customerPhone, hhmm, paymentMethodLabel, type BookingRow } from './booking-types';
 
+/**
+ * One titled block of the drawer. `flexShrink: 0` matters: the drawer body is a
+ * scrolling flex column, and a card (overflow hidden) would otherwise be
+ * squeezed and clip its own buttons instead of letting the body scroll.
+ */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card variant="outlined">
-      <CardContent sx={{ '&:last-child': { pb: 2 } }}>
-        <Typography variant="subtitle2" sx={{ mb: 1.5 }}>{title}</Typography>
+    <Card variant="outlined" sx={{ flexShrink: 0, borderRadius: 2.5 }}>
+      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+        <Typography variant="overline" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4, letterSpacing: 0.4, fontWeight: 600, mb: 1.25 }}>
+          {title}
+        </Typography>
         {children}
       </CardContent>
     </Card>
+  );
+}
+
+/** Label / value line of the booking summary. */
+function InfoRow({ label, children, muted = false }: { label: string; children: React.ReactNode; muted?: boolean }) {
+  return (
+    <>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" color={muted ? 'text.disabled' : 'text.primary'} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Typography>
+    </>
   );
 }
 
@@ -57,6 +80,7 @@ export function BookingEditDrawer({
   onMove,
   slotMinutes,
   onExtend,
+  onCounterPaid,
 }: {
   booking: BookingRow | null;
   resourceLabel: string;
@@ -70,11 +94,40 @@ export function BookingEditDrawer({
   slotMinutes?: number | null;
   /** Extend to a new end time (`HH:MM:SS`). */
   onExtend?: (b: BookingRow, endTime: string) => void;
+  /** Enables "รับเงินแล้ว ส่งใบเสร็จ"; called after the payment is recorded. */
+  onCounterPaid?: () => void;
 }) {
   const { t } = useTranslation('bookings');
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [counterTarget, setCounterTarget] = useState<BookingRow | null>(null);
+  const confirm = useConfirm();
+  const { push } = useToast();
 
-  useEffect(() => { setConfirmCancel(false); }, [booking?.id]);
+  /** "ส่งใบเสร็จอีกครั้ง": same receipt to the customer's LINE; payment data is not touched. */
+  async function resendReceipt(target: BookingRow) {
+    const ok = await confirm({
+      tone: 'primary',
+      title: t('receipt_resend_title', 'ส่งใบเสร็จให้ลูกค้าอีกครั้ง?'),
+      description: t('receipt_resend_desc', 'ลูกค้าจะได้ใบเสร็จรับเงินใบเดิมทาง LINE เลขที่และยอดเดิม ใช้โควต้าข้อความ LINE ของร้าน 1 ข้อความ'),
+      context: {
+        primary: `${t('queue_unit', 'คิว')} ${target.queue_number}`,
+        secondary: `${Number(target.payment_amount ?? 0).toLocaleString('th-TH')} ${t('baht', 'บาท')}`,
+      },
+      confirmLabel: t('receipt_resend_confirm', 'ส่งใบเสร็จ'),
+      onConfirm: async () => {
+        const res = await fetch('/api/bookings/receipt-resend', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ booking_id: target.id }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(json.error ?? t('receipt_resend_failed', 'ส่งใบเสร็จไม่สำเร็จ ลองใหม่อีกครั้ง'));
+      },
+    });
+    if (ok) push(t('receipt_resend_ok', 'ส่งใบเสร็จทาง LINE อีกครั้งแล้ว'));
+  }
+
+  useEffect(() => { setConfirmCancel(false); setCounterTarget(null); }, [booking?.id]);
 
   const b = booking;
   const next = b ? NEXT_STATUSES[b.status] ?? [] : [];
@@ -82,37 +135,42 @@ export function BookingEditDrawer({
   const extendSteps = Array.from(new Set([30, Number(slotMinutes) || 0].filter((m) => m >= 5))).sort((x, y) => x - y);
   const canExtend = Boolean(b && onExtend && b.resource_id && isExtendableStatus(b.status));
   const canRestore = Boolean(b && onRestore && RESTORABLE.has(b.status));
+  const canCounterPay = Boolean(b && onCounterPaid && counterPaymentBlock(b) === null);
+  const resendBlock = b ? receiptResendBlock(b) : 'not_paid';
   const restorePast = Boolean(b && b.booking_date < getTodayISOInBangkok());
 
   return (
-    <Drawer anchor="right" open={Boolean(b)} onClose={saving ? undefined : onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 460 } } }}>
+    <>
+    <Drawer anchor="right" open={Boolean(b)} onClose={saving ? undefined : onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 480, lg: 520 } } }}>
       {b ? (
         <>
-          <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ px: 3, py: 2 }}>
+          <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1} sx={{ px: 3, pt: 2.5, pb: 2 }}>
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="h6" fontWeight={700}>{t('queue_unit', 'คิว')} {b.queue_number}</Typography>
-              <Typography variant="body2" color="text.secondary" noWrap>
+              <Typography variant="h5" fontWeight={700} sx={{ lineHeight: 1.2 }}>{t('queue_unit', 'คิว')} {b.queue_number}</Typography>
+              <Typography variant="body2" color="text.secondary" noWrap sx={{ mt: 0.25 }}>
                 {customerName(b)}{customerPhone(b) ? ` · ${customerPhone(b)}` : ''}
               </Typography>
-            </Box>
-            <IconButton onClick={onClose} aria-label={t('close', 'ปิด')} disabled={saving}><CloseRoundedIcon /></IconButton>
-          </Stack>
-          <Divider />
-
-          <Stack spacing={2} sx={{ flex: 1, overflowY: 'auto', px: 3, py: 2.5 }}>
-            <Box sx={{ borderRadius: 2, bgcolor: 'action.hover', p: 2 }}>
-              <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
                 <StatusChip status={b.status} />
                 <PaymentChip status={b.payment_status} />
               </Stack>
-              <Stack spacing={0.25}>
-                <Typography variant="body2"><b>{formatDateDMY(b.booking_date)}</b> {hhmm(b.start_time)}{b.end_time ? ` – ${hhmm(b.end_time)}` : ''}</Typography>
-                <Typography variant="body2">{b.services?.service_name ?? '-'}{b.branches?.branch_name ? ` · ${b.branches.branch_name}` : ''}</Typography>
-                <Typography variant="body2" color={b.resource_name ? 'text.primary' : 'text.disabled'}>
-                  {resourceLabel}: {b.resource_name ?? t('unassigned', 'ยังไม่ระบุ')}
-                </Typography>
-                {b.note ? <Typography variant="caption" color="text.secondary">{t('note_short', 'หมายเหตุ')}: {b.note}</Typography> : null}
-              </Stack>
+            </Box>
+            <IconButton onClick={onClose} aria-label={t('close', 'ปิด')} disabled={saving} sx={{ mt: -0.5, mr: -1 }}><CloseRoundedIcon /></IconButton>
+          </Stack>
+          <Divider />
+
+          {/* Children must not shrink: the body scrolls instead (see Section). */}
+          <Stack spacing={2} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 2.5, '& > *': { flexShrink: 0 } }}>
+            <Box sx={{ borderRadius: 2.5, bgcolor: 'action.hover', p: 2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', columnGap: 2, rowGap: 0.75, alignItems: 'baseline' }}>
+                <InfoRow label={t('datetime', 'วันเวลา')}>
+                  <b>{formatDateDMY(b.booking_date)}</b> · {hhmm(b.start_time)}{b.end_time ? ` – ${hhmm(b.end_time)}` : ''}
+                </InfoRow>
+                <InfoRow label={t('service', 'บริการ')}>{b.services?.service_name ?? '-'}</InfoRow>
+                {b.branches?.branch_name ? <InfoRow label={t('branch', 'สาขา')}>{b.branches.branch_name}</InfoRow> : null}
+                <InfoRow label={resourceLabel} muted={!b.resource_name}>{b.resource_name ?? t('unassigned', 'ยังไม่ระบุ')}</InfoRow>
+                {b.note ? <InfoRow label={t('note_short', 'หมายเหตุ')}>{b.note}</InfoRow> : null}
+              </Box>
               {ack !== 'none' ? (
                 <Stack spacing={0.5} sx={{ mt: 1.5 }}>
                   <AckChip state={ack} />
@@ -123,20 +181,56 @@ export function BookingEditDrawer({
                 </Stack>
               ) : null}
               {MOVABLE.has(b.status) ? (
-                <Button size="small" variant="outlined" color="secondary" startIcon={<SwapHorizRoundedIcon />} sx={{ mt: 1.5 }} disabled={saving} onClick={() => onMove(b)}>
+                <Button size="small" variant="outlined" color="secondary" startIcon={<SwapHorizRoundedIcon />} sx={{ mt: 1.75, bgcolor: 'background.paper' }} disabled={saving} onClick={() => onMove(b)}>
                   {t('move_queue', 'โยกย้ายคิว')}
                 </Button>
               ) : null}
             </Box>
 
-            {b.payment_method ? (
+            {b.payment_method || canCounterPay ? (
               <Section title={t('payment', 'การชำระเงิน')}>
-                <Stack spacing={0.5}>
-                  <Typography variant="body2">{t('payment_method', 'วิธีชำระ')}: <b>{paymentMethodLabel(b.payment_method)}</b></Typography>
-                  <Typography variant="body2">{t('amount', 'ยอด')}: <b>{Number(b.payment_amount ?? 0).toLocaleString('th-TH')} {t('baht', 'บาท')}</b></Typography>
+                <Stack spacing={0.75}>
+                  {b.payment_method ? (
+                    <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={2}>
+                      <Typography variant="body2" sx={{ minWidth: 0 }}>{paymentMethodLabel(b.payment_method)}</Typography>
+                      <Typography variant="subtitle1" fontWeight={700} sx={{ whiteSpace: 'nowrap' }}>
+                        {Number(b.payment_amount ?? 0).toLocaleString('th-TH')} {t('baht', 'บาท')}
+                      </Typography>
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">{t('counter_unpaid', 'ยังไม่ได้บันทึกการชำระเงิน')}</Typography>
+                  )}
                   {b.payment_reject_reason ? <Typography variant="caption" color="error.main">{t('reject_reason', 'เหตุผลที่ปฏิเสธ')}: {b.payment_reject_reason}</Typography> : null}
-                  {b.payment_method === 'bank_transfer' ? (
-                    <Button size="small" variant="text" href={`/portal/payment-verification?booking_id=${b.id}`} sx={{ alignSelf: 'flex-start', mt: 0.5 }}>
+                  {canCounterPay ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<ReceiptLongRoundedIcon />}
+                      disabled={saving}
+                      onClick={() => setCounterTarget(b)}
+                      sx={{ alignSelf: 'flex-start', mt: 0.5 }}
+                    >
+                      {t('counter_title', 'รับเงินแล้ว ส่งใบเสร็จ')}
+                    </Button>
+                  ) : null}
+                  {resendBlock === null ? (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<ReceiptLongRoundedIcon />}
+                      disabled={saving}
+                      onClick={() => void resendReceipt(b)}
+                      sx={{ alignSelf: 'flex-start', mt: 0.5 }}
+                    >
+                      {t('receipt_resend', 'ส่งใบเสร็จอีกครั้ง')}
+                    </Button>
+                  ) : resendBlock === 'no_line' ? (
+                    <Typography variant="caption" color="text.secondary">
+                      {t('receipt_resend_no_line', 'คิวนี้ไม่ได้ผูก LINE ของลูกค้า จึงส่งใบเสร็จไม่ได้')}
+                    </Typography>
+                  ) : null}
+                  {b.payment_method === 'bank_transfer' || isCounterPaymentMethod(b.payment_method) ? (
+                    <Button size="small" variant="text" href={`/portal/payment-verification?booking_id=${b.id}${isCounterPaymentMethod(b.payment_method) ? '&tab=approved' : ''}`} sx={{ alignSelf: 'flex-start', mt: 0.5 }}>
                       {t('view_slip', 'ดูสลิป / ตรวจสอบ')}
                     </Button>
                   ) : null}
@@ -150,7 +244,7 @@ export function BookingEditDrawer({
                   <Typography variant="caption" color="text.secondary">
                     {t('extend_hint', 'ระบบตรวจว่าว่างในช่วงที่ต่อก่อนบันทึก')} ({resourceLabel})
                   </Typography>
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 1 }}>
                     {extendSteps.map((m) => {
                       const newEnd = extendedEnd(b.start_time, b.end_time, Number(slotMinutes) || 30, m);
                       return (
@@ -160,26 +254,14 @@ export function BookingEditDrawer({
                           startIcon={<MoreTimeRoundedIcon />}
                           disabled={saving || !newEnd}
                           onClick={() => newEnd && onExtend?.(b, newEnd)}
-                          sx={{ flex: 1 }}
+                          sx={{ whiteSpace: 'nowrap' }}
                         >
                           +{m === Number(slotMinutes) && m !== 30 ? `1 ${t('round', 'รอบ')} (${m} ${t('minutes', 'นาที')})` : `${m} ${t('minutes', 'นาที')}`}
                           {newEnd ? ` → ${hhmm(newEnd)}` : ''}
                         </Button>
                       );
                     })}
-                  </Stack>
-                </Stack>
-              </Section>
-            ) : null}
-
-            {next.length > 0 ? (
-              <Section title={t('change_status', 'เปลี่ยนสถานะ')}>
-                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                  {next.map((o) => (
-                    <Button key={o.status} variant={o.primary ? 'contained' : 'outlined'} color={o.primary ? 'primary' : 'inherit'} disabled={saving} onClick={() => onStatus(b, o.status)} sx={{ flex: 1 }}>
-                      {o.label}
-                    </Button>
-                  ))}
+                  </Box>
                 </Stack>
               </Section>
             ) : null}
@@ -240,8 +322,33 @@ export function BookingEditDrawer({
               </Section>
             ) : null}
           </Stack>
+
+          {/* Next-status actions stay in reach while the body scrolls. */}
+          {next.length > 0 ? (
+            <>
+              <Divider />
+              <Box sx={{ px: 3, pt: 1.5, pb: 2, bgcolor: 'background.paper' }}>
+                <Typography variant="overline" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4, letterSpacing: 0.4, fontWeight: 600, mb: 1 }}>
+                  {t('change_status', 'เปลี่ยนสถานะ')}
+                </Typography>
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 1 }}>
+                  {next.map((o) => (
+                    <Button key={o.status} variant={o.primary ? 'contained' : 'outlined'} color={o.primary ? 'primary' : 'inherit'} disabled={saving} onClick={() => onStatus(b, o.status)} sx={{ whiteSpace: 'nowrap' }}>
+                      {o.label}
+                    </Button>
+                  ))}
+                </Box>
+              </Box>
+            </>
+          ) : null}
         </>
       ) : null}
     </Drawer>
+    <CounterPaymentDialog
+      booking={counterTarget}
+      onClose={() => setCounterTarget(null)}
+      onDone={() => { setCounterTarget(null); onCounterPaid?.(); }}
+    />
+    </>
   );
 }

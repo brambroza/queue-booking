@@ -43,6 +43,8 @@ export const RATE_LIMITS = {
   quotaEmailTest: { windowSeconds: 600, max: 10 },
   /** Per shop — "ทดสอบ Google Sheet" reads the sheet uncached; each hit spends platform Sheets API quota. */
   sheetSignageTest: { windowSeconds: 600, max: 20 },
+  /** Per booking — staff "ส่งใบเสร็จอีกครั้ง"; each hit is one push of the shop's LINE quota. */
+  receiptResend: { windowSeconds: 600, max: 3 },
 } as const satisfies Record<string, RateLimit>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;
