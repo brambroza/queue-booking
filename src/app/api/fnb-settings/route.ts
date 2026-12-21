@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { assertFnbPlan } from '@/lib/subscription/features';
@@ -16,7 +18,7 @@ import { emenuSignColor } from '@/lib/fnb/emenu-sign';
  * owner left them (`options`) and as they are in effect (`effective`), and
  * the e-menu link the shop hands to customers (`emenu_url`).
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const shopId = profile.shop_id as string;
@@ -76,6 +78,7 @@ export async function GET() {
  * and ordering right after booking needs pre-order or pickup.
  */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = fnbOptionsPatchSchema.safeParse(await req.json().catch(() => null));
@@ -116,30 +119,30 @@ export async function PATCH(req: Request) {
           .eq('shop_id', shopId)
           .eq('is_deleted', false)
           .maybeSingle();
-        if (!service) return NextResponse.json({ error: 'ไม่พบบริการที่เลือกสำหรับมารับเอง' }, { status: 400 });
+        if (!service) return NextResponse.json({ error: staffText(lang, 'pickup_service_missing') }, { status: 400 });
       }
       if (next.pickupEnabled && !next.pickupServiceId) {
-        return NextResponse.json({ error: 'กรุณาเลือกบริการที่ใช้สำหรับ "มารับเอง" ก่อนเปิด' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'pickup_service_required') }, { status: 400 });
       }
       if (input.fnb_pay_enabled === true) {
         // Without the link secret the customer would get a QR that does not load.
         if (!isFnbPaymentLinkReady()) {
           console.error('[fnb_settings] PAYMENT_LINK_SECRET is not set — in-LIFF food payment cannot be turned on');
-          return NextResponse.json({ error: 'ระบบยังไม่พร้อมรับชำระค่าอาหารในระบบ กรุณาติดต่อผู้ดูแลระบบ' }, { status: 503 });
+          return NextResponse.json({ error: staffText(lang, 'fnb_pay_not_migrated') }, { status: 503 });
         }
         const payment = await getShopPaymentConfig(supabase, shopId).catch(() => null);
         if (!payment?.promptpayId) {
-          return NextResponse.json({ error: 'กรุณาตั้งค่าพร้อมเพย์ของร้านที่หน้า "ตั้งค่าการชำระเงิน" ก่อนเปิดชำระค่าอาหารในระบบ' }, { status: 400 });
+          return NextResponse.json({ error: staffText(lang, 'fnb_pay_needs_promptpay') }, { status: 400 });
         }
       }
       // Ordering right after booking opens the pre-order menu, so one kind of pre-order must be on.
       if (input.fnb_order_at_booking_enabled === true && !next.preorderEnabled && !(next.pickupEnabled && next.pickupServiceId)) {
-        return NextResponse.json({ error: 'ต้องเปิด "ให้ลูกค้าที่จองโต๊ะสั่งอาหารล่วงหน้า" หรือ "มารับเอง" ก่อน จึงจะเปิดข้อนี้ได้' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'fnb_needs_preorder') }, { status: 400 });
       }
       // "Must prepay" without a way to pay would block every pre-order.
       if (next.requirePrepay && !next.payEnabled) {
         if (input.fnb_preorder_require_prepay === true) {
-          return NextResponse.json({ error: 'ต้องเปิด "ชำระค่าอาหารในระบบ" ก่อน จึงจะบังคับชำระก่อนได้' }, { status: 400 });
+          return NextResponse.json({ error: staffText(lang, 'fnb_needs_pay') }, { status: 400 });
         }
         next.requirePrepay = false;
         update.fnb_preorder_require_prepay = false;
@@ -170,7 +173,7 @@ export async function PATCH(req: Request) {
       // 42703 = column missing: the optional switches ship in migrations 202611300001 and 202612040001.
       const notMigrated = touchesOptions && (error.code === '42703' || error.code === 'PGRST204');
       return NextResponse.json(
-        { error: notMigrated ? 'ระบบยังไม่พร้อมสำหรับตัวเลือกนี้ กรุณาติดต่อผู้ดูแลระบบ' : 'บันทึกการตั้งค่าไม่สำเร็จ' },
+        { error: notMigrated ? staffText(lang, 'option_not_ready') : staffText(lang, 'settings_save_failed') },
         { status: notMigrated ? 503 : 400 },
       );
     }
@@ -185,7 +188,7 @@ export async function PATCH(req: Request) {
     });
     return NextResponse.json({ data: update });
   } catch (e) {
-    const paywall = subscriptionErrorResponse(e);
+    const paywall = subscriptionErrorResponse(e, lang);
     if (paywall) return paywall;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -19,7 +21,7 @@ type UserRow = {
   human_until?: string | null;
 };
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await requireAuthContext({ roles: ['super_admin'] });
     const admin = createAdminClient();
@@ -61,10 +63,11 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
 
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -76,9 +79,9 @@ export async function PATCH(req: Request) {
       .maybeSingle();
     if (error) {
       console.error('[platform-oa/handoffs] close failed:', error.message);
-      return NextResponse.json({ error: 'ระบบยังไม่พร้อม (ยังไม่ได้รัน migration)' }, { status: 503 });
+      return NextResponse.json({ error: staffText(lang, 'not_migrated') }, { status: 503 });
     }
-    if (!data) return NextResponse.json({ error: 'ไม่พบเคสนี้ หรือปิดไปแล้ว' }, { status: 404 });
+    if (!data) return NextResponse.json({ error: staffText(lang, 'handoff_not_found') }, { status: 404 });
 
     await writeAuditLog({
       userId: user.id,

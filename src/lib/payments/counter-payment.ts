@@ -5,6 +5,9 @@
  * in `counter-payment-server.ts`.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
 /** `bookings.payment_method` values written when staff record the money themselves. */
 export const COUNTER_PAYMENT_METHODS = ['cash', 'counter_transfer', 'counter_other'] as const;
 export type CounterPaymentMethod = (typeof COUNTER_PAYMENT_METHODS)[number];
@@ -31,12 +34,13 @@ export function isCounterPaymentMethod(method: string | null | undefined): metho
 }
 
 /**
- * Thai label of a counter payment method, as printed on the receipt.
+ * Label of a counter payment method, as printed on the receipt.
  *
  * @param method - Counter payment method.
+ * @param lang - Language of the label; Thai when omitted (portal, Thai receipts).
  */
-export function counterPaymentLabel(method: CounterPaymentMethod): string {
-  return LABELS[method];
+export function counterPaymentLabel(method: CounterPaymentMethod, lang: Lang = 'th'): string {
+  return lang === 'th' ? LABELS[method] : serverT(lang, `linePay.method_${method}`);
 }
 
 /**

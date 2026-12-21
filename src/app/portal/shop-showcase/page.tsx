@@ -1,9 +1,12 @@
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 import { PageShell } from '@/components/ui/page-shell';
 import { ShopShowcaseAdmin } from '@/components/showcase/shop-showcase-admin';
 
-export default function ShopShowcasePage() {
+export default async function ShopShowcasePage() {
+  const lang = await getRequestLang();
   return (
-    <PageShell title="Shop Showcase" description="ตรวจร้านที่ยินยอมให้แสดงบนหน้าแรก อนุมัติ ปักร้านแนะนำ หรือนำออก">
+    <PageShell title="Shop Showcase" description={serverT(lang, 'portalAdmin.page.showcase_desc')}>
       <ShopShowcaseAdmin />
     </PageShell>
   );

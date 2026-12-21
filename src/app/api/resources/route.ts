@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { applyNullableBranchScope, assertBranchWritable } from '@/lib/auth/branch-scope';
@@ -21,6 +24,7 @@ async function resolveServiceIds(
   supabase: Awaited<ReturnType<typeof requireAuthContext>>['supabase'],
   shopId: string,
   serviceIds: string[] | null | undefined,
+  lang: Lang,
 ): Promise<{ ok: true; value: string[] | null } | { ok: false; error: string }> {
   const ids = Array.from(new Set(serviceIds ?? []));
   if (ids.length === 0) return { ok: true, value: null };
@@ -32,7 +36,7 @@ async function resolveServiceIds(
     .in('id', ids);
   if (error) throw error;
   const known = new Set((data ?? []).map((s) => s.id as string));
-  if (ids.some((id) => !known.has(id))) return { ok: false, error: 'service_ids มีบริการที่ไม่อยู่ในร้านนี้' };
+  if (ids.some((id) => !known.has(id))) return { ok: false, error: staffText(lang, 'service_ids_foreign') };
   return { ok: true, value: ids };
 }
 
@@ -86,6 +90,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const body = await req.json();
@@ -110,7 +115,7 @@ export async function POST(req: Request) {
 
     const imageUrls = Array.from(new Set(parsed.data.image_urls ?? []));
     if (findForeignAssetUrl(imageUrls, profile.shop_id)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
 
     const { count: resourceCount } = await supabase
@@ -131,9 +136,9 @@ export async function POST(req: Request) {
         .eq('is_deleted', false)
         .maybeSingle();
       if (branchError) throw branchError;
-      if (!branch) return NextResponse.json({ error: 'branch_id ไม่ถูกต้องหรือไม่อยู่ในร้านนี้' }, { status: 400 });
+      if (!branch) return NextResponse.json({ error: staffText(lang, 'branch_id_invalid') }, { status: 400 });
     }
-    const serviceLink = await resolveServiceIds(supabase, profile.shop_id, parsed.data.service_ids);
+    const serviceLink = await resolveServiceIds(supabase, profile.shop_id, parsed.data.service_ids, lang);
     if (!serviceLink.ok) return NextResponse.json({ error: serviceLink.error }, { status: 400 });
 
     const { error } = await supabase.from('booking_resources').insert({
@@ -157,22 +162,23 @@ export async function POST(req: Request) {
 
     if (error) {
       if (error.code === '23505') {
-        return NextResponse.json({ error: 'resource_code นี้ซ้ำในสาขาเดียวกัน' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'resource_code_dup') }, { status: 400 });
       }
       if (error.code === '23503') {
-        return NextResponse.json({ error: 'ข้อมูลอ้างอิงไม่ถูกต้อง (branch/company/shop)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'reference_invalid') }, { status: 400 });
       }
       throw error;
     }
     return NextResponse.json({ data: true });
   } catch (e) {
-    const quota = subscriptionErrorResponse(e);
+    const quota = subscriptionErrorResponse(e, lang);
     if (quota) return quota;
     return NextResponse.json(getErrorPayload(e), { status: getErrorStatus(e) });
   }
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const body = await req.json();
@@ -198,7 +204,7 @@ export async function PATCH(req: Request) {
 
     const imageUrls = Array.from(new Set(parsed.data.image_urls ?? []));
     if (findForeignAssetUrl(imageUrls, profile.shop_id)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
 
     const hasImages = 'image_urls' in body;
@@ -222,9 +228,9 @@ export async function PATCH(req: Request) {
         .eq('is_deleted', false)
         .maybeSingle();
       if (branchError) throw branchError;
-      if (!branch) return NextResponse.json({ error: 'branch_id ไม่ถูกต้องหรือไม่อยู่ในร้านนี้' }, { status: 400 });
+      if (!branch) return NextResponse.json({ error: staffText(lang, 'branch_id_invalid') }, { status: 400 });
     }
-    const serviceLink = await resolveServiceIds(supabase, profile.shop_id, parsed.data.service_ids);
+    const serviceLink = await resolveServiceIds(supabase, profile.shop_id, parsed.data.service_ids, lang);
     if (!serviceLink.ok) return NextResponse.json({ error: serviceLink.error }, { status: 400 });
 
     const { error } = await supabase
@@ -250,10 +256,10 @@ export async function PATCH(req: Request) {
 
     if (error) {
       if (error.code === '23505') {
-        return NextResponse.json({ error: 'resource_code นี้ซ้ำในสาขาเดียวกัน' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'resource_code_dup') }, { status: 400 });
       }
       if (error.code === '23503') {
-        return NextResponse.json({ error: 'ข้อมูลอ้างอิงไม่ถูกต้อง (branch/company/shop)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'reference_invalid') }, { status: 400 });
       }
       throw error;
     }

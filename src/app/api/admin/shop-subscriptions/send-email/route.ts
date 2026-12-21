@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
@@ -9,6 +11,7 @@ import { disableDemoMode } from '@/lib/demo/sandbox';
 import { isLineConnected, loadSetupStatuses, SETUP_STEP_LABEL_TH } from '@/lib/onboarding/status';
 import { sendCustomerEmail } from '@/lib/notifications/customer-email';
 import { resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
+import { getShopOwnerLanguage } from '@/lib/notifications/owner-language';
 import { ONBOARDING_EMAIL_KINDS, buildGoLiveEmail, buildSetupGuideEmail } from '@/lib/notifications/onboarding-emails';
 
 const bodySchema = z.object({
@@ -20,6 +23,8 @@ const bodySchema = z.object({
 
 /** Same guide the portal links to; attached to the setup email. */
 const GUIDE_FILE = path.join(process.cwd(), 'public', 'docs', 'line-setup-guide.pdf');
+/** English walkthrough, attached when the owner reads English. */
+const GUIDE_FILE_EN = path.join(process.cwd(), 'public', 'docs', 'line-setup-walkthrough-en.pdf');
 const GUIDE_ATTACHMENT_NAME = 'QueueBooking-LINE-OA-Setup-Guide.pdf';
 
 /** A second send of the same email inside this window needs an explicit `force`. */
@@ -41,6 +46,7 @@ const fail = (status: number, error: string, code?: string) => NextResponse.json
  * back to show "sent on".
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
@@ -54,10 +60,12 @@ export async function POST(req: Request) {
       .eq('id', shopId)
       .eq('is_deleted', false)
       .maybeSingle();
-    if (!shop) return fail(404, 'ไม่พบร้านค้า');
+    if (!shop) return fail(404, staffText(lang, 'shop_not_found_admin'));
 
     const owner = await resolveShopOwnerContact(admin, shopId);
-    if (!owner.email) return fail(400, 'ร้านนี้ยังไม่มีอีเมลเจ้าของร้านที่ใช้งานได้ กรุณาเพิ่มอีเมลก่อนส่ง', 'no_recipient');
+    // The email is written in the language the owner reads in the portal (Thai when none is stored).
+    const ownerLang = await getShopOwnerLanguage(admin, shopId);
+    if (!owner.email) return fail(400, staffText(lang, 'owner_email_missing'), 'no_recipient');
 
     const lineConnected = isLineConnected(shop);
 
@@ -72,7 +80,7 @@ export async function POST(req: Request) {
         .contains('payload', { kind })
         .limit(1);
       if (recent && recent.length > 0) {
-        return fail(409, `เพิ่งส่งอีเมลนี้ไปเมื่อไม่ถึง ${RECENT_SEND_MINUTES} นาที ต้องการส่งซ้ำหรือไม่`, 'recently_sent');
+        return fail(409, staffText(lang, 'recently_sent', { minutes: RECENT_SEND_MINUTES }), 'recently_sent');
       }
     }
 
@@ -82,36 +90,36 @@ export async function POST(req: Request) {
 
     if (kind === 'setup_guide') {
       if (lineConnected && !force) {
-        return fail(409, 'ร้านนี้เชื่อมต่อ LINE OA แล้ว อีเมลนี้เขียนว่า "ยังไม่ได้ตั้งค่า" ต้องการส่งอยู่หรือไม่', 'line_already_connected');
+        return fail(409, staffText(lang, 'line_already_connected'), 'line_already_connected');
       }
       let pdf: Buffer;
       try {
-        pdf = await readFile(GUIDE_FILE);
+        pdf = await readFile(ownerLang === 'en' ? GUIDE_FILE_EN : GUIDE_FILE);
       } catch (e) {
         console.error('[send-onboarding-email] guide pdf missing', e instanceof Error ? e.message : e);
-        return fail(500, 'ไม่พบไฟล์คู่มือแนบ (public/docs/line-setup-guide.pdf)');
+        return fail(500, staffText(lang, 'guide_file_missing'));
       }
-      built = buildSetupGuideEmail({ ownerName: owner.name });
+      built = buildSetupGuideEmail({ ownerName: owner.name }, ownerLang);
       attachments = [{ filename: GUIDE_ATTACHMENT_NAME, content: pdf, contentType: 'application/pdf' }];
     } else {
       const statuses = await loadSetupStatuses(admin, [{ id: shopId, lineConnected }]);
       const setup = statuses.get(shopId);
       const missing = setup ? setup.steps.filter((s) => !s.done).map((s) => SETUP_STEP_LABEL_TH[s.key]) : [];
       if (!setup || missing.length > 0) {
-        return fail(409, `ตั้งค่ายังไม่ครบ 5 ขั้นตอน ยังขาด: ${missing.join(', ') || 'ไม่ทราบสถานะ'}`, 'setup_incomplete');
+        return fail(409, staffText(lang, 'setup_incomplete', { missing: missing.join(', ') || staffText(lang, 'setup_unknown') }), 'setup_incomplete');
       }
       if (shop.demo_mode_enabled) {
         await disableDemoMode({ companyId: String(shop.company_id), shopId, userId: user.id });
         demoClosed = true;
       }
-      built = buildGoLiveEmail({ ownerName: owner.name, shopName: String(shop.name) });
+      built = buildGoLiveEmail({ ownerName: owner.name, shopName: String(shop.name) }, ownerLang);
     }
 
     const result = await sendCustomerEmail({ to: owner.email, subject: built.subject, html: built.html, text: built.text, attachments });
     if (!result.ok) {
-      const message = result.reason === 'not_configured' ? 'ยังไม่ได้ตั้งค่าอีเมลของระบบ (SMTP_USER / SMTP_PASS)' : 'ส่งอีเมลไม่สำเร็จ กรุณาลองใหม่';
+      const message = result.reason === 'not_configured' ? staffText(lang, 'system_email_not_set') : staffText(lang, 'email_failed');
       return NextResponse.json(
-        { error: demoClosed ? `ปิดโหมดทดลองให้ร้านแล้ว แต่${message}` : message, code: result.reason, demo_closed: demoClosed },
+        { error: demoClosed ? staffText(lang, 'demo_closed_but', { message }) : message, code: result.reason, demo_closed: demoClosed },
         { status: 502 },
       );
     }

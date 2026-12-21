@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -8,6 +10,7 @@ import { writeAuditLog } from '@/lib/audit/activity-log';
 import { pushPaymentReceipt } from '@/lib/payments/receipt';
 import {
   receiptPaidByLabel,
+  receiptPaidByMethod,
   receiptRefForBooking,
   receiptResendBlock,
   receiptResendBlockMessage,
@@ -26,10 +29,11 @@ const BodySchema = z.object({ booking_id: z.string().uuid() });
  * 409 with `code` = `not_paid | no_amount | no_line`; 502 `push_failed` when LINE refuses.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const parsed = BodySchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const shopId = profile.shop_id as string;
 
     // `*` on purpose: the bank columns ship in later migrations and must not break the read.
@@ -40,7 +44,7 @@ export async function POST(req: Request) {
       .eq('shop_id', shopId)
       .eq('is_deleted', false)
       .maybeSingle();
-    if (!row) return NextResponse.json({ error: 'ไม่พบคิวนี้' }, { status: 404 });
+    if (!row) return NextResponse.json({ error: staffText(lang, 'booking_not_found') }, { status: 404 });
     assertBranchAllowed(branchScope, row.branch_id);
 
     const booking = row as ReceiptBooking;
@@ -49,7 +53,7 @@ export async function POST(req: Request) {
 
     const admin = createAdminClient();
     if (!(await hitRateLimit(admin, 'receiptResend', booking.id))) {
-      return NextResponse.json({ error: 'ส่งใบเสร็จของคิวนี้บ่อยเกินไป รอสักครู่แล้วลองใหม่', code: 'rate_limited' }, { status: 429 });
+      return NextResponse.json({ error: staffText(lang, 'receipt_rate_limited'), code: 'rate_limited' }, { status: 429 });
     }
 
     const now = new Date();
@@ -59,10 +63,11 @@ export async function POST(req: Request) {
       receiptRef: receiptRefForBooking(booking, now),
       paidAt: booking.paid_at ?? now.toISOString(),
       paidBy: receiptPaidByLabel(booking),
+      paidByMethod: receiptPaidByMethod(booking),
     });
     if (!sent) {
       return NextResponse.json(
-        { error: 'ส่งใบเสร็จทาง LINE ไม่สำเร็จ ตรวจการเชื่อมต่อ LINE และโควต้าข้อความของร้าน', code: 'push_failed' },
+        { error: staffText(lang, 'receipt_push_failed'), code: 'push_failed' },
         { status: 502 },
       );
     }
@@ -91,6 +96,6 @@ export async function POST(req: Request) {
   } catch (e) {
     const status = getErrorStatus(e);
     if (status !== 401 && status !== 403) console.error('[receipt_resend] failed:', e);
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'ไม่มีสิทธิ์ทำรายการนี้' : 'ส่งใบเสร็จไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status });
+    return NextResponse.json({ error: status === 401 || status === 403 ? staffText(lang, 'forbidden_action') : staffText(lang, 'receipt_failed') }, { status });
   }
 }

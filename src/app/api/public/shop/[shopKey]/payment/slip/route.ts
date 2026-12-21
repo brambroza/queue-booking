@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
@@ -49,13 +51,14 @@ function randomHex(bytes: number) {
  * POST multipart: line_user_id, booking_id, file, amount_claimed?, transferred_at?
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
 
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    return apiError(lang, 'invalid_payload', 400);
   }
 
   const lineUserId = String(form.get('line_user_id') ?? '').trim();
@@ -66,12 +69,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   const willEcho = String(form.get('will_echo') ?? '') === '1';
   const file = form.get('file');
   if (!lineUserId || !bookingId || !(file instanceof File) || file.size === 0) {
-    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    return apiError(lang, 'invalid_payload', 400);
   }
 
   const admin = createAdminClient();
   const owner = await resolveBookingForLineUser(admin, shopKey, lineUserId, bookingId, idToken);
-  if (isOwnerLookupFailure(owner)) return NextResponse.json({ error: owner.error }, { status: owner.status });
+  if (isOwnerLookupFailure(owner)) return apiCallerError(lang, owner);
 
   const { shop, booking, lineUserPk } = owner;
 
@@ -79,16 +82,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   // one the customer or the shop cancelled does not.
   const eligibility = lateSlipEligibility(booking.status, booking.note);
   if (eligibility === 'refuse') {
-    return NextResponse.json({ error: 'คิวนี้ถูกยกเลิกแล้ว กรุณาจองใหม่หรือติดต่อร้าน' }, { status: 409 });
+    return apiError(lang, 'booking_cancelled', 409);
   }
   const isLate = eligibility === 'late';
 
   if (booking.payment_method !== 'bank_transfer' || !UPLOADABLE_STATUSES.has(String(booking.payment_status))) {
-    return NextResponse.json({ error: 'ไม่สามารถอัปโหลดสลิปสำหรับคิวนี้ได้' }, { status: 409 });
+    return apiError(lang, 'slip_not_accepted', 409);
   }
 
   if (file.size > SLIP_MAX_BYTES) {
-    return NextResponse.json({ error: 'ไฟล์ใหญ่เกิน 5MB' }, { status: 400 });
+    return apiError(lang, 'file_too_large', 400);
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -96,7 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   // bytes are the only trustworthy signal about what this file really is.
   const mime = sniffImageMime(bytes);
   if (!mime || !SLIP_ALLOWED_MIME.includes(mime)) {
-    return NextResponse.json({ error: 'รองรับเฉพาะไฟล์รูป JPG, PNG หรือ WebP' }, { status: 400 });
+    return apiError(lang, 'file_type', 400);
   }
 
   // ── Rate limits ──
@@ -115,7 +118,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       .gte('created_at', dayAgo),
   ]);
   if ((bookingCount ?? 0) >= MAX_SLIPS_PER_BOOKING_PER_HOUR || (userCount ?? 0) >= MAX_SLIPS_PER_USER_PER_DAY) {
-    return NextResponse.json({ error: 'อัปโหลดบ่อยเกินไป กรุณารอสักครู่' }, { status: 429 });
+    return apiError(lang, 'upload_too_often', 429);
   }
 
   // ── Store ──
@@ -123,7 +126,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     await ensurePaymentSlipBucket(admin);
   } catch (e) {
     console.error('[slip] bucket error:', e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
 
   const storagePath = `${shop.id}/${booking.id}/${Date.now()}-${randomHex(6)}.${EXT_BY_MIME[mime]}`;
@@ -132,7 +135,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .upload(storagePath, bytes, { contentType: mime, upsert: false });
   if (uploadError) {
     console.error('[slip] upload error:', uploadError.message);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
 
   const amountClaimedRaw = form.get('amount_claimed');
@@ -161,7 +164,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   if (insertError || !slip) {
     console.error('[slip] insert error:', insertError?.message);
     await admin.storage.from(PAYMENT_SLIP_BUCKET).remove([storagePath]);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
 
   // Any earlier pending slip for this booking is no longer the one under review.
@@ -290,7 +293,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     const token = shopLine?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (token) {
       await pushMessage(token, lineUserId, [
-        slipReceivedFlex({ shopName: shop.name ?? 'Queue Booking', queueNumber: booking.queue_number, amountTHB: amount, late }),
+        slipReceivedFlex({ shopName: shop.name ?? 'Queue Booking', queueNumber: booking.queue_number, amountTHB: amount, late, lang }),
       ]);
     }
   } catch (e) {

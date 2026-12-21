@@ -1,8 +1,9 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
-import { bookingCancelledFlex, bookingChangedFlex } from '@/lib/line/messages';
+import { bookingCancelledFlex, bookingChangedFlex, cardDateLabel } from '@/lib/line/messages';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
+import type { Lang } from '@/lib/i18n/types';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { resourceTypeLabel } from '@/lib/booking/resource-types';
 
 export type BookingChangeKind = 'moved' | 'reassigned' | 'cancelled';
@@ -15,6 +16,8 @@ export type BookingChangeNotifyArgs = {
   prev: { booking_date: string; start_time: string; resource_name?: string | null };
   /** Resource type after the change (or before, when removed) for the Thai label. */
   resourceType?: string | null;
+  /** Language of the card; when omitted it is the language stored for the customer (`line_users.language`). */
+  lang?: Lang;
 };
 
 export type BookingChangeNotifyResult = { sent: boolean; reason?: 'no_line_user' | 'no_token' | 'not_found' | 'push_failed'; error?: string };
@@ -72,6 +75,9 @@ export async function safeNotifyBookingChange(args: BookingChangeNotifyArgs, dep
     const token = (shop as { line_channel_access_token?: string | null } | null)?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!token) return { sent: false, reason: 'no_token' };
 
+    // Card language = what this customer reads in LIFF (Thai when nothing is stored).
+    const lang: Lang = args.lang ?? (await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: externalLineId }));
+
     const shopRow = shop as { name?: string | null; shop_key?: string | null; liff_id?: string | null; liff_id_login_shop?: string | null } | null;
     const shopName = shopRow?.name ?? 'Queue Booking';
     // A cancelled queue offers "จองคิวใหม่" (booking form); a moved/reassigned one
@@ -95,9 +101,10 @@ export async function safeNotifyBookingChange(args: BookingChangeNotifyArgs, dep
             queueNumber,
             branch,
             service,
-            date: formatThaiDateLabel(booking.booking_date),
+            date: cardDateLabel(booking.booking_date, lang),
             time: String(booking.start_time).slice(0, 5),
             liffUrl,
+            lang,
           })
         : bookingChangedFlex({
             shopName,
@@ -105,15 +112,16 @@ export async function safeNotifyBookingChange(args: BookingChangeNotifyArgs, dep
             bookingId: booking.id,
             branch,
             service,
-            prevDate: formatThaiDateLabel(args.prev.booking_date),
+            prevDate: cardDateLabel(args.prev.booking_date, lang),
             prevTime: String(args.prev.start_time).slice(0, 5),
-            newDate: formatThaiDateLabel(booking.booking_date),
+            newDate: cardDateLabel(booking.booking_date, lang),
             newTime: String(booking.start_time).slice(0, 5),
             reassignedOnly: args.kind === 'reassigned',
             prevAssignedTo: args.prev.resource_name ?? null,
             assignedTo: booking.resource_name ?? null,
-            assignedLabel: resourceTypeLabel(args.resourceType),
+            assignedLabel: resourceTypeLabel(args.resourceType, lang),
             liffUrl,
+            lang,
           });
 
     try {

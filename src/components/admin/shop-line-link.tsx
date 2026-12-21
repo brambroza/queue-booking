@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { formatDateTime } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { Lang } from '@/lib/i18n/types';
 
 /**
  * super_admin pieces for /portal/shop-subscriptions: link each shop owner's
@@ -45,8 +48,13 @@ type LinkCode = {
 
 const TONE = { ok: '#059669', warn: '#d97706', muted: 'var(--muted)' } as const;
 
-/** "2 พ.ย. 14:05" in Bangkok time. */
-function formatTime(iso: string): string {
+/**
+ * "2 พ.ย. 14:05" in Bangkok time (Thai), or the short English date + time.
+ * @param iso Timestamp.
+ * @param lang Display language; Thai keeps the format this panel always had.
+ */
+function formatTime(iso: string, lang: Lang = 'th'): string {
+  if (lang !== 'th') return formatDateTime(iso, lang, 'short');
   return new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
@@ -77,12 +85,13 @@ export function useShopLineStatuses() {
 /** Copy to clipboard with a toast either way. */
 function useCopy() {
   const { push } = useToast();
+  const { t } = useTranslation('portalAdmin');
   return async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      push(`คัดลอก${label}แล้ว`);
+      push(t('link.copied', undefined, { label }));
     } catch {
-      push('คัดลอกไม่สำเร็จ', 'warning');
+      push(t('link.copy_failed'), 'warning');
     }
   };
 }
@@ -90,7 +99,8 @@ function useCopy() {
 /** Top-of-page note: the platform OA's webhook URL and whether env is set. */
 export function PlatformOaSetup({ data, error }: { data: ShopLineData | null; error: boolean }) {
   const copy = useCopy();
-  if (error) return <p className="mt-3 text-xs" style={{ color: TONE.warn }}>โหลดสถานะ LINE OA QueueBooking ไม่สำเร็จ</p>;
+  const { t } = useTranslation('portalAdmin');
+  if (error) return <p className="mt-3 text-xs" style={{ color: TONE.warn }}>{t('link.status_failed')}</p>;
   if (!data) return null;
   const oa = data.platform_oa;
   return (
@@ -100,17 +110,17 @@ export function PlatformOaSetup({ data, error }: { data: ShopLineData | null; er
           LINE OA QueueBooking {oa.basic_id ?? ''}
         </span>
         <span style={{ color: oa.configured ? TONE.ok : TONE.warn }}>
-          {oa.configured ? 'ตั้งค่า token + secret แล้ว' : 'ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN / LINE_CHANNEL_SECRET'}
+          {oa.configured ? t('link.env_ok') : t('link.env_missing')}
         </span>
-        {!data.available ? <span style={{ color: TONE.warn }}>ยังไม่ได้รัน migration 202611020003</span> : null}
+        {!data.available ? <span style={{ color: TONE.warn }}>{t('showcase.not_migrated', undefined, { file: '202611020003' })}</span> : null}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span>Webhook URL (ใส่ใน LINE Developers ของ OA นี้ แล้วเปิด Use webhook):</span>
+        <span>{t('link.webhook_hint')}</span>
         <code className="rounded px-2 py-0.5" style={{ background: 'var(--surface-soft)', color: 'var(--text)' }}>
           {oa.webhook_url}
         </code>
-        <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void copy(oa.webhook_url, ' Webhook URL ')}>
-          คัดลอก
+        <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void copy(oa.webhook_url, t('link.lbl_webhook'))}>
+          {t('link.copy')}
         </button>
       </div>
     </div>
@@ -119,6 +129,7 @@ export function PlatformOaSetup({ data, error }: { data: ShopLineData | null; er
 
 /** Table cell: where this shop's owner alerts go. */
 export function ShopLineCell({ status }: { status: ShopLineStatus | undefined }) {
+  const { t } = useTranslation('portalAdmin');
   if (!status) return <span className="text-xs" style={{ color: TONE.muted }}>-</span>;
   const { platform, shop_oa: shopOa } = status;
   return (
@@ -129,11 +140,11 @@ export function ShopLineCell({ status }: { status: ShopLineStatus | undefined })
           {(platform.people?.length ?? 0) > 1 ? ` +${(platform.people?.length ?? 1) - 1}` : ''}
         </div>
       ) : platform.code_pending_until ? (
-        <div style={{ color: TONE.warn }}>รอเจ้าของส่งรหัส</div>
+        <div style={{ color: TONE.warn }}>{t('link.cell_pending')}</div>
       ) : (
-        <div style={{ color: TONE.muted }}>ยังไม่เชื่อม QueueBooking</div>
+        <div style={{ color: TONE.muted }}>{t('link.cell_none')}</div>
       )}
-      {shopOa.linked ? <div style={{ color: TONE.muted }}>✓ OA ร้าน{shopOa.display_name ? ` · ${shopOa.display_name}` : ''}</div> : null}
+      {shopOa.linked ? <div style={{ color: TONE.muted }}>✓ {t('link.cell_shop_oa')}{shopOa.display_name ? ` · ${shopOa.display_name}` : ''}</div> : null}
     </div>
   );
 }
@@ -163,6 +174,7 @@ export function ShopLinePanel({
   const { push } = useToast();
   const confirm = useConfirm();
   const copy = useCopy();
+  const { t, lang } = useTranslation('portalAdmin');
   const [linkCode, setLinkCode] = useState<LinkCode | null>(null);
   const [busy, setBusy] = useState<'' | 'create_code' | 'test'>('');
 
@@ -195,14 +207,14 @@ export function ShopLinePanel({
         body: JSON.stringify({ shop_id: shopId, action, ...(linkId ? { link_id: linkId } : {}) }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: LinkCode; error?: string };
-      if (!res.ok) return push(json.error ?? 'ทำรายการไม่สำเร็จ', 'error');
+      if (!res.ok) return push(json.error ?? t('link.action_failed'), 'error');
       if (action === 'create_code' && json.data) {
         setLinkCode(json.data);
         void onChanged();
       }
-      if (action === 'test') push('ส่งข้อความทดสอบถึงเจ้าของร้านแล้ว');
+      if (action === 'test') push(t('link.test_sent'));
     } catch {
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('showcase.network'), 'error');
     } finally {
       setBusy('');
     }
@@ -211,13 +223,13 @@ export function ShopLinePanel({
   async function unlink(person?: ShopLinePerson) {
     await confirm({
       tone: 'warning',
-      title: person ? 'ยกเลิกการผูก LINE นี้กับร้าน?' : 'ยกเลิกการเชื่อม LINE ทุกคนของร้านกับ QueueBooking?',
+      title: person ? t('link.unlink_one_title') : t('link.unlink_all_title'),
       description: person
-        ? 'คนนี้จะไม่ได้รับแจ้งเตือนของร้าน และบอทจะไม่ตรวจการตั้งค่าของร้านนี้ให้อีก'
-        : 'แจ้งเตือนของร้านนี้จะไม่ส่งผ่าน OA QueueBooking อีก (ถ้าร้านผูก LINE กับ OA ของร้านไว้ จะส่งทางนั้นแทน)',
+        ? t('link.unlink_one_desc')
+        : t('link.unlink_all_desc'),
       context: { primary: shopName, secondary: (person ? person.display_name : status?.platform.display_name) ?? undefined },
-      confirmLabel: 'ยกเลิกการเชื่อม',
-      cancelLabel: 'ไม่ยกเลิก',
+      confirmLabel: t('link.unlink'),
+      cancelLabel: t('link.unlink_keep'),
       onConfirm: async () => {
         const res = await fetch('/api/admin/shop-line', {
           method: 'DELETE',
@@ -226,15 +238,15 @@ export function ShopLinePanel({
         });
         if (!res.ok) {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(json.error ?? 'ยกเลิกการเชื่อมไม่สำเร็จ');
+          throw new Error(json.error ?? t('link.unlink_failed'));
         }
-        push('ยกเลิกการเชื่อมแล้ว');
+        push(t('link.unlinked'));
         await onChanged();
       },
     });
   }
 
-  /** Ready-to-paste message for the admin to send the owner (LINE / SMS). */
+  /** Ready-to-paste message for the admin to send the owner (LINE / SMS). Always Thai: the reader is a Thai shop owner. */
   function ownerInstructions(code: LinkCode): string {
     const lines = [`ร้าน ${shopName}: เชื่อม LINE เพื่อรับแจ้งเตือนจาก QueueBooking`];
     if (code.add_friend_url) lines.push(`1. แอดเพื่อน QueueBooking: ${code.add_friend_url}`);
@@ -248,16 +260,16 @@ export function ShopLinePanel({
   return (
     <div className="mb-4 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface-soft)' }}>
       <p className="mb-1 text-xs font-medium" style={{ color: 'var(--muted)' }}>
-        LINE เจ้าของร้าน (รับแจ้งเตือนผ่าน OA QueueBooking)
+        {t('link.title')}
       </p>
       <p className="mb-3 text-xs" style={{ color: 'var(--muted)' }}>
-        เช่น โควต้าการจองใช้ไป 80% / 90% / เต็ม และมีคนจองไม่ได้เพราะโควต้าเต็ม ส่งทาง QueueBooking ก่อน ถ้าไม่ได้เชื่อมจะใช้ OA ของร้าน
+        {t('link.intro')}
       </p>
 
       {!available ? (
-        <p className="text-sm" style={{ color: TONE.warn }}>ยังไม่พร้อม — ต้องรัน migration 202611020003 ก่อน</p>
+        <p className="text-sm" style={{ color: TONE.warn }}>{t('link.not_ready')}</p>
       ) : !oa?.configured ? (
-        <p className="text-sm" style={{ color: TONE.warn }}>ยังไม่ได้ตั้งค่า token / secret ของ OA QueueBooking ใน env</p>
+        <p className="text-sm" style={{ color: TONE.warn }}>{t('link.env_not_set')}</p>
       ) : null}
 
       {multi ? (
@@ -265,16 +277,16 @@ export function ShopLinePanel({
           {people.map((person) => (
             <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span style={{ color: person.blocked ? TONE.warn : TONE.ok }}>
-                {person.blocked ? '⚠' : '✓'} {person.display_name ?? 'ไม่ทราบชื่อ LINE'}
-                {person.linked_at ? ` (${formatTime(person.linked_at)})` : ''}
-                {person.blocked ? ' · บล็อก OA อยู่' : ''}
+                {person.blocked ? '⚠' : '✓'} {person.display_name ?? t('link.unknown_name')}
+                {person.linked_at ? ` (${formatTime(person.linked_at, lang)})` : ''}
+                {person.blocked ? ` · ${t('link.blocked')}` : ''}
               </span>
               <span className="flex gap-2">
                 <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" disabled={Boolean(busy)} onClick={() => void post('test', person.id)}>
-                  ทดสอบส่ง
+                  {t('link.test_one')}
                 </button>
                 <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void unlink(person)}>
-                  ยกเลิกการผูก
+                  {t('link.unlink_one')}
                 </button>
               </span>
             </li>
@@ -282,26 +294,26 @@ export function ShopLinePanel({
         </ul>
       ) : linked ? (
         <p className="mb-3 text-sm" style={{ color: TONE.ok }}>
-          ✓ เชื่อมแล้ว{status?.platform.display_name ? ` กับ ${status.platform.display_name}` : ''}
-          {status?.platform.linked_at ? ` (${formatTime(status.platform.linked_at)})` : ''}
+          ✓ {status?.platform.display_name ? t('link.linked_with', undefined, { name: status.platform.display_name }) : t('link.linked')}
+          {status?.platform.linked_at ? ` (${formatTime(status.platform.linked_at, lang)})` : ''}
         </p>
       ) : (
         <p className="mb-3 text-sm" style={{ color: 'var(--text)' }}>
-          ยังไม่เชื่อม{status?.shop_oa.linked ? ` · ตอนนี้แจ้งผ่าน OA ของร้าน (${status.shop_oa.display_name ?? 'เชื่อมแล้ว'})` : ' · ตอนนี้แจ้งเฉพาะกระดิ่งในระบบ'}
+          {t('link.not_linked')} · {status?.shop_oa.linked ? t('link.via_shop_oa', undefined, { name: status.shop_oa.display_name ?? t('link.linked') }) : t('link.bell_only')}
         </p>
       )}
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={linked ? 'btn-outline' : 'btn-primary'} disabled={disabled || Boolean(busy) || (multi && full)} onClick={() => void post('create_code')}>
-          {busy === 'create_code' ? 'กำลังสร้างรหัส…' : multi ? `เพิ่มคน (${people.length}/${linkLimit})` : linked ? 'สร้างรหัสใหม่ (เปลี่ยน LINE)' : 'สร้างรหัสเชื่อม LINE'}
+          {busy === 'create_code' ? t('link.creating') : multi ? t('link.add_person', undefined, { count: people.length, limit: linkLimit }) : linked ? t('link.new_code') : t('link.create_code')}
         </button>
         {linked && !multi ? (
           <>
             <button type="button" className="btn-outline" disabled={Boolean(busy)} onClick={() => void post('test')}>
-              {busy === 'test' ? 'กำลังส่ง…' : 'ส่งข้อความทดสอบ'}
+              {busy === 'test' ? t('link.sending') : t('link.send_test')}
             </button>
             <button type="button" className="btn-outline" onClick={() => void unlink()}>
-              ยกเลิกการเชื่อม
+              {t('link.unlink')}
             </button>
           </>
         ) : null}
@@ -310,21 +322,21 @@ export function ShopLinePanel({
       {linkCode ? (
         <div className="mt-3 space-y-2 rounded-lg border p-3 text-sm" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
           <p style={{ color: 'var(--text)' }}>
-            ส่งรหัสนี้ให้เจ้าของร้าน ให้แอดเพื่อน {linkCode.basic_id ?? 'OA QueueBooking'} แล้วส่งรหัสในแชท ภายใน {formatTime(linkCode.expires_at)}
+            {t('link.code_hint', undefined, { oa: linkCode.basic_id ?? 'OA QueueBooking', time: formatTime(linkCode.expires_at, lang) })}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <code className="rounded px-3 py-1.5 text-base font-semibold tracking-wider" style={{ background: 'var(--surface-soft)', color: 'var(--text)' }}>
               {linkCode.message}
             </code>
-            <button type="button" className="btn-outline" onClick={() => void copy(linkCode.message, 'รหัส')}>
-              คัดลอกรหัส
+            <button type="button" className="btn-outline" onClick={() => void copy(linkCode.message, t('link.lbl_code'))}>
+              {t('link.copy_code')}
             </button>
-            <button type="button" className="btn-primary" onClick={() => void copy(ownerInstructions(linkCode), 'ข้อความสำหรับส่งเจ้าของร้าน')}>
-              คัดลอกข้อความส่งเจ้าของร้าน
+            <button type="button" className="btn-primary" onClick={() => void copy(ownerInstructions(linkCode), t('link.lbl_message'))}>
+              {t('link.copy_message')}
             </button>
           </div>
           <p className="text-xs" style={{ color: 'var(--muted)' }}>
-            รหัสใช้ได้ครั้งเดียว · ช่องนี้เปลี่ยนเป็น &quot;เชื่อมแล้ว&quot; เองเมื่อ OA ได้รับรหัส
+            {t('link.code_note')}
           </p>
         </div>
       ) : null}

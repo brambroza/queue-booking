@@ -19,6 +19,8 @@ import { ImageUploader } from '@/components/forms/image-uploader';
 import { ResourceChoiceSettingCard } from '@/components/forms/resource-choice-setting-card';
 import { ResourcePriceRulesCard } from '@/components/forms/resource-price-rules-card';
 import { RESOURCE_IMAGE_MAX } from '@/lib/storage/shop-assets';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatNumber } from '@/lib/i18n/format';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -49,11 +51,12 @@ type Resource = {
  * service, which is how every existing resource behaves.
  */
 function ServiceLinkPicker({ services, selected, onToggle }: { services: Service[]; selected: string[]; onToggle: (id: string) => void }) {
+  const { t: tr } = useTranslation('portalCatalog');
   if (services.length === 0) return null;
   return (
     <div className="space-y-1 sm:col-span-2">
-      <label className="text-xs font-medium text-slate-600">ให้บริการเฉพาะ (ไม่บังคับ)</label>
-      <p className="text-xs text-slate-500">ไม่เลือก = ใช้ได้กับทุกบริการ • เลือกแล้วจะแสดงให้ลูกค้าเลือกเฉพาะตอนจองบริการนั้น</p>
+      <label className="text-xs font-medium text-slate-600">{tr('res_link_label')}</label>
+      <p className="text-xs text-slate-500">{tr('res_link_hint')}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         {services.map((s) => {
           const checked = selected.includes(s.id);
@@ -73,6 +76,7 @@ function ServiceLinkPicker({ services, selected, onToggle }: { services: Service
 }
 
 export function ResourcesCrud() {
+  const { t: tr, lang } = useTranslation('portalCatalog');
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
@@ -123,7 +127,7 @@ export function ResourcesCrud() {
   /** Column text: linked service names, or "ทุกบริการ" when unlinked. */
   function linkedServicesLabel(r: Resource) {
     const ids = r.service_ids ?? [];
-    if (ids.length === 0) return 'ทุกบริการ';
+    if (ids.length === 0) return tr('all_services');
     return ids.map((id) => serviceNameById.get(id) ?? '?').join(', ');
   }
 
@@ -141,8 +145,8 @@ export function ResourcesCrud() {
       fetch('/api/services?page_size=100', { cache: 'no-store' }),
     ]);
     const [rJson, bJson, sJson] = await Promise.all([rRes.json(), bRes.json(), sRes.json()]);
-    if (!rRes.ok) return push(rJson.error ?? 'โหลด resources ไม่สำเร็จ', 'error');
-    if (!bRes.ok) return push(bJson.error ?? 'โหลด branches ไม่สำเร็จ', 'error');
+    if (!rRes.ok) return push(rJson.error ?? tr('res_load_failed'), 'error');
+    if (!bRes.ok) return push(bJson.error ?? tr('branches_load_failed'), 'error');
     setRows(rJson.data ?? []);
     setBranches(bJson.data ?? []);
     // Service list only feeds the optional link picker; the page still works without it.
@@ -183,8 +187,8 @@ export function ResourcesCrud() {
     const json = await res.json().catch(() => ({}));
     const paywall = readPaywallDetail(res, json);
     if (paywall) return openPaywall(paywall);
-    if (!res.ok) return push(json.error ?? 'บันทึก resource ไม่สำเร็จ', 'error');
-    push(isEdit ? 'อัปเดตทรัพยากรแล้ว' : 'เพิ่มทรัพยากรสำเร็จ');
+    if (!res.ok) return push(json.error ?? tr('res_save_failed'), 'error');
+    push(isEdit ? tr('res_updated') : tr('res_created'));
     closeSingleDrawer();
     form.reset();
     await load();
@@ -219,8 +223,8 @@ export function ResourcesCrud() {
       body: JSON.stringify(payload),
     });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'สร้าง resource แบบกลุ่มไม่สำเร็จ', 'error');
-    push(`สร้างทรัพยากรแล้ว ${json.data?.created ?? 0} รายการ`);
+    if (!res.ok) return push(json.error ?? tr('res_bulk_failed'), 'error');
+    push(tr('res_bulk_created', undefined, { n: json.data?.created ?? 0 }));
     setBulkOpen(false);
     setBulkServiceIds([]);
     form.reset();
@@ -230,8 +234,8 @@ export function ResourcesCrud() {
   async function removeRow(id: string) {
     const res = await fetch(`/api/resources?id=${id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ลบทรัพยากรแล้ว');
+    if (!res.ok) return push(json.error ?? tr('delete_failed'), 'error');
+    push(tr('res_deleted'));
     await load();
   }
 
@@ -239,10 +243,10 @@ export function ResourcesCrud() {
   async function confirmRemove(r: Resource) {
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบทรัพยากรนี้?',
-      description: 'คิวที่ผูกกับทรัพยากรนี้ยังอยู่ แต่จะเลือกใช้ทรัพยากรนี้ไม่ได้อีก',
+      title: tr('res_delete_title'),
+      description: tr('res_delete_desc'),
       context: { primary: r.resource_name, secondary: resourceTypeLabel(r.resource_type) },
-      confirmLabel: 'ลบทรัพยากร',
+      confirmLabel: tr('res_delete_confirm'),
     });
     if (ok) await removeRow(r.id);
   }
@@ -254,24 +258,24 @@ export function ResourcesCrud() {
       <div className="card p-4">
         {/* Phones: search full width, 2 filters per row, full-width search button. md+: one row of 6 (unchanged). */}
         <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
-          <input className="input col-span-2 md:col-span-1" placeholder="ค้นหา code/name" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input col-span-2 md:col-span-1" placeholder={tr('res_search_ph')} value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-            <option value="">ทุกประเภท</option>
-            {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t)}</option>)}
+            <option value="">{tr('all_types')}</option>
+            {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t, lang)}</option>)}
           </select>
           <select className="input" value={filterBranch} onChange={(e) => setFilterBranch(e.target.value)}>
-            <option value="">ทุกสาขา</option>
+            <option value="">{tr('all_branches')}</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
           </select>
           <input className="input" placeholder="Zone" value={filterZone} onChange={(e) => setFilterZone(e.target.value)} />
           <select className="input" value={filterActive} onChange={(e) => setFilterActive(e.target.value)}>
-            <option value="">ทุกสถานะ</option>
+            <option value="">{tr('all_statuses')}</option>
             <option value="true">active</option>
             <option value="false">inactive</option>
           </select>
           <button className="btn-outline col-span-2 inline-flex min-h-[44px] items-center gap-1.5 md:col-span-1 md:min-h-0" onClick={() => void load()}>
             <SearchRoundedIcon fontSize="small" />
-            ค้นหา
+            {tr('search')}
           </button>
         </div>
       </div>
@@ -279,23 +283,23 @@ export function ResourcesCrud() {
       {/* Phones: title row then two equal 44px buttons. sm+: title left, buttons right (unchanged). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-slate-700">ทรัพยากรร้าน</h3>
-          <p className="text-xs text-slate-500 sm:hidden">{rows.length} รายการ</p>
+          <h3 className="text-sm font-semibold text-slate-700">{tr('res_heading')}</h3>
+          <p className="text-xs text-slate-500 sm:hidden">{tr('crud_count', undefined, { n: rows.length })}</p>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button className="btn-outline inline-flex min-h-[44px] items-center gap-1.5 sm:min-h-0" onClick={() => setBulkOpen(true)}>
             <BoltRoundedIcon fontSize="small" />
-            เพิ่มด่วน
+            {tr('res_quick_add')}
           </button>
           <button className="btn-primary inline-flex min-h-[44px] items-center gap-1.5 sm:min-h-0" onClick={openCreateDrawer}>
             <AddRoundedIcon fontSize="small" />
-            เพิ่ม
+            {tr('add')}
           </button>
         </div>
       </div>
 
       <div className="card p-4">
-        {rows.length === 0 ? <p className="text-sm text-slate-500">ยังไม่มีทรัพยากร</p> : (
+        {rows.length === 0 ? <p className="text-sm text-slate-500">{tr('res_empty')}</p> : (
           <>
           {/* Phones: one card per resource, same look as /portal/services. */}
           <MobileCardList
@@ -309,21 +313,21 @@ export function ResourcesCrud() {
                 status={{ active: r.active }}
                 tags={
                   <>
-                    <Chip size="small" variant="outlined" color="primary" label={`${resourceTypeIcon(r.resource_type)} ${resourceTypeLabel(r.resource_type)}`} />
+                    <Chip size="small" variant="outlined" color="primary" label={`${resourceTypeIcon(r.resource_type)} ${resourceTypeLabel(r.resource_type, lang)}`} />
                     {r.zone ? <Chip size="small" variant="outlined" icon={<PlaceRoundedIcon />} label={r.zone} /> : null}
-                    {(r.image_urls?.length ?? 0) > 0 ? <Chip size="small" variant="outlined" label={`🖼️ ${r.image_urls?.length} รูป`} /> : null}
+                    {(r.image_urls?.length ?? 0) > 0 ? <Chip size="small" variant="outlined" label={`🖼️ ${tr('photo_count', undefined, { n: r.image_urls?.length ?? 0 })}`} /> : null}
                   </>
                 }
                 note={
                   <>
-                    ให้บริการ:{' '}
-                    {(r.service_ids?.length ?? 0) === 0 ? 'ทุกบริการ' : linkedServicesLabel(r)}
+                    {tr('res_serves')}{' '}
+                    {linkedServicesLabel(r)}
                   </>
                 }
                 stats={[
-                  { icon: <GroupsRoundedIcon />, value: String(r.capacity), label: 'ความจุ' },
-                  { icon: <PaymentsRoundedIcon />, value: `฿${Number(r.unit_price ?? 0).toLocaleString('th-TH')}`, label: 'ราคา' },
-                  { icon: <PlaceRoundedIcon />, value: r.floor ? `ชั้น ${r.floor}` : '-', label: 'ชั้น' },
+                  { icon: <GroupsRoundedIcon />, value: String(r.capacity), label: tr('capacity') },
+                  { icon: <PaymentsRoundedIcon />, value: `฿${formatNumber(Number(r.unit_price ?? 0))}`, label: tr('price') },
+                  { icon: <PlaceRoundedIcon />, value: r.floor ? tr('floor_n', undefined, { n: r.floor }) : '-', label: tr('floor') },
                 ]}
                 onEdit={() => openEditDrawer(r)}
                 onDelete={() => void confirmRemove(r)}
@@ -342,7 +346,7 @@ export function ResourcesCrud() {
                 <th className="px-2 py-2 text-left">Capacity</th>
                 <th className="px-2 py-2 text-left">Price</th>
                 <th className="px-2 py-2 text-left">Zone</th>
-                <th className="px-2 py-2 text-left">บริการ</th>
+                <th className="px-2 py-2 text-left">{tr('service')}</th>
                 <th className="px-2 py-2 text-left">Status</th>
                 <th className="px-2 py-2 text-left">Action</th>
               </tr>
@@ -360,13 +364,13 @@ export function ResourcesCrud() {
                       <span>{r.resource_name}</span>
                     </div>
                   </td>
-                  <td className="px-2 py-2">{resourceTypeLabel(r.resource_type)}</td>
+                  <td className="px-2 py-2">{resourceTypeLabel(r.resource_type, lang)}</td>
                   <td className="px-2 py-2">{r.branches?.branch_name ?? '-'}</td>
                   <td className="px-2 py-2">{r.capacity}</td>
-                  <td className="px-2 py-2">{Number(r.unit_price ?? 0).toLocaleString('th-TH')}</td>
+                  <td className="px-2 py-2">{formatNumber(Number(r.unit_price ?? 0))}</td>
                   <td className="px-2 py-2">{r.zone ?? '-'}</td>
                   <td className="px-2 py-2 max-w-[220px] truncate" title={linkedServicesLabel(r)}>
-                    {(r.service_ids?.length ?? 0) === 0 ? <span className="text-slate-400">ทุกบริการ</span> : linkedServicesLabel(r)}
+                    {(r.service_ids?.length ?? 0) === 0 ? <span className="text-slate-400">{tr('all_services')}</span> : linkedServicesLabel(r)}
                   </td>
                   <td className="px-2 py-2">{r.active ? 'active' : 'inactive'}</td>
                   <td className="px-2 py-2">
@@ -388,10 +392,10 @@ export function ResourcesCrud() {
                           onClick: () => void removeRow(r.id),
                           confirm: {
                             tone: 'error',
-                            title: 'ลบทรัพยากรนี้?',
-                            description: 'คิวที่ผูกกับทรัพยากรนี้ยังอยู่ แต่จะเลือกใช้ทรัพยากรนี้ไม่ได้อีก',
+                            title: tr('res_delete_title'),
+                            description: tr('res_delete_desc'),
                             context: { primary: r.resource_name, secondary: resourceTypeLabel(r.resource_type) },
-                            confirmLabel: 'ลบทรัพยากร',
+                            confirmLabel: tr('res_delete_confirm'),
                           },
                         },
                       ]}
@@ -420,58 +424,58 @@ export function ResourcesCrud() {
           <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={closeSingleDrawer} aria-label="Close drawer" />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">{editing ? 'แก้ไขทรัพยากร' : 'เพิ่มทรัพยากร'}</h4>
+              <h4 className="text-lg font-semibold">{editing ? tr('res_edit') : tr('res_add')}</h4>
               <button className="btn-outline" onClick={closeSingleDrawer}>Close</button>
             </div>
             <form key={editing?.id ?? 'new'} onSubmit={submitSingle} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ประเภททรัพยากร</label>
+                <label className="text-xs font-medium text-slate-600">{tr('res_type')}</label>
                 <select className="input" name="resource_type" defaultValue={editing?.resource_type || 'table'} required>
-                  {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t)}</option>)}
+                  {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t, lang)}</option>)}
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">สาขา</label>
+                <label className="text-xs font-medium text-slate-600">{tr('branch')}</label>
                 <select className="input" name="branch_id" defaultValue={editing?.branch_id || ''}>
-                  <option value="">ทุกสาขา/ไม่ระบุ</option>
+                  <option value="">{tr('res_any_branch')}</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
                 </select>
               </div>
               <div className="space-y-1">
                 <label className="text-xs font-medium text-slate-600">Resource Code</label>
-                <input className="input" name="resource_code" placeholder="เช่น T01, ROOM-A" defaultValue={editing?.resource_code ?? ''} />
+                <input className="input" name="resource_code" placeholder={tr('res_code_ph')} defaultValue={editing?.resource_code ?? ''} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ชื่อทรัพยากร</label>
-                <input className="input" name="resource_name" placeholder="เช่น โต๊ะ 1, ห้องประชุม A" defaultValue={editing?.resource_name ?? ''} required />
+                <label className="text-xs font-medium text-slate-600">{tr('res_name')}</label>
+                <input className="input" name="resource_name" placeholder={tr('res_name_ph')} defaultValue={editing?.resource_name ?? ''} required />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ความจุ (Capacity)</label>
+                <label className="text-xs font-medium text-slate-600">{tr('res_capacity_label')}</label>
                 <input className="input" name="capacity" type="number" min={1} defaultValue={editing?.capacity ?? 1} required />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ราคาต่อหน่วย</label>
+                <label className="text-xs font-medium text-slate-600">{tr('res_unit_price')}</label>
                 <input className="input" name="unit_price" type="number" min={0} step="0.01" defaultValue={editing?.unit_price ?? 0} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ชั้น (Floor)</label>
-                <input className="input" name="floor" placeholder="เช่น 1, 2, 3" defaultValue={editing?.floor ?? ''} />
+                <label className="text-xs font-medium text-slate-600">{tr('res_floor_label')}</label>
+                <input className="input" name="floor" placeholder={tr('res_floor_ph')} defaultValue={editing?.floor ?? ''} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">โซน (Zone)</label>
-                <input className="input" name="zone" placeholder="เช่น Indoor, Outdoor, ฝั่งลานจอดรถ" defaultValue={editing?.zone ?? ''} />
+                <label className="text-xs font-medium text-slate-600">{tr('res_zone_label')}</label>
+                <input className="input" name="zone" placeholder={tr('res_zone_ph')} defaultValue={editing?.zone ?? ''} />
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-medium text-slate-600">รายละเอียด / จุดสังเกต (ลูกค้าเห็นตอนจอง)</label>
-                <input className="input" name="description" maxLength={500} placeholder="เช่น สนามริมสุด ติดห้องน้ำ พื้นยางใหม่" defaultValue={editing?.description ?? ''} />
+                <label className="text-xs font-medium text-slate-600">{tr('res_desc_label')}</label>
+                <input className="input" name="description" maxLength={500} placeholder={tr('res_desc_ph')} defaultValue={editing?.description ?? ''} />
               </div>
               <ImageUploader
                 kind="resources"
                 max={RESOURCE_IMAGE_MAX}
                 value={imageUrls}
                 onChange={setImageUrls}
-                label={`รูปภาพ (สูงสุด ${RESOURCE_IMAGE_MAX} รูป)`}
-                hint="ลูกค้าเห็นรูปตอนเลือกจอง ช่วยให้จำสนาม/ห้องที่ชอบได้ • รูปแรกเป็นรูปปก"
+                label={tr('res_photos', undefined, { max: RESOURCE_IMAGE_MAX })}
+                hint={tr('res_photos_hint')}
               />
               <ServiceLinkPicker
                 services={services}
@@ -483,8 +487,8 @@ export function ResourcesCrud() {
                 Active
               </label>
               <div className="sm:col-span-2 flex gap-2 pt-1">
-                <button className="btn-primary">{editing ? 'บันทึกการแก้ไข' : 'เพิ่มทรัพยากร'}</button>
-                <button type="button" className="btn-outline" onClick={closeSingleDrawer}>ยกเลิก</button>
+                <button className="btn-primary">{editing ? tr('save_changes') : tr('res_add')}</button>
+                <button type="button" className="btn-outline" onClick={closeSingleDrawer}>{tr('cancel')}</button>
               </div>
             </form>
           </aside>
@@ -501,26 +505,26 @@ export function ResourcesCrud() {
             </div>
             <form onSubmit={submitBulk} className="grid gap-3 sm:grid-cols-2">
               <select className="input" name="resource_type" defaultValue="table" required>
-                {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t)}</option>)}
+                {RESOURCE_TYPES.map((t) => <option key={t} value={t}>{resourceTypeLabel(t, lang)}</option>)}
               </select>
               <select className="input" name="branch_id" defaultValue="">
-                <option value="">ทุกสาขา/ไม่ระบุ</option>
+                <option value="">{tr('res_any_branch')}</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
               </select>
               <select className="input" name="mode" defaultValue="range">
                 <option value="range">Range (T01-T20)</option>
                 <option value="list">List (ROOM-A,ROOM-B)</option>
               </select>
-              <input className="input" name="prefix" placeholder="prefix เช่น T" defaultValue="T" />
+              <input className="input" name="prefix" placeholder={tr('res_prefix_ph')} defaultValue="T" />
               <input className="input" name="start_number" type="number" min={1} defaultValue={1} />
               <input className="input" name="end_number" type="number" min={1} defaultValue={20} />
               <input className="input" name="pad_length" type="number" min={0} max={6} defaultValue={2} />
               <input className="input" name="code_list" placeholder="ROOM-A, ROOM-B, ROOM-C" />
-              <input className="input" name="name_prefix" placeholder="name prefix เช่น โต๊ะ" defaultValue="โต๊ะ" />
+              <input className="input" name="name_prefix" placeholder={tr('res_name_prefix_ph')} defaultValue={tr('res_name_prefix_default')} />
               <input className="input" name="capacity" type="number" min={1} defaultValue={4} />
-              <input className="input" name="unit_price" type="number" min={0} step="0.01" placeholder="ราคาต่อหน่วย" defaultValue={0} />
+              <input className="input" name="unit_price" type="number" min={0} step="0.01" placeholder={tr('res_unit_price')} defaultValue={0} />
               <input className="input" name="floor" placeholder="floor" />
-              <input className="input" name="zone" placeholder="zone เช่น Indoor" />
+              <input className="input" name="zone" placeholder={tr('res_zone_bulk_ph')} />
               <ServiceLinkPicker
                 services={services}
                 selected={bulkServiceIds}
@@ -531,8 +535,8 @@ export function ResourcesCrud() {
                 Active
               </label>
               <div className="sm:col-span-2 flex gap-2 pt-1">
-                <button className="btn-primary">สร้างรายการ</button>
-                <button type="button" className="btn-outline" onClick={() => setBulkOpen(false)}>ยกเลิก</button>
+                <button className="btn-primary">{tr('res_bulk_submit')}</button>
+                <button type="button" className="btn-outline" onClick={() => setBulkOpen(false)}>{tr('cancel')}</button>
               </div>
             </form>
           </aside>

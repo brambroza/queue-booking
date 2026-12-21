@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -23,7 +26,8 @@ const schema = z.object({
 /** Postgres/PostgREST codes returned when the contact_leads table has not been migrated yet. */
 const MISSING_TABLE_CODES = new Set(['42P01', 'PGRST205']);
 
-const MSG_SUBMIT_FAILED = 'ส่งข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง หรือติดต่อทีมงานทาง LINE';
+/** Text in the caller's language. @param lang Request language. */
+const MSG_SUBMIT_FAILED = (lang: Lang) => staffText(lang, 'lead_submit_failed');
 
 /** Emails the lead to sales. Never throws; returns whether delivery succeeded. */
 async function notifySales(lead: z.infer<typeof schema>, note?: string): Promise<boolean> {
@@ -45,23 +49,24 @@ async function notifySales(lead: z.infer<typeof schema>, note?: string): Promise
 
 /** Public endpoint: stores a website enquiry and notifies sales. */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     let body: unknown;
     try {
       body = await req.json();
     } catch {
-      return NextResponse.json({ error: 'ข้อมูลที่ส่งมาไม่ถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'lead_invalid') }, { status: 400 });
     }
     const parsed = schema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'กรุณากรอกข้อมูลให้ครบถ้วนและถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'lead_incomplete') }, { status: 400 });
     }
     // Honeypot filled in — bots only. Pretend success so they stop retrying.
     if (parsed.data.website) return NextResponse.json({ data: true });
 
     const lead = parsed.data;
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'contactLead', clientIp(req)))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'contactLead', clientIp(req)))) return tooManyRequests(lang);
     const { error } = await admin.from('contact_leads').insert({
       name: lead.name,
       company_name: lead.company_name ?? null,
@@ -80,9 +85,9 @@ export async function POST(req: Request) {
       if (MISSING_TABLE_CODES.has(error.code)) {
         const emailed = await notifySales(lead, 'contact_leads table missing — run migration 202605100003');
         if (emailed) return NextResponse.json({ data: true });
-        return NextResponse.json({ error: MSG_SUBMIT_FAILED }, { status: 503 });
+        return NextResponse.json({ error: MSG_SUBMIT_FAILED(lang) }, { status: 503 });
       }
-      return NextResponse.json({ error: MSG_SUBMIT_FAILED }, { status: 500 });
+      return NextResponse.json({ error: MSG_SUBMIT_FAILED(lang) }, { status: 500 });
     }
 
     // A lead sitting unread in Postgres is a lost lead. Notify sales immediately;
@@ -92,7 +97,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ data: true });
   } catch (e) {
     console.error('[contact-leads] unexpected error:', e);
-    return NextResponse.json({ error: MSG_SUBMIT_FAILED }, { status: 500 });
+    return NextResponse.json({ error: MSG_SUBMIT_FAILED(lang) }, { status: 500 });
   }
 }
 

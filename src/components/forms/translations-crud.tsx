@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
 import { formatDateTimeDMY } from '@/lib/utils/date-format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type Language = { code: string; name: string; native_name?: string | null };
 type Namespace = { id: string; code: string; name: string };
@@ -43,6 +44,7 @@ const initialForm: FormState = {
 export function TranslationsCrud() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t } = useTranslation('portalAdmin');
   const [rows, setRows] = useState<TranslationRow[]>([]);
   const [languages, setLanguages] = useState<Language[]>([]);
   const [namespaces, setNamespaces] = useState<Namespace[]>([]);
@@ -72,8 +74,8 @@ export function TranslationsCrud() {
       fetch('/api/i18n/namespaces', { cache: 'no-store' }),
     ]);
     const [langJson, nsJson] = await Promise.all([langRes.json(), nsRes.json()]);
-    if (!langRes.ok) return push(langJson.error ?? 'โหลดภาษาไม่สำเร็จ', 'error');
-    if (!nsRes.ok) return push(nsJson.error ?? 'โหลด namespace ไม่สำเร็จ', 'error');
+    if (!langRes.ok) return push(langJson.error ?? t('tr.load_lang_failed'), 'error');
+    if (!nsRes.ok) return push(nsJson.error ?? t('tr.load_ns_failed'), 'error');
     setLanguages(langJson.data ?? []);
     setNamespaces(nsJson.data ?? []);
   }
@@ -91,7 +93,7 @@ export function TranslationsCrud() {
     const res = await fetch(`/api/i18n/manage?${params.toString()}`, { cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
     setLoading(false);
-    if (!res.ok) return push(json.error ?? 'โหลดคำแปลไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('tr.load_failed'), 'error');
     setRows(json.data ?? []);
     setTotal(json.pagination?.total ?? 0);
   }
@@ -131,7 +133,7 @@ export function TranslationsCrud() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.namespace_id || !form.language_code || !form.translation_key.trim() || !form.translation_value.trim()) {
-      push('กรอกข้อมูลให้ครบ', 'error');
+      push(t('tr.incomplete'), 'error');
       return;
     }
 
@@ -151,14 +153,14 @@ export function TranslationsCrud() {
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('showcase.network'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('showcase.save_failed'), 'error');
 
-    push(editing ? 'อัปเดตคำแปลแล้ว' : 'เพิ่มคำแปลแล้ว');
+    push(editing ? t('tr.updated') : t('tr.added'));
     setDrawerOpen(false);
     setForm(initialForm);
     void load();
@@ -167,21 +169,21 @@ export function TranslationsCrud() {
   async function onDelete(row: TranslationRow) {
     const ok = await confirm({
       tone: 'warning',
-      title: 'ปิดใช้งานคำแปลนี้?',
-      description: 'หน้าจอจะกลับไปแสดงข้อความสำรอง (fallback) แทนคำแปลนี้ เปิดใช้ใหม่ได้ภายหลัง',
+      title: t('tr.disable_title'),
+      description: t('tr.disable_desc'),
       context: {
         primary: row.translation_key,
         secondary: [row.translation_namespaces?.code, row.language_code.toUpperCase()].filter(Boolean).join(' · '),
         avatar: row.language_code.toUpperCase().slice(0, 2),
         avatarSquare: true,
       },
-      confirmLabel: 'ปิดใช้งาน',
+      confirmLabel: t('tr.disable'),
     });
     if (!ok) return;
     const res = await fetch(`/api/i18n/manage?id=${row.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ปิดใช้งานคำแปลแล้ว');
+    if (!res.ok) return push(json.error ?? t('tr.disable_failed'), 'error');
+    push(t('tr.disabled'));
     void load();
   }
 
@@ -189,23 +191,23 @@ export function TranslationsCrud() {
     <div className="space-y-4">
       <div className="card p-4">
         <div className="grid gap-2 md:grid-cols-5">
-          <input className="input md:col-span-2" placeholder="ค้นหา key/value" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input md:col-span-2" placeholder={t('tr.search_placeholder')} value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="input" value={language} onChange={(e) => setLanguage(e.target.value)}>
-            <option value="">ทุกภาษา</option>
+            <option value="">{t('tr.all_languages')}</option>
             {languages.map((l) => <option key={l.code} value={l.code}>{l.code.toUpperCase()} - {l.native_name || l.name}</option>)}
           </select>
           <select className="input" value={namespaceCode} onChange={(e) => setNamespaceCode(e.target.value)}>
-            <option value="">ทุก namespace</option>
+            <option value="">{t('tr.all_namespaces')}</option>
             {namespaces.map((n) => <option key={n.id} value={n.code}>{n.code}</option>)}
           </select>
           <select className="input" value={active} onChange={(e) => setActive(e.target.value)}>
-            <option value="">ทุกสถานะ</option>
+            <option value="">{t('tr.all_statuses')}</option>
             <option value="true">active</option>
             <option value="false">inactive</option>
           </select>
         </div>
         <div className="mt-3 flex gap-2">
-          <button className="btn-outline" onClick={() => { setPage(1); void load(); }} disabled={loading}>{loading ? 'กำลังโหลด...' : 'ค้นหา'}</button>
+          <button className="btn-outline" onClick={() => { setPage(1); void load(); }} disabled={loading}>{loading ? t('sales.loading') : t('tr.search')}</button>
           <button className="btn-primary" onClick={openAdd}>Add Translation</button>
         </div>
       </div>
@@ -225,7 +227,7 @@ export function TranslationsCrud() {
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="px-3 py-4 text-slate-500" colSpan={7}>ไม่พบข้อมูลคำแปล</td></tr>
+              <tr><td className="px-3 py-4 text-slate-500" colSpan={7}>{t('tr.empty')}</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-t border-slate-100 align-top">
                 <td className="px-3 py-2">{r.translation_namespaces?.code || namespaceMap.get(r.namespace_id) || '-'}</td>
@@ -262,7 +264,7 @@ export function TranslationsCrud() {
           <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">{editing ? 'แก้ไขคำแปล' : 'เพิ่มคำแปล'}</h4>
+              <h4 className="text-lg font-semibold">{editing ? t('tr.edit_title') : t('tr.add_title')}</h4>
               <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
             </div>
 
@@ -271,7 +273,7 @@ export function TranslationsCrud() {
                 <label className="text-sm block">
                   <span className="mb-1 block text-slate-600">Namespace</span>
                   <select className="input" value={form.namespace_id} onChange={(e) => setForm((p) => ({ ...p, namespace_id: e.target.value }))} required>
-                    <option value="">เลือก namespace</option>
+                    <option value="">{t('tr.pick_namespace')}</option>
                     {namespaces.map((n) => <option key={n.id} value={n.id}>{n.code}</option>)}
                   </select>
                 </label>
@@ -300,8 +302,8 @@ export function TranslationsCrud() {
               </label>
 
               <div className="flex gap-2 pt-2">
-                <button className="btn-primary" disabled={saving}>{saving ? 'กำลังบันทึก...' : (editing ? 'บันทึกการแก้ไข' : 'เพิ่มคำแปล')}</button>
-                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>ยกเลิก</button>
+                <button className="btn-primary" disabled={saving}>{saving ? t('tr.saving') : (editing ? t('tr.save_edit') : t('tr.add_title'))}</button>
+                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>{t('upgrade.cancel')}</button>
               </div>
             </form>
           </aside>

@@ -1,6 +1,9 @@
 'use client';
 
 import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { formatNumber } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { TranslateParams } from '@/lib/i18n/provider';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 
 type Preview = {
@@ -15,12 +18,19 @@ export type CancelRefundChoice = { proceed: boolean; refund?: boolean; summary?:
 
 type Pending = { queue: string; preview: Preview; resolve: (choice: CancelRefundChoice) => void };
 
-/** What the customer gets back, in words. */
-function gainText(preview: Preview): string {
-  const amount = preview.credit_amount.toLocaleString('th-TH', { maximumFractionDigits: 2 });
-  if (preview.kind === 'package_refund') return `คืน ${preview.minutes} นาทีเข้าแพ็กเกจของลูกค้า`;
-  if (preview.kind === 'credit_pending') return `เครดิต ${amount} บาท (เข้าเมื่ออนุมัติสลิป)`;
-  return `เครดิต ${amount} บาท ใช้จองครั้งถัดไป`;
+/** Translator of the `portalBookings` namespace. */
+type Translate = (key: string, fallback?: string, params?: TranslateParams) => string;
+
+/**
+ * What the customer gets back, in words.
+ * @param preview Server answer of `/api/bookings/cancel-preview`.
+ * @param tb Translator of the `portalBookings` namespace.
+ */
+function gainText(preview: Preview, tb: Translate): string {
+  const amount = formatNumber(preview.credit_amount, 2);
+  if (preview.kind === 'package_refund') return tb('cr_gain_minutes', undefined, { minutes: preview.minutes });
+  if (preview.kind === 'credit_pending') return tb('cr_gain_credit_pending', undefined, { amount });
+  return tb('cr_gain_credit', undefined, { amount });
 }
 
 /**
@@ -35,6 +45,7 @@ function gainText(preview: Preview): string {
  * @returns `ask(bookingId, queueLabel)` and the `dialog` node to render once.
  */
 export function useCancelRefundChoice(): { ask: (bookingId: string, queue: string) => Promise<CancelRefundChoice>; dialog: ReactNode } {
+  const { t: tb } = useTranslation('portalBookings');
   const [pending, setPending] = useState<Pending | null>(null);
   const pendingRef = useRef<Pending | null>(null);
 
@@ -62,25 +73,25 @@ export function useCancelRefundChoice(): { ask: (bookingId: string, queue: strin
     setPending(null);
   };
 
-  const gain = pending ? gainText(pending.preview) : '';
+  const gain = pending ? gainText(pending.preview, tb) : '';
   const dialog = (
     <Dialog open={Boolean(pending)} onClose={() => settle({ proceed: false })} fullWidth maxWidth="xs">
-      <DialogTitle>ยกเลิกคิว {pending?.queue} — คืนให้ลูกค้าไหม?</DialogTitle>
+      <DialogTitle>{tb('cr_title', undefined, { queue: pending?.queue ?? '' })}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5}>
           <Typography variant="body2">
-            คิวนี้ลูกค้า{pending?.preview.kind === 'package_refund' ? 'ใช้แพ็กเกจ' : 'จ่ายเงินแล้ว'} ร้านเลือกได้ว่าจะคืนหรือไม่ ไม่ขึ้นกับเวลาที่ยกเลิก
+            {tb(pending?.preview.kind === 'package_refund' ? 'cr_body_package' : 'cr_body_paid')}
           </Typography>
-          <Alert severity="info" icon={false}>ถ้าคืน: {gain}</Alert>
+          <Alert severity="info" icon={false}>{tb('cr_if_return', undefined, { gain })}</Alert>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
-        <Button onClick={() => settle({ proceed: false })}>ไม่ยกเลิกคิว</Button>
-        <Button color="error" variant="outlined" onClick={() => settle({ proceed: true, refund: false, summary: 'ไม่คืนเครดิต/นาที' })}>
-          ยกเลิก ไม่คืน
+        <Button onClick={() => settle({ proceed: false })}>{tb('cr_keep')}</Button>
+        <Button color="error" variant="outlined" onClick={() => settle({ proceed: true, refund: false, summary: tb('cr_summary_none') })}>
+          {tb('cr_cancel_no_return')}
         </Button>
         <Button color="error" variant="contained" onClick={() => settle({ proceed: true, refund: true, summary: gain })}>
-          ยกเลิกและคืน
+          {tb('cr_cancel_return')}
         </Button>
       </DialogActions>
     </Dialog>

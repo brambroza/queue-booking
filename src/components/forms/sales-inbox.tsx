@@ -1,7 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
+import { formatDateTime } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { Lang } from '@/lib/i18n/types';
 
 type LeadStatus = 'new' | 'contacted' | 'won' | 'lost';
 
@@ -31,17 +34,24 @@ type UpgradeRequest = {
   shops?: { name?: string | null; shop_key?: string | null } | null;
 };
 
-const STATUS_LABEL: Record<LeadStatus, string> = {
-  new: 'ใหม่',
-  contacted: 'ติดต่อแล้ว',
-  won: 'ปิดการขาย',
-  lost: 'ไม่สำเร็จ',
+/** Dictionary key of each lead status. */
+const STATUS_KEY: Record<LeadStatus, string> = {
+  new: 'sales.st_new',
+  contacted: 'sales.st_contacted',
+  won: 'sales.st_won',
+  lost: 'sales.st_lost',
 };
 
 const STATUSES: LeadStatus[] = ['new', 'contacted', 'won', 'lost'];
 
-function formatDate(value: string) {
-  return new Date(value).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+/**
+ * Short date + time of a lead.
+ * @param value ISO timestamp.
+ * @param lang Display language (Thai keeps the format this screen always had).
+ */
+function formatDate(value: string, lang: Lang) {
+  if (lang === 'th') return new Date(value).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+  return formatDateTime(value, lang, 'short');
 }
 
 /**
@@ -51,6 +61,9 @@ function formatDate(value: string) {
  */
 export function SalesInbox() {
   const { push } = useToast();
+  const { t, lang } = useTranslation('portalAdmin');
+  const tRef = useRef(t);
+  tRef.current = t;
   const [tab, setTab] = useState<'upgrades' | 'leads'>('upgrades');
   const [upgrades, setUpgrades] = useState<UpgradeRequest[]>([]);
   const [leads, setLeads] = useState<ContactLead[]>([]);
@@ -65,9 +78,9 @@ export function SalesInbox() {
       ]);
       const [upJson, leadJson] = await Promise.all([upRes.json(), leadRes.json()]);
       if (upRes.ok) setUpgrades((upJson.data ?? []) as UpgradeRequest[]);
-      else push(upJson.error ?? 'โหลดคำขออัปเกรดไม่สำเร็จ', 'error');
+      else push(upJson.error ?? tRef.current('sales.load_upgrades_failed'), 'error');
       if (leadRes.ok) setLeads((leadJson.data ?? []) as ContactLead[]);
-      else push(leadJson.error ?? 'โหลด lead ไม่สำเร็จ', 'error');
+      else push(leadJson.error ?? tRef.current('sales.load_leads_failed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -85,8 +98,8 @@ export function SalesInbox() {
       body: JSON.stringify({ id, status }),
     });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'อัปเดตสถานะไม่สำเร็จ', 'error');
-    push('อัปเดตสถานะแล้ว');
+    if (!res.ok) return push(json.error ?? t('sales.update_failed'), 'error');
+    push(t('sales.updated'));
     void load();
   }
 
@@ -100,36 +113,36 @@ export function SalesInbox() {
           className={tab === 'upgrades' ? 'btn-primary' : 'btn-outline'}
           onClick={() => setTab('upgrades')}
         >
-          คำขออัปเกรด {newUpgrades > 0 ? `(${newUpgrades} ใหม่)` : ''}
+          {t('sales.tab_upgrades')} {newUpgrades > 0 ? t('sales.new_count', undefined, { count: newUpgrades }) : ''}
         </button>
         <button className={tab === 'leads' ? 'btn-primary' : 'btn-outline'} onClick={() => setTab('leads')}>
-          Lead จากเว็บไซต์ {newLeads > 0 ? `(${newLeads} ใหม่)` : ''}
+          {t('sales.tab_leads')} {newLeads > 0 ? t('sales.new_count', undefined, { count: newLeads }) : ''}
         </button>
       </div>
 
       <div className="card overflow-x-auto p-4">
         {loading ? (
-          <p className="text-sm text-slate-500">กำลังโหลด...</p>
+          <p className="text-sm text-slate-500">{t('sales.loading')}</p>
         ) : tab === 'upgrades' ? (
           upgrades.length === 0 ? (
-            <p className="text-sm text-slate-500">ยังไม่มีคำขออัปเกรด</p>
+            <p className="text-sm text-slate-500">{t('sales.no_upgrades')}</p>
           ) : (
             <table className="w-full min-w-[840px] text-sm">
               <thead>
                 <tr>
-                  <th className="px-2 py-2 text-left">วันที่</th>
-                  <th className="px-2 py-2 text-left">ร้าน</th>
-                  <th className="px-2 py-2 text-left">ขอแพ็กเกจ</th>
-                  <th className="px-2 py-2 text-left">ปัจจุบัน</th>
-                  <th className="px-2 py-2 text-left">ติดต่อ</th>
-                  <th className="px-2 py-2 text-left">ที่มา</th>
-                  <th className="px-2 py-2 text-left">สถานะ</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_date')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_shop')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_requested')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_current')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_contact')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_source')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_status')}</th>
                 </tr>
               </thead>
               <tbody>
                 {upgrades.map((u) => (
                   <tr key={u.id} className="border-t border-slate-100 align-top">
-                    <td className="px-2 py-2 whitespace-nowrap">{formatDate(u.created_at)}</td>
+                    <td className="px-2 py-2 whitespace-nowrap">{formatDate(u.created_at, lang)}</td>
                     <td className="px-2 py-2">
                       {u.shops?.name ?? '-'}
                       {u.shops?.shop_key ? <span className="block text-xs text-slate-500">{u.shops.shop_key}</span> : null}
@@ -150,7 +163,7 @@ export function SalesInbox() {
                       >
                         {STATUSES.map((s) => (
                           <option key={s} value={s}>
-                            {STATUS_LABEL[s]}
+                            {t(STATUS_KEY[s])}
                           </option>
                         ))}
                       </select>
@@ -161,24 +174,24 @@ export function SalesInbox() {
             </table>
           )
         ) : leads.length === 0 ? (
-          <p className="text-sm text-slate-500">ยังไม่มี lead จากเว็บไซต์</p>
+          <p className="text-sm text-slate-500">{t('sales.no_leads')}</p>
         ) : (
           <table className="w-full min-w-[840px] text-sm">
             <thead>
               <tr>
-                <th className="px-2 py-2 text-left">วันที่</th>
-                <th className="px-2 py-2 text-left">ชื่อ</th>
-                <th className="px-2 py-2 text-left">บริษัท</th>
-                <th className="px-2 py-2 text-left">ประเภทธุรกิจ</th>
-                <th className="px-2 py-2 text-left">ติดต่อ</th>
-                <th className="px-2 py-2 text-left">ข้อความ</th>
-                <th className="px-2 py-2 text-left">สถานะ</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_date')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_name')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_company')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_business')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_contact')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_message')}</th>
+                <th className="px-2 py-2 text-left">{t('sales.col_status')}</th>
               </tr>
             </thead>
             <tbody>
               {leads.map((l) => (
                 <tr key={l.id} className="border-t border-slate-100 align-top">
-                  <td className="px-2 py-2 whitespace-nowrap">{formatDate(l.created_at)}</td>
+                  <td className="px-2 py-2 whitespace-nowrap">{formatDate(l.created_at, lang)}</td>
                   <td className="px-2 py-2">{l.name}</td>
                   <td className="px-2 py-2">{l.company_name ?? '-'}</td>
                   <td className="px-2 py-2">{l.business_type ?? '-'}</td>
@@ -195,7 +208,7 @@ export function SalesInbox() {
                     >
                       {STATUSES.map((s) => (
                         <option key={s} value={s}>
-                          {STATUS_LABEL[s]}
+                          {t(STATUS_KEY[s])}
                         </option>
                       ))}
                     </select>

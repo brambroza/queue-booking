@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { useUpgrade } from '@/components/subscription/upgrade-provider';
+import { BoldText } from '@/components/line-settings/bold-text';
+import { localeTag } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { formatBaht, type AutomationSummary } from './automation-types';
 
 /**
@@ -20,6 +23,8 @@ import { formatBaht, type AutomationSummary } from './automation-types';
 export function AutomationRoiCard() {
   const theme = useTheme();
   const { openUpgrade } = useUpgrade();
+  const { t, lang } = useTranslation('portalSettings');
+  const num = (value: number) => value.toLocaleString(localeTag(lang));
   const [data, setData] = useState<AutomationSummary | null>(null);
 
   useEffect(() => {
@@ -59,38 +64,37 @@ export function AutomationRoiCard() {
           <Stack spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="subtitle1" fontWeight={700}>
-                ระบบดึงลูกค้ากลับอัตโนมัติ
+                {t('roi.title')}
               </Typography>
-              {running && <Chip size="small" color="success" label="กำลังทำงาน" />}
+              {running && <Chip size="small" color="success" label={t('roi.running')} />}
             </Stack>
             {running && roi.total.sent > 0 ? (
               <Typography variant="body2">
-                เดือนนี้ส่งข้อความ {roi.total.sent.toLocaleString('th-TH')} ครั้ง · ลูกค้ากลับมาจอง{' '}
-                <b>{roi.total.converted.toLocaleString('th-TH')} คิว ≈ {formatBaht(roi.total.revenue)}</b>
+                <BoldText text={t('roi.month', undefined, { sent: num(roi.total.sent), converted: num(roi.total.converted), baht: formatBaht(roi.total.revenue) })} />
               </Typography>
             ) : null}
             {preview.overdue > 0 && (
               <Typography variant="body2" color={running ? 'text.secondary' : 'text.primary'}>
-                ตอนนี้มีลูกค้าประจำ <b>{preview.overdue.toLocaleString('th-TH')} คน</b> ที่เลยรอบมาใช้บริการแล้ว
+                <BoldText text={t('roi.overdue', undefined, { overdue: num(preview.overdue) })} />
                 {preview.reachable > 0 && (
                   <>
                     {' '}
-                    ทักทาง LINE ได้ {preview.reachable.toLocaleString('th-TH')} คน ≈ {formatBaht(preview.estimatedBaht)}
+                    {t('roi.reachable', undefined, { reachable: num(preview.reachable), baht: formatBaht(preview.estimatedBaht) })}
                   </>
                 )}
               </Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-              ตัวเลขรายได้เป็นค่าประมาณจากราคาบริการ นับเมื่อลูกค้าจองภายใน 14 วันหลังได้ข้อความ
+              {t('roi.note')}
             </Typography>
           </Stack>
           {!plan.winback_allowed ? (
             <Button variant="contained" sx={{ flexShrink: 0 }} onClick={() => openUpgrade('automation')}>
-              เปิดใช้ด้วย Professional
+              {t('roi.unlock')}
             </Button>
           ) : !settings.winback_enabled ? (
             <Button variant="outlined" sx={{ flexShrink: 0 }} href="/portal/line-settings#automation">
-              เปิดใช้งาน
+              {t('roi.turn_on')}
             </Button>
           ) : null}
         </Stack>

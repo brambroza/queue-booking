@@ -1,3 +1,7 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
+import type { Lang } from '@/lib/i18n/types';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -6,13 +10,16 @@ import { pushMessage } from '@/lib/line/client';
 import { slipRejectedFlex } from '@/lib/line/messages-payment';
 import { approveSlip } from '@/lib/payments/slip/approve';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
+import { SLIP_REJECT_CODES, slipRejectReasonText } from '@/lib/payments/slip/reject-presets';
 
 const schema = z
   .object({
     action: z.enum(['approve', 'reject']),
     reject_reason: z.string().trim().max(500).optional(),
+    /** Preset reason picked untouched: stored in Thai, sent to the customer in the customer's language. */
+    reject_code: z.enum(SLIP_REJECT_CODES).optional(),
   })
-  .refine((v) => v.action !== 'reject' || Boolean(v.reject_reason), {
+  .refine((v) => v.action !== 'reject' || Boolean(v.reject_reason) || Boolean(v.reject_code), {
     message: 'reject_reason is required when rejecting',
   });
 
@@ -21,17 +28,18 @@ async function notifyCustomer(
   admin: ReturnType<typeof createAdminClient>,
   shopId: string,
   lineUserPk: string | null,
-  messages: object[],
+  build: (lang: Lang) => object[],
 ) {
   if (!lineUserPk) return;
   try {
     const [{ data: lineUser }, { data: shopLine }] = await Promise.all([
-      admin.from('line_users').select('line_user_id').eq('id', lineUserPk).maybeSingle(),
+      admin.from('line_users').select('line_user_id').eq('id', lineUserPk).eq('shop_id', shopId).maybeSingle(),
       admin.from('shops').select('line_channel_access_token').eq('id', shopId).maybeSingle(),
     ]);
     const token = shopLine?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!token || !lineUser?.line_user_id) return;
-    await pushMessage(token, lineUser.line_user_id, messages);
+    const lang = await getLineUserLanguage(admin, { shopId, lineUserId: lineUser.line_user_id });
+    await pushMessage(token, lineUser.line_user_id, build(lang));
   } catch (e) {
     console.error('[slip] customer notify failed:', e instanceof Error ? e.message : e);
   }
@@ -44,6 +52,7 @@ async function notifyCustomer(
  * financial decision, not a queue operation.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const lang = langFromRequest(req);
   try {
     const { id } = await params;
     const { supabase, user, profile } = await requireAuthContext({
@@ -52,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
-    const { action, reject_reason } = parsed.data;
+    const { action, reject_reason, reject_code } = parsed.data;
 
     // Session client + tenant filter: a slip from another shop is simply not found.
     const { data: slip } = await supabase
@@ -67,7 +76,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // Idempotency: a second reviewer acting on the same slip gets a conflict
     // rather than a duplicate transaction row.
     if (slip.status !== 'pending') {
-      return NextResponse.json({ error: 'สลิปนี้ถูกตรวจสอบไปแล้ว' }, { status: 409 });
+      return NextResponse.json({ error: staffText(lang, 'slip_already_reviewed') }, { status: 409 });
     }
 
     const { data: booking } = await supabase
@@ -108,18 +117,19 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       });
       if (!result.ok) {
         if (result.reason === 'not_pending') {
-          return NextResponse.json({ error: 'สลิปนี้ถูกตรวจสอบไปแล้ว' }, { status: 409 });
+          return NextResponse.json({ error: staffText(lang, 'slip_already_reviewed') }, { status: 409 });
         }
         if (result.reason === 'duplicate_trans_ref') {
-          return NextResponse.json({ error: 'สลิปนี้ถูกใช้ยืนยันการชำระเงินของรายการอื่นไปแล้ว (สลิปซ้ำ)' }, { status: 409 });
+          return NextResponse.json({ error: staffText(lang, 'slip_duplicate') }, { status: 409 });
         }
-        return NextResponse.json({ error: 'ดำเนินการไม่สำเร็จ' }, { status: result.reason === 'booking_not_found' ? 404 : 500 });
+        return NextResponse.json({ error: staffText(lang, 'action_failed') }, { status: result.reason === 'booking_not_found' ? 404 : 500 });
       }
       return NextResponse.json({ data: { status: 'approved' } });
     }
 
     // ── reject ──
-    const reason = reject_reason as string;
+    // A preset is stored in Thai (what the slip always held); typed reasons are stored as typed.
+    const reason = reject_code ? slipRejectReasonText(reject_code, 'th') : (reject_reason as string);
     const { error: slipError } = await admin
       .from('payment_slips')
       .update({ status: 'rejected', reject_reason: reason, reviewed_by: user.id, reviewed_at: now, updated_by: user.id, next_recheck_at: null })
@@ -157,13 +167,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       created_by: user.id,
     });
 
-    await notifyCustomer(admin, profile.shop_id, booking.line_user_id, [
+    await notifyCustomer(admin, profile.shop_id, booking.line_user_id, (lang) => [
       slipRejectedFlex({
         shopName: shopRow?.name ?? 'Queue Booking',
         queueNumber: booking.queue_number,
         amountTHB: amount,
-        reason,
+        reason: reject_code ? slipRejectReasonText(reject_code, lang) : reason,
         uploadUrl,
+        lang,
       }),
     ]);
 

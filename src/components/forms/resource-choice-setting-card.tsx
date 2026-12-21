@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useState } from 'react';
 import { Card, CardContent, Divider, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /** Shop flags on /portal/resources that change how LIFF shows the resource picker. */
 type ResourceFlags = {
@@ -17,10 +18,10 @@ type ResourceFlags = {
 type HintFeatures = { multi_pick_hint: boolean; price_bands: boolean; consecutive_discount: boolean };
 
 /** Helper lines under the LIFF time grid; each switch hides one line (display only). */
-const HINT_SWITCHES: { key: ResourceFlagKey; feature: keyof HintFeatures; label: string; example: string }[] = [
-  { key: 'liff_show_multi_pick_hint', feature: 'multi_pick_hint', label: 'แสดงคำแนะนำการเลือกหลายช่อง', example: 'แตะเลือกได้หลายช่อง สูงสุด 4 ช่อง (ได้ 1 คิวต่อช่อง) · แตะช่องที่เลือกแล้วเพื่อเอาออก — บรรทัด "เลือกแล้ว N ช่อง" ยังแสดงเสมอ' },
-  { key: 'liff_show_price_bands', feature: 'price_bands', label: 'แสดงราคาต่อรอบตามช่วงเวลา', example: 'ราคาต่อรอบ: 08:00–15:00 500 บาท · 15:00–00:00 550 บาท' },
-  { key: 'liff_show_consecutive_discount', feature: 'consecutive_discount', label: 'แสดงข้อความส่วนลดจองรอบต่อเนื่อง', example: 'จองรอบต่อเนื่อง ลด 50 บาท/รอบ' },
+const HINT_SWITCHES: { key: ResourceFlagKey; feature: keyof HintFeatures; labelKey: string; exampleKey: string }[] = [
+  { key: 'liff_show_multi_pick_hint', feature: 'multi_pick_hint', labelKey: 'rc_hint_multi', exampleKey: 'rc_hint_multi_ex' },
+  { key: 'liff_show_price_bands', feature: 'price_bands', labelKey: 'rc_hint_bands', exampleKey: 'rc_hint_bands_ex' },
+  { key: 'liff_show_consecutive_discount', feature: 'consecutive_discount', labelKey: 'rc_hint_discount', exampleKey: 'rc_hint_discount_ex' },
 ];
 
 type ResourceFlagKey = keyof ResourceFlags;
@@ -39,6 +40,7 @@ type ResourceFlagKey = keyof ResourceFlags;
  * @param props.refreshKey - Bump to reload (e.g. after prices are saved on this page).
  */
 export function ResourceChoiceSettingCard({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { t: tr } = useTranslation('portalCatalog');
   const { push } = useToast();
   const [flags, setFlags] = useState<ResourceFlags>({
     require_resource_choice: false,
@@ -99,13 +101,13 @@ export function ResourceChoiceSettingCard({ refreshKey = 0 }: { refreshKey?: num
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         setFlags((f) => ({ ...f, [key]: !next }));
-        push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+        push(json.error ?? tr('setting_save_failed'), 'error');
         return;
       }
-      push('บันทึกการตั้งค่าแล้ว');
+      push(tr('setting_saved'));
     } catch {
       setFlags((f) => ({ ...f, [key]: !next }));
-      push('บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      push(tr('setting_save_failed'), 'error');
     } finally {
       setSaving(null);
     }
@@ -124,12 +126,10 @@ export function ResourceChoiceSettingCard({ refreshKey = 0 }: { refreshKey?: num
                   onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggle('require_resource_choice', e.target.checked)}
                 />
               }
-              label="ลูกค้าต้องเลือกสนาม / ห้อง / ผู้ให้บริการ (ปิดตัวเลือก “ไม่ระบุ”)"
+              label={tr('rc_require')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              เปิดแล้ว หน้าจองใน LINE จะไม่มีตัวเลือก &quot;ไม่ระบุ&quot; ลูกค้าต้องเลือกทรัพยากรก่อนจึงจะไปขั้นเลือกเวลาได้
-              และราคาจะคิดตามทรัพยากรที่เลือก มีผลเฉพาะบริการที่มีทรัพยากรให้เลือก พนักงานยังสร้างคิวแบบไม่ระบุจากระบบได้
-              มีผลทั้งร้าน (หน้าจองอาจใช้เวลาไม่เกิน 1 นาทีกว่าจะเห็นค่าใหม่)
+              {tr('rc_require_hint')}
             </Typography>
           </div>
           <div>
@@ -141,18 +141,17 @@ export function ResourceChoiceSettingCard({ refreshKey = 0 }: { refreshKey?: num
                   onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggle('show_resource_capacity', e.target.checked)}
                 />
               }
-              label="แสดงจำนวนที่นั่ง (เช่น “1 ที่นั่ง”) ให้ลูกค้าเห็นตอนเลือก"
+              label={tr('rc_capacity')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              ปิดแล้ว การ์ดสนาม / ห้อง / โต๊ะ ในหน้าจอง LINE จะไม่มีข้อความ &quot;N ที่นั่ง&quot; เหมาะกับร้านที่ทุกทรัพยากรรับ 1 คิว เช่น สนามกีฬา
-              เป็นแค่การแสดงผล จำนวนที่นั่งยังใช้คำนวณการจองเหมือนเดิม (หน้าจองอาจใช้เวลาไม่เกิน 1 นาทีกว่าจะเห็นค่าใหม่)
+              {tr('rc_capacity_hint')}
             </Typography>
           </div>
           {visibleHints.length > 0 ? (
             <div>
-              <Typography variant="subtitle2">ข้อความใต้ตารางเวลาในหน้าจอง LINE</Typography>
+              <Typography variant="subtitle2">{tr('rc_hints_title')}</Typography>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
-                ปิดเพื่อซ่อนข้อความแต่ละบรรทัด เป็นแค่การแสดงผล ราคาและส่วนลดยังคิดเหมือนเดิม และยอดรวมยังแสดงตอนสรุปการจอง
+                {tr('rc_hints_desc')}
               </Typography>
               {visibleHints.map((h) => (
                 <div key={h.key}>
@@ -164,10 +163,10 @@ export function ResourceChoiceSettingCard({ refreshKey = 0 }: { refreshKey?: num
                         onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggle(h.key, e.target.checked)}
                       />
                     }
-                    label={h.label}
+                    label={tr(h.labelKey)}
                   />
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ pl: 6, mt: -0.5, mb: 0.5 }}>
-                    ตัวอย่าง: {h.example}
+                    {tr('rc_example', undefined, { text: tr(h.exampleKey) })}
                   </Typography>
                 </div>
               ))}

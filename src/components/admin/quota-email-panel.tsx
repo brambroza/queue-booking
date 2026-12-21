@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /**
  * super_admin drawer section on /portal/shop-subscriptions: preview the
@@ -57,9 +58,13 @@ function Segmented<T extends string | number>({
   );
 }
 
+/** Preview and hand-send of the booking-quota emails of one shop. The email itself stays Thai (it goes to a Thai shop owner). */
 export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName: string }) {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t } = useTranslation('portalAdmin');
+  const tRef = useRef(t);
+  tRef.current = t;
   const [threshold, setThreshold] = useState<Threshold>(80);
   const [audience, setAudience] = useState<Audience>('owner');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -79,10 +84,10 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
         });
         const json = (await res.json().catch(() => ({}))) as { data?: Preview; error?: string };
         if (cancelled) return;
-        if (!res.ok || !json.data) setError(json.error ?? 'โหลดตัวอย่างอีเมลไม่สำเร็จ');
+        if (!res.ok || !json.data) setError(json.error ?? tRef.current('qmail.load_failed'));
         else setPreview(json.data);
       } catch {
-        if (!cancelled) setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+        if (!cancelled) setError(tRef.current('qmail.network'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -94,16 +99,16 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
 
   async function send(recipient: Recipient) {
     const to = preview?.recipients[recipient];
-    const label = recipient === 'me' ? 'ส่งทดสอบถึงฉัน' : recipient === 'owner' ? 'ส่งถึงเจ้าของร้าน' : 'ส่งถึงทีม';
+    const label = recipient === 'me' ? t('qmail.send_me') : recipient === 'owner' ? t('qmail.send_owner') : t('qmail.send_team');
     await confirm({
       tone: recipient === 'owner' ? 'warning' : 'primary',
-      title: recipient === 'owner' ? 'ส่งอีเมลแจ้งโควต้าถึงเจ้าของร้านจริง?' : `${label}?`,
+      title: recipient === 'owner' ? t('qmail.owner_title') : `${label}?`,
       description:
         recipient === 'owner'
-          ? 'เจ้าของร้านจะได้รับอีเมลนี้จาก info@goalong.co.th ตัวเลขในอีเมลตั้งตามระดับที่เลือก ไม่ใช่การใช้งานจริงตอนนี้'
-          : 'ส่งจาก info@goalong.co.th ผ่าน SMTP เดียวกับอีเมลแจ้งเตือนจริง',
-      context: { primary: shopName, secondary: `${audience === 'owner' ? 'อีเมลเจ้าของร้าน' : 'อีเมลทีม'} · ${threshold}% → ${to ?? '-'}` },
-      acknowledge: recipient === 'owner' ? 'ยืนยันว่าต้องการส่งถึงลูกค้าจริง' : undefined,
+          ? t('qmail.owner_desc')
+          : t('qmail.test_desc'),
+      context: { primary: shopName, secondary: `${audience === 'owner' ? t('qmail.aud_owner') : t('qmail.aud_team_short')} · ${threshold}% → ${to ?? '-'}` },
+      acknowledge: recipient === 'owner' ? t('qmail.owner_ack') : undefined,
       confirmLabel: label,
       onConfirm: async () => {
         const res = await fetch('/api/admin/shop-subscriptions/quota-email', {
@@ -112,8 +117,8 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
           body: JSON.stringify({ shop_id: shopId, threshold, audience, mode: 'send', recipient }),
         });
         const json = (await res.json().catch(() => ({}))) as { data?: { to?: string }; error?: string };
-        if (!res.ok) throw new Error(json.error ?? 'ส่งอีเมลไม่สำเร็จ');
-        push(`ส่งอีเมลถึง ${json.data?.to ?? to ?? 'ผู้รับ'} แล้ว`);
+        if (!res.ok) throw new Error(json.error ?? t('qmail.send_failed'));
+        push(t('qmail.sent', undefined, { to: json.data?.to ?? to ?? t('qmail.recipient') }));
       },
     });
   }
@@ -122,20 +127,20 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
   return (
     <div className="mb-4 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface-soft)' }}>
       <p className="mb-1 text-xs font-medium" style={{ color: 'var(--muted)' }}>
-        อีเมลแจ้งโควต้าการจอง (ส่งจาก info@goalong.co.th)
+        {t('qmail.title')}
       </p>
       <p className="mb-3 text-xs" style={{ color: 'var(--muted)' }}>
-        ระบบส่งเองเมื่อการใช้งานข้าม 80% / 90% / 100% ตรงนี้ใช้ดูตัวอย่างและส่งด้วยมือ
+        {t('qmail.intro')}
       </p>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Segmented id="quota-email-threshold" value={threshold} options={THRESHOLDS.map((t) => [t, `${t}%`])} onChange={setThreshold} />
+        <Segmented id="quota-email-threshold" value={threshold} options={THRESHOLDS.map((n) => [n, `${n}%`])} onChange={setThreshold} />
         <Segmented
           id="quota-email-audience"
           value={audience}
           options={[
-            ['owner', 'อีเมลเจ้าของร้าน'],
-            ['team', 'อีเมลทีม GoAlong'],
+            ['owner', t('qmail.aud_owner')],
+            ['team', t('qmail.aud_team')],
           ]}
           onChange={setAudience}
         />
@@ -143,35 +148,37 @@ export function QuotaEmailPanel({ shopId, shopName }: { shopId: string; shopName
 
       {preview ? (
         <p className="mb-2 text-xs" style={{ color: 'var(--muted)' }}>
-          ตัวเลขในตัวอย่าง {preview.sample_numbers.used}/{preview.sample_numbers.limit} คิว · ใช้จริงรอบนี้ {preview.real_usage}/
-          {preview.real_limit ?? 'ไม่จำกัด'}
-          {preview.real_limit === null ? ' (ใช้ 100 คิวเป็นตัวอย่าง)' : ''}
+          {t('qmail.numbers', undefined, {
+            sample: `${preview.sample_numbers.used}/${preview.sample_numbers.limit}`,
+            real: `${preview.real_usage}/${preview.real_limit ?? t('plan.unlimited')}`,
+          })}
+          {preview.real_limit === null ? t('qmail.sample_100') : ''}
         </p>
       ) : null}
 
       <div className="overflow-hidden rounded-lg border" style={{ borderColor: 'var(--line)', background: 'var(--surface)' }}>
         <div className="border-b px-3 py-2 text-xs" style={{ borderColor: 'var(--line)', color: 'var(--muted)' }}>
-          <div>จาก QueueBooking &lt;info@goalong.co.th&gt;</div>
+          <div>{t('qmail.from')} QueueBooking &lt;info@goalong.co.th&gt;</div>
           <div className="mt-0.5 text-sm font-medium" style={{ color: 'var(--text)' }}>
-            {loading ? 'กำลังโหลดตัวอย่าง…' : error || preview?.subject}
+            {loading ? t('qmail.loading') : error || preview?.subject}
           </div>
         </div>
         {preview && !error ? (
-          <iframe title="ตัวอย่างอีเมล" srcDoc={preview.html} sandbox="" className="block w-full" style={{ height: 520, border: 0, opacity: loading ? 0.5 : 1 }} />
+          <iframe title={t('qmail.preview')} srcDoc={preview.html} sandbox="" className="block w-full" style={{ height: 520, border: 0, opacity: loading ? 0.5 : 1 }} />
         ) : null}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={!preview || loading || !r?.me} onClick={() => void send('me')}>
-          ส่งทดสอบถึงฉัน{r?.me ? ` (${r.me})` : ''}
+          {t('qmail.send_me')}{r?.me ? ` (${r.me})` : ''}
         </button>
         {audience === 'owner' ? (
           <button type="button" className="btn-outline" disabled={!preview || loading || !r?.owner} onClick={() => void send('owner')}>
-            {r?.owner ? `ส่งถึงเจ้าของร้าน (${r.owner})` : 'ไม่มีอีเมลเจ้าของร้าน'}
+            {r?.owner ? `${t('qmail.send_owner')} (${r.owner})` : t('qmail.no_owner_email')}
           </button>
         ) : (
           <button type="button" className="btn-outline" disabled={!preview || loading || !r?.team} onClick={() => void send('team')}>
-            {r?.team ? `ส่งถึงทีม (${r.team})` : 'ยังไม่ได้ตั้ง SALES_NOTIFY_EMAIL'}
+            {r?.team ? `${t('qmail.send_team')} (${r.team})` : t('qmail.no_team_email')}
           </button>
         )}
       </div>

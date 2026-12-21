@@ -138,7 +138,7 @@ export function PreviewPanel({
           }}
         >
           {data ? (
-            <SignageBoard data={data} config={config} mode="preview" />
+            <SignageBoard data={data} config={config} mode="preview" lang={config.language ?? 'th'} />
           ) : (
             <Box sx={{ display: 'grid', placeItems: 'center', height: '100%', minHeight: 240, color: '#8ca98c' }}>
               <Typography variant="body2">…</Typography>

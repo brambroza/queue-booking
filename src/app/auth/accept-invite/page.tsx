@@ -6,6 +6,7 @@ import Link from 'next/link';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { createClient } from '@/lib/supabase/client';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { parseInviteLink } from '@/lib/auth/invite-link';
 
 const PASSWORD_MIN = 8;
@@ -15,6 +16,7 @@ type Step = 'checking' | 'password' | 'invalid';
 /** Landing page of an emailed staff invite: opens the session, then sets a password. */
 export default function AcceptInvitePage() {
   const router = useRouter();
+  const { t } = useTranslation('portalShell');
   const started = useRef(false);
   const [step, setStep] = useState<Step>('checking');
   const [password, setPassword] = useState('');
@@ -49,7 +51,7 @@ export default function AcceptInvitePage() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (password !== confirmPassword) {
-      setError('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      setError(t('password_mismatch'));
       return;
     }
     setSaving(true);
@@ -63,7 +65,7 @@ export default function AcceptInvitePage() {
       router.push('/portal/dashboard');
       router.refresh();
     } catch {
-      setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง');
+      setError(t('network_error'));
     } finally {
       setSaving(false);
     }
@@ -72,29 +74,29 @@ export default function AcceptInvitePage() {
   return (
     <main className="min-h-screen grid place-items-center p-4">
       <section className="card w-full max-w-md p-6">
-        <h1 className="text-2xl font-bold">ตั้งรหัสผ่าน</h1>
+        <h1 className="text-2xl font-bold">{t('invite_title')}</h1>
 
-        {step === 'checking' && <p className="mt-2 text-sm text-slate-600">กำลังตรวจสอบลิงก์...</p>}
+        {step === 'checking' && <p className="mt-2 text-sm text-slate-600">{t('invite_checking')}</p>}
 
         {step === 'invalid' && (
           <div className="mt-2 space-y-3">
             <p className="text-sm text-slate-600">
-              ลิงก์นี้หมดอายุหรือถูกใช้ไปแล้ว ขอให้เจ้าของร้านส่งลิงก์ใหม่ หรือขอรหัสทางอีเมลด้วยตัวเอง
+              {t('invite_invalid')}
             </p>
             <Link href="/forgot-password" className="btn-primary w-full block text-center">
-              ขอรหัสทางอีเมล
+              {t('request_code')}
             </Link>
           </div>
         )}
 
         {step === 'password' && (
           <form onSubmit={onSubmit} className="mt-4 space-y-3">
-            <p className="text-sm text-slate-600">ตั้งรหัสผ่านสำหรับเข้าสู่ระบบครั้งต่อไป</p>
+            <p className="text-sm text-slate-600">{t('invite_intro')}</p>
             <div className="relative">
               <input
                 className="input w-full pr-10"
                 type={showPassword ? 'text' : 'password'}
-                placeholder={`รหัสผ่าน (อย่างน้อย ${PASSWORD_MIN} ตัว)`}
+                placeholder={t('password_placeholder', undefined, { min: PASSWORD_MIN })}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
@@ -105,7 +107,7 @@ export default function AcceptInvitePage() {
                 onClick={() => setShowPassword((p) => !p)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 tabIndex={-1}
-                aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                aria-label={showPassword ? t('hide_password') : t('show_password')}
               >
                 {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
               </button>
@@ -113,14 +115,14 @@ export default function AcceptInvitePage() {
             <input
               className="input w-full"
               type={showPassword ? 'text' : 'password'}
-              placeholder="ยืนยันรหัสผ่าน"
+              placeholder={t('confirm_password')}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               autoComplete="new-password"
             />
             {error && <p className="text-sm text-red-600">{error}</p>}
             <button disabled={saving || password.length < PASSWORD_MIN || !confirmPassword} className="btn-primary w-full">
-              {saving ? 'กำลังบันทึก...' : 'บันทึกและเข้าสู่ระบบ'}
+              {saving ? t('saving') : t('save_and_login')}
             </button>
           </form>
         )}

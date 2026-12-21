@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { after, NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { applyBranchScope, assertBranchAllowed } from '@/lib/auth/branch-scope';
@@ -13,7 +16,9 @@ import { safeNotifyQuotaExceeded, safeNotifyQuotaThreshold } from '@/lib/subscri
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { resolvePaymentForBooking } from '@/lib/payments/resolve';
 import { detectOmisePlatform } from '@/lib/payments/mobile-banking/banks';
-import { formatThaiDateLabel, getTodayISOInBangkok } from '@/lib/utils/date-format';
+import { getTodayISOInBangkok } from '@/lib/utils/date-format';
+import { cardDateLabel } from '@/lib/line/messages-date';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import { safeSyncBookingToGoogleCalendar } from '@/lib/google-calendar/sync';
 import { isPersonResourceType, resourceBusyMessage, resourceTypeLabel } from '@/lib/booking/resource-types';
 import { resourceServesService, resourceServiceMismatchMessage } from '@/lib/booking/resource-service-link';
@@ -97,6 +102,7 @@ async function isResourceFree(
 }
 
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const { searchParams } = new URL(req.url);
@@ -123,7 +129,7 @@ export async function GET(req: Request) {
     // `id` = one booking (deep link from a notification, `/portal/bookings?booking_id=`).
     const bookingId = searchParams.get('id');
     if (bookingId) {
-      if (!UUID_RE.test(bookingId)) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง: id' }, { status: 400 });
+      if (!UUID_RE.test(bookingId)) return NextResponse.json({ error: staffText(lang, 'invalid_id') }, { status: 400 });
       query = query.eq('id', bookingId);
     }
     if (date) query = query.eq('booking_date', date);
@@ -143,6 +149,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const parsed = bookingSchema.safeParse(await req.json());
@@ -150,7 +157,7 @@ export async function POST(req: Request) {
       // Field names only — enough for staff to see which box is wrong, no internal detail leaked.
       const fields = Array.from(new Set(parsed.error.issues.map((i) => i.path.join('.')).filter(Boolean)));
       return NextResponse.json(
-        { error: fields.length ? `ข้อมูลไม่ถูกต้อง: ${fields.join(', ')}` : 'ข้อมูลไม่ถูกต้อง' },
+        { error: fields.length ? staffText(lang, 'invalid_fields', { fields: fields.join(', ') }) : staffText(lang, 'invalid_payload') },
         { status: 400 },
       );
     }
@@ -174,7 +181,7 @@ export async function POST(req: Request) {
     // The plan decides which bookings count: its payment cycle, or the calendar month.
     const quotaState = await getSubscriptionState(profile.shop_id);
     const bounds = quotaBounds(payload.booking_date, quotaState.quotaAnchorDay);
-    if (!bounds) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง: booking_date' }, { status: 400 });
+    if (!bounds) return NextResponse.json({ error: staffText(lang, 'invalid_booking_date') }, { status: 400 });
     // null unless a super_admin excluded pickup bookings from this shop's quota.
     const quotaExcludedServiceId = await getQuotaExcludedServiceId(profile.shop_id).catch(() => null);
     const { count: monthlyCount, error: monthlyError } = await excludeFromQuota(
@@ -190,7 +197,7 @@ export async function POST(req: Request) {
     // A failed count must not read as "0 used" — that silently disables the quota.
     if (monthlyError) {
       console.error('[bookings] monthly quota count failed', monthlyError.message);
-      return NextResponse.json({ error: 'ไม่สามารถตรวจสอบโควต้าการจองได้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+      return NextResponse.json({ error: staffText(lang, 'quota_check_failed') }, { status: 500 });
     }
     let monthlyLimit: number | null = null;
     let planCode: string | null = null;
@@ -272,10 +279,10 @@ export async function POST(req: Request) {
 
     const slotCount = payload.slot_count ?? 1;
     if (slotCount > 1 && !(await isMultiSlotEnabled(supabase, profile.shop_id))) {
-      return NextResponse.json({ error: 'ยังไม่ได้เปิด "จองหลายรอบ / ต่อเวลา" ที่หน้าบริการ', code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'multi_slot_off'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
     }
     if (slotCount > 1 && (!service || !isSlotCountAllowed(service, slotCount))) {
-      return NextResponse.json({ error: 'จำนวนรอบเกินที่บริการนี้กำหนด', code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'slot_count_over'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
     }
     const unitMin = slotUnitMinutes(service ?? {});
     const startLabel = payload.start_time.length === 5 ? `${payload.start_time}:00` : payload.start_time;
@@ -284,7 +291,7 @@ export async function POST(req: Request) {
     const endTime = bookingEndTime(payload.start_time, unitMin, slotCount)
       ?? (slotCount === 1 ? `${String(endAt.getHours()).padStart(2, '0')}:${String(endAt.getMinutes()).padStart(2, '0')}:00` : null);
     if (!endTime) {
-      return NextResponse.json({ error: 'ช่วงเวลาที่จองเลยเที่ยงคืน', code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'past_midnight'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
     }
 
     let assignedResource: {
@@ -307,7 +314,7 @@ export async function POST(req: Request) {
       // holds nothing (inactive / deleted / other branch) — the court stays open.
       if (!selectedResource || (selectedResource.branch_id && selectedResource.branch_id !== payload.branch_id)) {
         return NextResponse.json(
-          { error: 'ทรัพยากรที่เลือกไม่พร้อมใช้งานในสาขานี้ กรุณาเลือกใหม่', code: 'resource_unavailable' },
+          { error: staffText(lang, 'resource_unavailable'), code: 'resource_unavailable' },
           { status: 400 },
         );
       }
@@ -415,10 +422,10 @@ export async function POST(req: Request) {
     // Staff may take the hours from the customer's prepaid package.
     let packagePlan: PackagePlan | null = null;
     if (payload.customer_package_id && payload.counter_payment) {
-      return NextResponse.json({ error: 'คิวที่ใช้แพ็กเกจชั่วโมงไม่ต้องรับเงิน', code: 'package' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'package_no_payment'), code: 'package' }, { status: 400 });
     }
     if (payload.customer_package_id) {
-      if (!customerId) return NextResponse.json({ error: 'ไม่พบลูกค้า', code: 'package_unavailable' }, { status: 409 });
+      if (!customerId) return NextResponse.json({ error: staffText(lang, 'customer_not_found'), code: 'package_unavailable' }, { status: 409 });
       const planned = await planPackageCharge(createAdminClient(), {
         shopId: profile.shop_id,
         customerId,
@@ -533,7 +540,9 @@ export async function POST(req: Request) {
 
       const token = shop?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
       const shopName = shop?.name ?? 'Queue Booking';
-      const dateLabel = formatThaiDateLabel(payload.booking_date);
+      // Cards follow the language this customer reads in LIFF (Thai when nothing is stored).
+      const customerLang = await getLineUserLanguage(adminLine, { shopId: profile.shop_id, lineUserId: payload.line_user_external_id });
+      const dateLabel = cardDateLabel(payload.booking_date, customerLang);
       const timeLabel = bookingTimeLabel(payload.start_time, endTime, slotCount);
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '');
       const liffUrl = shop?.shop_key && appUrl ? `${appUrl}/liff/${encodeURIComponent(shop.shop_key)}` : undefined;
@@ -547,9 +556,10 @@ export async function POST(req: Request) {
         date: dateLabel,
         time: timeLabel,
         assignedTo: assignedResource?.resource_name ?? null,
-        assignedLabel: assignedResource ? resourceTypeLabel(assignedResource.resource_type) : null,
+        assignedLabel: assignedResource ? resourceTypeLabel(assignedResource.resource_type, customerLang) : null,
         liffUrl,
         bookingId: inserted.id,
+        lang: customerLang,
       });
       if (!token) {
         linePushError = 'LINE token not configured';
@@ -581,6 +591,7 @@ export async function POST(req: Request) {
           branchName: branch?.branch_name ?? '-',
           dateLabel,
           timeLabel,
+          lang: customerLang,
           requestedMethod: payload.payment_method ?? null,
           requestedBankProvider: payload.bank_provider ?? null,
           // Staff usually book from a desktop; the hint is optional for Omise anyway.
@@ -613,7 +624,7 @@ export async function POST(req: Request) {
       if (recorded.ok) {
         receiptSent = recorded.receiptSent;
         if (recorded.receiptSent) linePushSent = true;
-        else if (recorded.hasLine && !linePushError) linePushError = 'ส่งใบเสร็จทาง LINE ไม่สำเร็จ';
+        else if (recorded.hasLine && !linePushError) linePushError = staffText(lang, 'receipt_line_failed');
       } else {
         console.error('[counter_payment] new booking not marked paid:', recorded.code);
         // The confirm card was held back for the receipt push: send it on its own.
@@ -659,7 +670,7 @@ export async function POST(req: Request) {
       },
     });
   } catch (e) {
-    const quota = subscriptionErrorResponse(e);
+    const quota = subscriptionErrorResponse(e, lang);
     if (quota) return quota;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
@@ -702,8 +713,9 @@ async function restoreCancelledBooking(args: {
   companyId: string;
   bookingId: string;
   allowOverbook: boolean;
+  lang: Lang;
 }): Promise<NextResponse> {
-  const { supabase, shopId, bookingId } = args;
+  const { supabase, shopId, bookingId, lang } = args;
 
   // `payment_hold_booking_id` exists only after migration 202610250002.
   let withHold = true;
@@ -765,7 +777,7 @@ async function restoreCancelledBooking(args: {
     const result = await reredeemPackageForBooking(packageAdmin, { shopId, bookingId: row.id, actor: args.userId });
     if (!result.ok) {
       for (const id of reredeemed) await safeRefundPackageForBooking(packageAdmin, { shopId, bookingId: id, note: 'restore rolled back', actor: args.userId });
-      return NextResponse.json({ error: `คิว ${row.queue_number ?? row.id}: ${result.message}`, code: result.code }, { status: result.status });
+      return NextResponse.json({ error: staffText(lang, 'queue_prefixed', { queue: row.queue_number ?? row.id, message: result.message }), code: result.code }, { status: result.status });
     }
     reredeemed.push(row.id);
   }
@@ -775,7 +787,7 @@ async function restoreCancelledBooking(args: {
     const reversed = await reverseCancelCredit(packageAdmin, { shopId, bookingId: row.id, actor: args.userId });
     if (!reversed.ok) {
       for (const id of reredeemed) await safeRefundPackageForBooking(packageAdmin, { shopId, bookingId: id, note: 'restore rolled back', actor: args.userId });
-      return NextResponse.json({ error: `คิว ${row.queue_number ?? row.id}: ${reversed.message}`, code: 'credit_insufficient' }, { status: 409 });
+      return NextResponse.json({ error: staffText(lang, 'queue_prefixed', { queue: row.queue_number ?? row.id, message: reversed.message }), code: 'credit_insufficient' }, { status: 409 });
     }
   }
 
@@ -794,7 +806,7 @@ async function restoreCancelledBooking(args: {
     if (updated && updated.length > 0) restored.push(row);
   }
   if (restored.length === 0) {
-    return NextResponse.json({ error: 'คิวนี้ถูกเปลี่ยนสถานะไปแล้ว กรุณารีเฟรช' }, { status: 409 });
+    return NextResponse.json({ error: staffText(lang, 'booking_status_changed') }, { status: 409 });
   }
 
   await supabase.from('booking_logs').insert(
@@ -842,6 +854,7 @@ async function restoreCancelledBooking(args: {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, roles, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const body = await req.json();
@@ -860,9 +873,10 @@ export async function PATCH(req: Request) {
     // --- Restore ("กู้คิวกลับ"): cancelled → confirmed, owner / manager only ---
     if (body.restore === true) {
       if (!roles.some((r) => RESTORE_ROLES.has(r))) {
-        return NextResponse.json({ error: 'เฉพาะเจ้าของร้านหรือผู้จัดการสาขาที่กู้คิวกลับได้' }, { status: 403 });
+        return NextResponse.json({ error: staffText(lang, 'restore_forbidden') }, { status: 403 });
       }
       return restoreCancelledBooking({
+        lang,
         supabase,
         userId: user.id,
         shopId: profile.shop_id,
@@ -882,19 +896,19 @@ export async function PATCH(req: Request) {
       const prevEndMin = startMin !== null && storedEndMin !== null && storedEndMin > startMin ? storedEndMin : null;
       const newEndMin = startMin === null ? null : endTimeMinutes(rawEnd, startMin);
       if (newEndMin === null || startMin === null) {
-        return NextResponse.json({ error: 'เวลาสิ้นสุดไม่ถูกต้อง' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'end_time_invalid') }, { status: 400 });
       }
       if (!(await isMultiSlotEnabled(supabase, profile.shop_id))) {
-        return NextResponse.json({ error: 'ยังไม่ได้เปิด "จองหลายรอบ / ต่อเวลา" ที่หน้าบริการ', code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'multi_slot_off'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
       }
       if (!before.resource_id) {
-        return NextResponse.json({ error: 'ต่อเวลาได้เฉพาะคิวที่ผูกสนาม/ห้อง/ผู้ให้บริการ', code: MULTI_SLOT_NEEDS_RESOURCE_CODE }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'extend_needs_resource'), code: MULTI_SLOT_NEEDS_RESOURCE_CODE }, { status: 400 });
       }
       if (!isExtendableStatus(before.status as string)) {
-        return NextResponse.json({ error: 'คิวนี้จบหรือถูกยกเลิกแล้ว ต่อเวลาไม่ได้' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'extend_closed') }, { status: 400 });
       }
       if (newEndMin <= startMin || (prevEndMin !== null && newEndMin <= prevEndMin)) {
-        return NextResponse.json({ error: 'เวลาสิ้นสุดใหม่ต้องหลังเวลาเดิม' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'extend_not_later') }, { status: 400 });
       }
       const newEndTime = minutesToTime(newEndMin % END_OF_DAY_MINUTES);
       const startAt = new Date(`${String(before.booking_date)}T${String(before.start_time).slice(0, 5)}:00+07:00`);
@@ -997,7 +1011,7 @@ export async function PATCH(req: Request) {
           : Promise.resolve({ data: null as { id: string; resource_name: string | null; resource_type: string | null; capacity: number | null; service_ids: string[] | null } | null }),
       ]);
       if (nextResourceId && resourceChanged && !selected) {
-        return NextResponse.json({ error: 'ไม่พบผู้ให้บริการ/ทรัพยากรที่เลือก' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'resource_not_found') }, { status: 400 });
       }
       if (selected && !resourceServesService(selected, before.service_id as string | null)) {
         return NextResponse.json(

@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
@@ -8,31 +10,33 @@ import { fnbRequestCreateSchema } from '@/lib/fnb/schemas';
 import { createFnbRequest } from '@/lib/fnb/requests';
 import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-limit';
 
+/** Refusal reason → status + `api` dictionary key (the key is also the response `code`). */
 const DENIAL = {
-  line_user_not_found: { status: 404, error: 'Booking not found' },
-  booking_not_found: { status: 404, error: 'Booking not found' },
-  booking_not_orderable: { status: 400, error: 'ใช้ได้เมื่อเช็คอินแล้วและอยู่ในวันที่จองเท่านั้น' },
-  insert_failed: { status: 500, error: 'ส่งคำขอไม่สำเร็จ กรุณาลองใหม่' },
+  line_user_not_found: { status: 404, key: 'booking_not_found' },
+  booking_not_found: { status: 404, key: 'booking_not_found' },
+  booking_not_orderable: { status: 400, key: 'fnb_request_not_allowed' },
+  insert_failed: { status: 500, key: 'fnb_request_failed' },
 } as const;
 
 /** LIFF: the checked-in customer taps "เรียกพนักงาน" or "ขอเช็คบิล". */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = fnbRequestCreateSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
   const payload = parsed.data;
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const access = await getFnbAccess(admin, shop.id);
-  if (!access.enabled) return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดบริการสั่งอาหารผ่าน LINE' }, { status: 403 });
+  if (!access.enabled) return apiError(lang, 'fnb_disabled', 403);
 
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const result = await createFnbRequest(admin, {
     shopId: shop.id,
@@ -44,7 +48,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   });
   if (!result.ok) {
     const d = DENIAL[result.reason];
-    return NextResponse.json({ error: d.error }, { status: d.status });
+    return apiError(lang, d.key, d.status);
   }
   return NextResponse.json({ data: { already: result.already } });
 }

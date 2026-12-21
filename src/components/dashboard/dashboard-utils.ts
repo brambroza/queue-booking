@@ -1,3 +1,5 @@
+import { localeTag } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
 import type { RangeKind } from '@/types/dashboard';
 
 /** Translate function shape returned by `useTranslation(namespace)`. */
@@ -15,18 +17,26 @@ export function hourLabel(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
 }
 
-/** Short Thai date without year, e.g. "12 ก.ย.". */
-export function shortThaiDate(iso: string): string {
+/**
+ * Short date without year, e.g. "12 ก.ย." (Thai) or "12 Sep" (English).
+ * @param iso Calendar date `YYYY-MM-DD`.
+ * @param lang Display language; Thai when omitted.
+ */
+export function shortThaiDate(iso: string, lang: Lang = 'th'): string {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
-  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString(localeTag(lang), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
-/** Thai date with Buddhist year, e.g. "12 ก.ย. 2569". */
-export function longThaiDate(iso: string): string {
+/**
+ * Date with year, e.g. "12 ก.ย. 2569" (Thai, Buddhist year) or "12 Sep 2026" (English).
+ * @param iso Calendar date `YYYY-MM-DD`.
+ * @param lang Display language; Thai when omitted.
+ */
+export function longThaiDate(iso: string, lang: Lang = 'th'): string {
   const [y, m, d] = iso.split('-').map(Number);
   if (!y || !m || !d) return iso;
-  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString(localeTag(lang), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 /** Weekday (0 = Sunday) of an ISO date. */
@@ -41,11 +51,14 @@ export function weekdayName(t: Translate, weekday: number): string {
   return t(`wd_${weekday}`, fallback[weekday] ?? '');
 }
 
-/** Human label for the selected range, e.g. "วันนี้ · เสาร์ 12 ก.ย. 2569" or "7 ก.ย. – 13 ก.ย. 2569". */
-export function rangeLabel(t: Translate, kind: RangeKind, from: string, to: string): string {
-  if (kind === 'today') return `${t('range_today', 'วันนี้')} · ${weekdayName(t, weekdayOfISO(from))} ${longThaiDate(from)}`;
-  if (from === to) return longThaiDate(from);
-  return `${shortThaiDate(from)} – ${longThaiDate(to)}`;
+/**
+ * Human label for the selected range, e.g. "วันนี้ · เสาร์ 12 ก.ย. 2569" or "7 ก.ย. – 13 ก.ย. 2569".
+ * @param lang Display language of the dates; Thai when omitted.
+ */
+export function rangeLabel(t: Translate, kind: RangeKind, from: string, to: string, lang: Lang = 'th'): string {
+  if (kind === 'today') return `${t('range_today', 'วันนี้')} · ${weekdayName(t, weekdayOfISO(from))} ${longThaiDate(from, lang)}`;
+  if (from === to) return longThaiDate(from, lang);
+  return `${shortThaiDate(from, lang)} – ${longThaiDate(to, lang)}`;
 }
 
 /** Utilization tone thresholds shared by tiles, bars and heatmap. */

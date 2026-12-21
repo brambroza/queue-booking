@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -14,13 +16,14 @@ const bodySchema = z.object({ id: z.string().uuid() });
  * never from the request, and only live staff grants of this shop qualify.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = bodySchema.safeParse(await req.json());
     if (!parsed.success) return NextResponse.json({ error: 'Invalid payload', issues: parsed.error.issues }, { status: 400 });
 
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'staffInvite', profile.shop_id ?? 'none'))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'staffInvite', profile.shop_id ?? 'none'))) return tooManyRequests(lang);
 
     const { data: row, error: rowError } = await supabase
       .from('staff')
@@ -30,7 +33,7 @@ export async function POST(req: Request) {
       .eq('is_deleted', false)
       .maybeSingle();
     if (rowError) throw rowError;
-    if (!row) return NextResponse.json({ error: 'ไม่พบพนักงาน' }, { status: 404 });
+    if (!row) return NextResponse.json({ error: staffText(lang, 'staff_not_found') }, { status: 404 });
 
     const { data: grants, error: grantsError } = await admin
       .from('user_roles')
@@ -41,13 +44,13 @@ export async function POST(req: Request) {
       .in('roles.code', [...ASSIGNABLE_ROLES]);
     if (grantsError) throw grantsError;
     if ((grants ?? []).length === 0) {
-      return NextResponse.json({ error: 'พนักงานคนนี้ปิดใช้งานอยู่ หรือไม่ใช่บัญชีพนักงาน' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'staff_inactive') }, { status: 400 });
     }
 
     const { data: account, error: accountError } = await admin.auth.admin.getUserById(row.user_id);
     if (accountError) throw accountError;
     const email = account.user?.email;
-    if (!email) return NextResponse.json({ error: 'บัญชีนี้ไม่มีอีเมล' }, { status: 400 });
+    if (!email) return NextResponse.json({ error: staffText(lang, 'account_no_email') }, { status: 400 });
 
     const redirectTo = acceptInviteUrl(process.env.NEXT_PUBLIC_APP_URL, new URL(req.url).origin);
     const { error: sendError } = account.user.email_confirmed_at
@@ -55,7 +58,7 @@ export async function POST(req: Request) {
       : await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
     if (sendError) {
       console.error('[staff] resend invite failed:', sendError.message);
-      return NextResponse.json({ error: 'ส่งอีเมลไม่สำเร็จ กรุณารอสักครู่แล้วลองใหม่' }, { status: 502 });
+      return NextResponse.json({ error: staffText(lang, 'email_failed_wait') }, { status: 502 });
     }
 
     return NextResponse.json({ data: true });

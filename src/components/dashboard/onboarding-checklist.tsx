@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Box, Button, Card, CardContent, Chip, LinearProgress, Stack, Typography } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type Step = { key: string; done: boolean };
 
@@ -15,36 +16,22 @@ type Status = {
   shop_key: string | null;
 };
 
-const STEP_COPY: Record<string, { title: string; hint: string; href: string; cta: string }> = {
+/** Where each setup step is done; its texts are `setup_<key>_title | _hint | _cta` in `portalOps`. */
+const STEP_COPY: Record<string, { href: string }> = {
   branch: {
-    title: 'สร้างสาขา',
-    hint: 'อย่างน้อย 1 สาขาเพื่อให้ลูกค้าเลือกจองได้',
     href: '/portal/branches',
-    cta: 'ไปที่สาขา',
   },
   service: {
-    title: 'เพิ่มบริการ',
-    hint: 'บอกลูกค้าว่าจองอะไรได้บ้าง และใช้เวลาเท่าไร',
     href: '/portal/services',
-    cta: 'ไปที่บริการ',
   },
   working_hours: {
-    title: 'ตั้งเวลาทำการ',
-    hint: 'ถ้าไม่มีเวลาทำการ ระบบจะแสดงว่าร้านปิดทุกวัน และลูกค้าจองไม่ได้',
     href: '/portal/working-hours',
-    cta: 'ตั้งเวลาทำการ',
   },
   line: {
-    title: 'เชื่อมต่อ LINE OA',
-    hint: 'ใส่ Channel Token, Secret และ LIFF ID เพื่อให้ลูกค้าจองผ่าน LINE',
     href: '/portal/onboarding/line-setup',
-    cta: 'เชื่อมต่อ LINE',
   },
   first_booking: {
-    title: 'รับคิวแรก',
-    hint: 'ลองสร้างคิวเองหรือส่งลิงก์จองให้ลูกค้าทดลอง',
     href: '/portal/bookings',
-    cta: 'ไปที่คิว',
   },
 };
 
@@ -54,6 +41,7 @@ const STEP_COPY: Record<string, { title: string; hint: string; href: string; cta
  * that with the specific next action and where to take it.
  */
 export function OnboardingChecklist() {
+  const { t } = useTranslation('portalOps');
   const [status, setStatus] = useState<Status | null>(null);
   const [dismissed, setDismissed] = useState(false);
 
@@ -94,20 +82,20 @@ export function OnboardingChecklist() {
         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
           <Box>
             <Typography variant="h6" fontWeight={700}>
-              ตั้งค่าให้ร้านพร้อมรับคิว
+              {t('setup_title')}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              เสร็จแล้ว {status.completed} จาก {status.total} ขั้นตอน
+              {t('setup_progress', undefined, { done: status.completed, total: status.total })}
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} alignItems="center">
             {nextStep && (
               <Button component={Link} href={STEP_COPY[nextStep.key]?.href ?? '/portal'} variant="contained" size="small">
-                {STEP_COPY[nextStep.key]?.cta ?? 'ทำต่อ'}
+                {STEP_COPY[nextStep.key] ? t(`setup_${nextStep.key}_cta`) : t('setup_continue')}
               </Button>
             )}
             <Button size="small" color="inherit" onClick={dismiss}>
-              ซ่อน
+              {t('setup_hide')}
             </Button>
           </Stack>
         </Stack>
@@ -128,17 +116,17 @@ export function OnboardingChecklist() {
                 <Box sx={{ flex: 1 }}>
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                     <Typography variant="body2" fontWeight={600} sx={{ opacity: step.done ? 0.6 : 1 }}>
-                      {copy.title}
+                      {t(`setup_${step.key}_title`)}
                     </Typography>
                     {!step.done && step.key === 'working_hours' && (
-                      <Chip label="จำเป็นต่อการจอง" size="small" color="warning" variant="outlined" />
+                      <Chip label={t('setup_required')} size="small" color="warning" variant="outlined" />
                     )}
                   </Stack>
                   {!step.done && (
                     <Typography variant="caption" color="text.secondary">
-                      {copy.hint}{' '}
+                      {t(`setup_${step.key}_hint`)}{' '}
                       <Box component={Link} href={copy.href} sx={{ color: 'primary.main', fontWeight: 600 }}>
-                        {copy.cta}
+                        {t(`setup_${step.key}_cta`)}
                       </Box>
                     </Typography>
                   )}

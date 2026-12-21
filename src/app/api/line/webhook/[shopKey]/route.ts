@@ -16,7 +16,11 @@ import {
 import { slipReceivedFlex } from '@/lib/line/messages-payment';
 import { lateSlipOutcomeFromBooking } from '@/lib/payments/payment-hold';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
-import { isBookingEcho, isEchoFresh, isSlipEcho, parseBookingEcho, parseSlipEcho } from '@/lib/line/booking-echo';
+import { echoLang, isBookingEcho, isEchoFresh, isSlipEcho, parseBookingEcho, parseSlipEcho } from '@/lib/line/booking-echo';
+import { getStoredLineUserLanguage, replyLangFor } from '@/lib/line/line-user-language';
+import { formatDate, formatDateTime } from '@/lib/i18n/format';
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import { buildBookingDeliveryMessages, claimBookingDelivery, releaseBookingDelivery } from '@/lib/line/booking-messages-server';
 import { looksLikeOwnerLinkMessage, parseOwnerLinkMessage } from '@/lib/line/owner-line';
 import { linkOwnerLineFromCode } from '@/lib/line/owner-line-server';
@@ -60,11 +64,42 @@ const UUID_RE = /^[0-9a-f-]{36}$/i;
 /** Statuses "เช็คคิวของฉัน" reports: the queue is still ahead of the customer. */
 const MY_BOOKING_ACTIVE_STATUSES = ['pending', 'pending_approval', 'confirmed', 'checked_in', 'waiting', 'called', 'serving'] as const;
 
-/** "7 พ.ย. 2569 10:10" in Bangkok time. */
-function formatBangkokDateTime(iso: string): string {
+/**
+ * "7 พ.ย. 2569 10:10" in Bangkok time; English readers get the Gregorian form.
+ * @param iso - Timestamp.
+ * @param lang - Language of the reply (default Thai, text unchanged).
+ */
+function formatBangkokDateTime(iso: string, lang: Lang = 'th'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
+  if (lang === 'en') return formatDateTime(d, 'en');
   return d.toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
+}
+
+/**
+ * Booking date as a card shows it. Thai keeps the label every card used before.
+ * @param iso - `YYYY-MM-DD`.
+ * @param lang - Language of the reply.
+ */
+function dateLabel(iso: string, lang: Lang): string {
+  return lang === 'en' ? formatDate(iso, 'en') : formatThaiDateLabel(iso);
+}
+
+/**
+ * Language of the reply to one event: what the customer chose in LIFF, else a
+ * guess from the text they typed (`replyLangFor`). Returns a memoized reader so
+ * the one database read happens only when a reply is really built.
+ * @param admin - Service-role client.
+ * @param shopId - Tenant scope.
+ * @param userId - LINE user id of the sender.
+ * @param text - Text of the message ('' for a postback).
+ */
+function eventLang(admin: ReturnType<typeof createAdminClient>, shopId: string, userId: string, text: string): () => Promise<Lang> {
+  let pending: Promise<Lang> | null = null;
+  return () => {
+    pending ??= getStoredLineUserLanguage(admin, { shopId, lineUserId: userId }).then((stored) => replyLangFor(stored, text));
+    return pending;
+  };
 }
 
 /** LIFF deep link for Flex buttons; falls back to the app URL for shops without a LIFF ID. */
@@ -175,7 +210,8 @@ async function handleBookingEcho(
     .maybeSingle();
   if (!booking || booking.last_line_notify_at || !isEchoFresh(String(booking.created_at), new Date())) return;
 
-  const delivery = await buildBookingDeliveryMessages(admin, { shopId: shop.id, bookingId: String(booking.id) });
+  // The echo is written in the language of the LIFF page the customer just used.
+  const delivery = await buildBookingDeliveryMessages(admin, { shopId: shop.id, bookingId: String(booking.id), lang: echoLang(text) ?? 'th' });
   if (!delivery || delivery.messages.length === 0) return;
   if (!(await claimBookingDelivery(admin, shop.id, delivery.bookingIds))) return;
 
@@ -242,6 +278,7 @@ async function handleSlipEcho(
       queueNumber: String(booking.queue_number ?? '-'),
       amountTHB: Number(booking.payment_amount ?? 0),
       late: lateSlipOutcomeFromBooking(booking.status, booking.note),
+      lang: echoLang(text) ?? 'th',
     }),
   ]);
 }
@@ -261,6 +298,7 @@ async function handleTextEvent(
   const lineUser = lineUserPk ? { id: lineUserPk } : null;
 
   const parsed = parseIntent(text);
+  const replyLang = eventLang(admin, shop.id, userId, text);
 
   if (parsed.intent === 'ask_available_slots') {
     const bookingDate = parsed.date ?? todayISO();
@@ -268,7 +306,7 @@ async function handleTextEvent(
     const { data: service } = await admin.from('services').select('id,service_name').eq('shop_id', shop.id).eq('active', true).limit(1).maybeSingle();
 
     if (!branch || !service) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ร้านยังไม่ได้ตั้งค่าสาขาหรือบริการค่ะ' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.no_setup') }]);
       return;
     }
 
@@ -279,11 +317,11 @@ async function handleTextEvent(
     const minDate = resolveMinBookingDate(todayIso, bookingWindow);
     const maxDate = resolveMaxBookingDate(todayIso, bookingWindow);
     if (minDate && isBeforeBookingWindow(bookingDate, minDate)) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: bookingWindowStartMessage(minDate, maxDate) }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: bookingWindowStartMessage(minDate, maxDate, await replyLang()) }]);
       return;
     }
     if (maxDate && isBeyondBookingWindow(bookingDate, maxDate)) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: bookingWindowMessage(maxDate) }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: bookingWindowMessage(maxDate, await replyLang()) }]);
       return;
     }
 
@@ -305,13 +343,13 @@ async function handleTextEvent(
     }
 
     const times = openSlots.slice(0, 4).map((s) => s.slot_time.slice(0, 5));
-    await replyMessage(token, replyToken, [slotMessage(bookingDate, times)]);
+    await replyMessage(token, replyToken, [slotMessage(bookingDate, times, await replyLang())]);
     return;
   }
 
   if (parsed.intent === 'book_queue') {
     // A plain app URL opens outside the LIFF context; prefer the liff.line.me link.
-    await replyMessage(token, replyToken, [liffEntryMessage(customerLiffUrl(shop, 'booking'))]);
+    await replyMessage(token, replyToken, [liffEntryMessage(customerLiffUrl(shop, 'booking'), await replyLang())]);
     return;
   }
 
@@ -319,7 +357,7 @@ async function handleTextEvent(
     // Typed text carries no booking id (and the regex is loose), so never cancel
     // here: show the soonest cancellable booking with a one-tap postback instead.
     if (!lineUser?.id) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ไม่พบคิวที่ยกเลิกได้ค่ะ' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.no_cancellable') }]);
       return;
     }
     const { data: booking } = await admin
@@ -336,17 +374,19 @@ async function handleTextEvent(
       .maybeSingle();
 
     if (!booking) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ไม่พบคิวที่ยกเลิกได้ค่ะ' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.no_cancellable') }]);
       return;
     }
 
+    const lang = await replyLang();
     await replyMessage(token, replyToken, [bookingCancelPromptFlex({
+      lang,
       shopName: shop.name,
       bookingId: String(booking.id),
       queueNumber: booking.queue_number ?? '-',
       branch: (booking.branches as { branch_name?: string } | null)?.branch_name ?? '-',
       service: (booking.services as { service_name?: string } | null)?.service_name ?? '-',
-      date: formatThaiDateLabel(String(booking.booking_date)),
+      date: dateLabel(String(booking.booking_date), lang),
       time: String(booking.start_time).slice(0, 5),
       liffUrl: customerLiffUrl(shop, 'account'),
     })]);
@@ -356,7 +396,7 @@ async function handleTextEvent(
   if (parsed.intent === 'check_my_booking') {
     const { data: lineUserRow } = await admin.from('line_users').select('id').eq('shop_id', shop.id).eq('line_user_id', userId).maybeSingle();
     if (!lineUserRow) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ยังไม่พบประวัติการจองของคุณค่ะ' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.no_history') }]);
       return;
     }
 
@@ -376,7 +416,7 @@ async function handleTextEvent(
       .maybeSingle();
 
     if (!booking) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ยังไม่พบคิวที่กำลังใช้งานค่ะ' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.no_active') }]);
       return;
     }
 
@@ -412,11 +452,13 @@ async function handleTextEvent(
         })
       : null;
 
+    const lang = await replyLang();
     await replyMessage(token, replyToken, [myBookingStatusMessage({
+      lang,
       queueNumber: String(booking.queue_number ?? '-'),
       branch: (booking.branches as { branch_name?: string } | null)?.branch_name ?? '-',
       service: (booking.services as { service_name?: string } | null)?.service_name ?? '-',
-      date: formatThaiDateLabel(String(booking.booking_date)),
+      date: dateLabel(String(booking.booking_date), lang),
       time: String(booking.start_time).slice(0, 5),
       status: String(booking.status),
       assignedTo: (booking.resource_name as string | null) ?? null,
@@ -425,7 +467,7 @@ async function handleTextEvent(
             state: payState,
             amountTHB: Number(payRow.payment_amount ?? 0),
             payQueue: payRow.queue_number ?? '-',
-            expiresLabel: payRow.payment_expires_at ? formatBangkokDateTime(payRow.payment_expires_at) : null,
+            expiresLabel: payRow.payment_expires_at ? formatBangkokDateTime(payRow.payment_expires_at, lang) : null,
             payUrl,
             slip: payRow.payment_method === 'bank_transfer',
           }
@@ -435,7 +477,7 @@ async function handleTextEvent(
   }
 
   if (parsed.intent === 'contact_staff') {
-    await replyMessage(token, replyToken, [{ type: 'text', text: 'รับเรื่องแล้วค่ะ เจ้าหน้าที่จะติดต่อกลับโดยเร็วที่สุด' }]);
+    await replyMessage(token, replyToken, [{ type: 'text', text: serverT(await replyLang(), 'lineBot.contact_ack') }]);
     return;
   }
 
@@ -443,7 +485,7 @@ async function handleTextEvent(
   // The message is already logged above, so the chat inbox still shows it.
   if (!(await isFallbackReplyEnabled(admin, shop.id))) return;
 
-  await replyMessage(token, replyToken, [fallbackMessage()]);
+  await replyMessage(token, replyToken, [fallbackMessage(await replyLang())]);
 }
 
 async function handleNonTextMessageEvent(
@@ -489,6 +531,8 @@ async function handleCancelPostback(
   args: { userId: string; replyToken: string; bookingId: string; acceptForfeit?: boolean },
   token: string,
 ) {
+  // A tap carries no text: the language is the one stored from LIFF, else Thai.
+  const lang = await eventLang(admin, shop.id, args.userId, '')();
   let result: Awaited<ReturnType<typeof cancelBookingByCustomer>>;
   try {
     result = await cancelBookingByCustomer(admin, {
@@ -501,13 +545,13 @@ async function handleCancelPostback(
     });
   } catch (e) {
     console.error('[line_cancel_postback_failed]', e);
-    await replyMessage(token, args.replyToken, [{ type: 'text', text: 'ยกเลิกคิวไม่สำเร็จ กรุณาลองใหม่หรือติดต่อเจ้าหน้าที่ค่ะ' }]);
+    await replyMessage(token, args.replyToken, [{ type: 'text', text: serverT(lang, 'lineBot.cancel_failed') }]);
     return;
   }
 
   if (!result.ok) {
     if (!('booking' in result)) {
-      await replyMessage(token, args.replyToken, [{ type: 'text', text: 'ไม่พบคิวนี้แล้วค่ะ หากมีข้อสงสัยกรุณาติดต่อเจ้าหน้าที่' }]);
+      await replyMessage(token, args.replyToken, [{ type: 'text', text: serverT(lang, 'lineBot.booking_gone') }]);
       return;
     }
     const q = result.booking.queue_number ?? '-';
@@ -516,21 +560,22 @@ async function handleCancelPostback(
     if (result.reason === 'late_needs_confirm') {
       const kind = result.paymentKind === 'package' ? 'package' : 'money';
       await replyMessage(token, args.replyToken, [bookingCancelLateFlex({
+        lang,
         shopName: shop.name,
         queueNumber: q,
-        date: formatThaiDateLabel(result.booking.booking_date),
+        date: dateLabel(result.booking.booking_date, lang),
         time: result.booking.start_time.slice(0, 5),
         bookingId: result.booking.id,
-        warning: cancelLateMessage(result.deadlineMs, result.booking.booking_date, kind),
-        confirmLabel: kind === 'package' ? 'ยกเลิก ไม่รับนาทีคืน' : 'ยกเลิก ไม่รับเครดิต',
+        warning: cancelLateMessage(result.deadlineMs, result.booking.booking_date, kind, lang),
+        confirmLabel: serverT(lang, kind === 'package' ? 'lineBot.late_confirm_package' : 'lineBot.late_confirm_money'),
       })]);
       return;
     }
     await replyMessage(token, args.replyToken, [{
       type: 'text',
       text: result.reason === 'already_cancelled'
-        ? `คิว ${q} ถูกยกเลิกไปแล้วค่ะ`
-        : `คิว ${q} ไม่สามารถยกเลิกผ่านระบบได้แล้วค่ะ (กำลังเรียก/ให้บริการ) กรุณาติดต่อเจ้าหน้าที่`,
+        ? serverT(lang, 'lineBot.already_cancelled', { queue: q })
+        : serverT(lang, 'lineBot.not_cancellable', { queue: q }),
     }]);
     return;
   }
@@ -538,13 +583,13 @@ async function handleCancelPostback(
   const { booking, settlement } = result;
   const moneyHandled = settlement.creditGranted > 0 || settlement.creditPending > 0 || settlement.outcome === 'forfeit';
   const outcomeText = settlement.creditGranted > 0
-    ? `ได้เครดิต ${settlement.creditGranted.toLocaleString('th-TH')} บาท ใช้จองครั้งถัดไปที่ร้านนี้ได้`
+    ? serverT(lang, 'lineBot.credit_granted', { amount: settlement.creditGranted.toLocaleString('th-TH') })
     : settlement.creditPending > 0
-      ? `เครดิต ${settlement.creditPending.toLocaleString('th-TH')} บาท จะเข้าเมื่อร้านตรวจสลิปผ่าน`
+      ? serverT(lang, 'lineBot.credit_pending', { amount: settlement.creditPending.toLocaleString('th-TH') })
       : settlement.minutesRefunded > 0
-        ? `คืน ${settlement.minutesRefunded} นาทีเข้าแพ็กเกจแล้ว`
+        ? serverT(lang, 'lineBot.minutes_back', { minutes: settlement.minutesRefunded })
         : settlement.outcome === 'forfeit'
-          ? 'ยกเลิกหลังเวลาที่กำหนด จึงไม่มีเครดิตหรือนาทีคืน'
+          ? serverT(lang, 'lineBot.forfeit')
           : null;
   // Log the tap so the portal chat inbox shows the customer's action.
   const { data: lineUser } = await admin
@@ -577,17 +622,21 @@ async function handleCancelPostback(
   if (rebalance.kind === 'reissued') {
     followUp.push({
       type: 'text',
-      text: `ยอดที่ต้องชำระสำหรับคิว ${rebalance.payerQueue} เปลี่ยนเป็น ${rebalance.amountTHB.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาทค่ะ${rebalance.flex ? ' กรุณาใช้ QR ใหม่ด้านล่าง (QR เดิมใช้ไม่ได้แล้ว)' : ' ร้านจะติดต่อเรื่องการชำระเงินค่ะ'}`,
+      text: serverT(lang, rebalance.flex ? 'lineBot.amount_changed_qr' : 'lineBot.amount_changed_contact', {
+        queue: rebalance.payerQueue,
+        amount: rebalance.amountTHB.toLocaleString('th-TH', { minimumFractionDigits: 2 }),
+      }),
     });
     if (rebalance.flex) followUp.push(rebalance.flex);
   } else if (rebalance.kind === 'staff_check') {
-    followUp.push({ type: 'text', text: `ร้านได้รับแจ้งแล้วค่ะ จะตรวจสอบยอดที่ชำระสำหรับคิว ${rebalance.payerQueue} และติดต่อกลับ` });
+    followUp.push({ type: 'text', text: serverT(lang, 'lineBot.staff_check', { queue: rebalance.payerQueue }) });
   }
 
   await replyMessage(token, args.replyToken, [bookingSelfCancelledFlex({
+    lang,
     shopName: shop.name,
     queueNumber: booking.queue_number ?? '-',
-    date: formatThaiDateLabel(booking.booking_date),
+    date: dateLabel(booking.booking_date, lang),
     time: booking.start_time.slice(0, 5),
     liffUrl: customerLiffUrl(shop, 'booking'),
     outcomeText,
@@ -626,16 +675,17 @@ async function handlePostbackEvent(
       externalLineUserId: userId,
       bookingId,
     });
+    const lang = await eventLang(admin, shop.id, userId, '')();
     if (!result.ok) {
-      await replyMessage(token, replyToken, [{ type: 'text', text: 'ไม่พบคิวนี้แล้วค่ะ หากมีข้อสงสัยกรุณาติดต่อเจ้าหน้าที่' }]);
+      await replyMessage(token, replyToken, [{ type: 'text', text: serverT(lang, 'lineBot.booking_gone') }]);
       return;
     }
-    const when = `${formatThaiDateLabel(result.booking.booking_date)} เวลา ${result.booking.start_time.slice(0, 5)}`;
+    const when = serverT(lang, 'lineBot.when', { date: dateLabel(result.booking.booking_date, lang), time: result.booking.start_time.slice(0, 5) });
     await replyMessage(token, replyToken, [{
       type: 'text',
       text: result.already
-        ? `รับทราบไว้แล้วค่ะ แล้วพบกัน ${when} นะคะ`
-        : `รับทราบแล้ว ขอบคุณค่ะ 🙏 แล้วพบกัน ${when} นะคะ`,
+        ? serverT(lang, 'lineBot.ack_already', { when })
+        : serverT(lang, 'lineBot.ack_done', { when }),
     }]);
   }
 }

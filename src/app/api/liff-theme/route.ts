@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -19,10 +22,11 @@ const ThemeSchema = z
   })
   .strict();
 
-const NOT_MIGRATED = { error: 'ฟีเจอร์นี้ยังไม่พร้อมใช้งานบนระบบ กรุณาแจ้งผู้ดูแลระบบ', code: 'not_migrated' };
+/** Text in the caller's language. @param lang Request language. */
+const NOT_MIGRATED = (lang: Lang) => ({ error: staffText(lang, 'feature_not_ready'), code: 'not_migrated' });
 
 /** The shop's LIFF theme plus the name/logo the preview needs. Readable by every staff role. */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     // Service role, scoped to the caller's own shop id from the verified profile.
@@ -46,6 +50,7 @@ export async function GET() {
 
 /** Save the shop's LIFF theme. Same roles that may edit the shop profile. */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const body = ThemeSchema.parse(await req.json());
@@ -53,9 +58,9 @@ export async function PATCH(req: Request) {
     await saveLiffTheme(createAdminClient(), profile.shop_id as string, theme, user.id);
     return NextResponse.json({ data: { theme } });
   } catch (e) {
-    if (e instanceof LiffThemeNotMigratedError) return NextResponse.json(NOT_MIGRATED, { status: 400 });
-    if (e instanceof z.ZodError || e instanceof SyntaxError) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (e instanceof LiffThemeNotMigratedError) return NextResponse.json(NOT_MIGRATED(lang), { status: 400 });
+    if (e instanceof z.ZodError || e instanceof SyntaxError) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     console.error('[liff_theme_update_failed]', e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: 'บันทึกไม่สำเร็จ' }, { status: getErrorStatus(e) });
+    return NextResponse.json({ error: staffText(lang, 'save_failed') }, { status: getErrorStatus(e) });
   }
 }

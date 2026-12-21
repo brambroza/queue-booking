@@ -13,7 +13,7 @@ export type ReportFilter = { preset: ReportPreset; from: string; to: string };
  * calendar periods, then look-back windows for analysis.
  */
 export function usePresetLabels(): Array<{ value: ReportPreset; label: string }> {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   return [
     { value: 'today', label: t('preset_today', 'วันนี้') },
     { value: 'tomorrow', label: t('preset_tomorrow', 'พรุ่งนี้') },
@@ -45,9 +45,9 @@ export function ReportFilterBar({
   resolvedTo?: string;
   loading?: boolean;
 }) {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   const presets = usePresetLabels();
-  const label = resolvedFrom && resolvedTo ? reportRangeLabel(t, value.preset, resolvedFrom, resolvedTo) : '';
+  const label = resolvedFrom && resolvedTo ? reportRangeLabel(t, value.preset, resolvedFrom, resolvedTo, lang) : '';
 
   return (
     <Card sx={{ position: 'sticky', top: 8, zIndex: 5 }}>

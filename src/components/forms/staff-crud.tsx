@@ -48,6 +48,7 @@ const initialForm: FormState = {
 
 export function StaffCrud() {
   const { t } = useTranslation('staff');
+  const { t: tf } = useTranslation('portalForms');
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
@@ -128,7 +129,7 @@ export function StaffCrud() {
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(tf('server_unreachable'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));

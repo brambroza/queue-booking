@@ -6,6 +6,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { downloadBlob, ensureFontsLoaded, resolveFontStack } from '@/lib/line/rich-menu/canvas';
 import { EMENU_SIGN_DEFAULT_COLOR, emenuSignFileName } from '@/lib/fnb/emenu-sign';
 import { drawEmenuSign } from '@/lib/fnb/emenu-sign-render';
@@ -60,6 +61,7 @@ const QR_SIZE = 1024;
  * always matches the link shown above it.
  */
 export function FnbEmenuLinkCard({ masterOn, url, isLiff, sign }: Props) {
+  const { t } = useTranslation('portalOps');
   const { push } = useToast();
   const [qr, setQr] = useState('');
   const [makingSign, setMakingSign] = useState(false);
@@ -101,7 +103,7 @@ export function FnbEmenuLinkCard({ masterOn, url, isLiff, sign }: Props) {
           logo = await loadImage(sign.logo_url, true);
         } catch {
           logo = null;
-          push('โหลดโลโก้ร้านไม่ได้ ป้ายนี้จึงไม่มีโลโก้', 'info');
+          push(t('emenu_logo_failed'), 'info');
         }
       }
       const canvas = document.createElement('canvas');
@@ -110,7 +112,7 @@ export function FnbEmenuLinkCard({ masterOn, url, isLiff, sign }: Props) {
       if (!blob) throw new Error('encode failed');
       downloadBlob(blob, emenuSignFileName(sign?.shop_key));
     } catch {
-      push('สร้างป้ายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+      push(t('emenu_sign_failed'), 'error');
     } finally {
       setMakingSign(false);
     }
@@ -123,65 +125,65 @@ export function FnbEmenuLinkCard({ masterOn, url, isLiff, sign }: Props) {
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
-      push('คัดลอกลิงก์เมนูแล้ว', 'success');
+      push(t('emenu_copied'), 'success');
     } catch {
-      push('คัดลอกไม่สำเร็จ กรุณาเลือกลิงก์แล้วคัดลอกเอง', 'error');
+      push(t('emenu_copy_failed'), 'error');
     }
   }
 
   return (
     <Card>
       <CardContent>
-        <Typography variant="subtitle1" fontWeight={600}>ลิงก์เมนูอาหาร (e-menu)</Typography>
+        <Typography variant="subtitle1" fontWeight={600}>{t('emenu_title')}</Typography>
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-          ลูกค้าเปิดดูเมนูได้โดยไม่ต้องมีคิว ถ้ามีคิวที่สั่งได้จะสั่งจากหน้านี้ได้เลย ใช้แปะในโพสต์ พิมพ์ QR ตั้งโต๊ะ หรือเลือกปุ่ม “ดูเมนูอาหาร e-menu” ที่หน้า Rich Menu
+          {t('emenu_intro')}
         </Typography>
         {url ? (
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
             <TextField
               size="small"
               fullWidth
-              label="ลิงก์"
+              label={t('emenu_link')}
               value={url}
-              slotProps={{ htmlInput: { readOnly: true, 'aria-label': 'ลิงก์เมนูอาหาร' } }}
+              slotProps={{ htmlInput: { readOnly: true, 'aria-label': t('emenu_link_aria') } }}
               onFocus={(e) => e.target.select()}
             />
             <Button variant="outlined" startIcon={<ContentCopyRoundedIcon />} onClick={() => void copy()} sx={{ flexShrink: 0, minHeight: 40 }}>
-              คัดลอกลิงก์
+              {t('emenu_copy')}
             </Button>
           </Stack>
         ) : (
-          <Alert severity="info">ยังสร้างลิงก์ไม่ได้ ตั้งค่า LIFF ID ที่หน้า LINE Settings ก่อน</Alert>
+          <Alert severity="info">{t('emenu_no_link')}</Alert>
         )}
         {url && qr ? (
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ mt: 2 }}>
             <Box
               component="img"
               src={qr}
-              alt="QR ของลิงก์เมนูอาหาร"
+              alt={t('emenu_qr_alt')}
               sx={{ width: 168, height: 168, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: '#fff', flexShrink: 0 }}
             />
             <Stack spacing={1} alignItems="flex-start">
               <Typography variant="body2" color="text.secondary">
-                QR ของลิงก์ด้านบน พิมพ์ตั้งโต๊ะหรือแปะหน้าร้านได้ ลูกค้าสแกนด้วยกล้องหรือ LINE แล้วเปิดเมนูทันที
+                {t('emenu_qr_hint')}
               </Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                 <Button variant="contained" startIcon={<PrintRoundedIcon />} disabled={makingSign} onClick={() => void downloadSign()} sx={{ minHeight: 40 }}>
-                  {makingSign ? 'กำลังสร้างป้าย…' : 'ดาวน์โหลดป้ายตั้งโต๊ะ'}
+                  {makingSign ? t('emenu_sign_making') : t('emenu_sign_download')}
                 </Button>
                 <Button component="a" href={qr} download="emenu-qr.png" variant="outlined" startIcon={<DownloadRoundedIcon />} sx={{ minHeight: 40 }}>
-                  ดาวน์โหลด QR อย่างเดียว
+                  {t('emenu_qr_download')}
                 </Button>
               </Stack>
               <Typography variant="caption" color="text.secondary">
-                ป้ายตั้งโต๊ะ: โลโก้และชื่อร้าน คำว่า “สแกนดูเมนู” และ QR ขนาด A6 (105 × 148 มม.) ใช้สีธีมของร้าน
+                {t('emenu_sign_hint')}
               </Typography>
             </Stack>
           </Stack>
         ) : null}
         {url && !isLiff ? (
           <Alert severity="warning" sx={{ mt: 1.5 }}>
-            ร้านยังไม่ได้ตั้ง LIFF ID ลิงก์นี้เปิดเป็นหน้าเว็บธรรมดา ลูกค้าดูเมนูได้แต่สั่งไม่ได้ ตั้งค่า LIFF ID ที่หน้า LINE Settings แล้วลิงก์จะเปลี่ยนเป็นลิงก์ LINE
+            {t('emenu_no_liff')}
           </Alert>
         ) : null}
       </CardContent>

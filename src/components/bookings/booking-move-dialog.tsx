@@ -59,6 +59,7 @@ export function BookingMoveDialog({
   onSubmit: (draft: MoveDraft) => void;
 }) {
   const { t } = useTranslation('bookings');
+  const { lang } = useTranslation('portalBookings');
   const [draft, setDraft] = useState<MoveDraft>({ date: '', time: '', resourceId: '' });
 
   useEffect(() => {
@@ -93,7 +94,7 @@ export function BookingMoveDialog({
   const beforeWindow = dateChanged && isBeforeBookingWindow(draft.date, minDate);
   const beyondWindow = dateChanged && isBeyondBookingWindow(draft.date, maxDate);
   const outsideWindow = beforeWindow || beyondWindow;
-  const windowHelper = beforeWindow && minDate ? bookingWindowStartMessage(minDate, maxDate) : beyondWindow && maxDate ? bookingWindowMessage(maxDate) : undefined;
+  const windowHelper = beforeWindow && minDate ? bookingWindowStartMessage(minDate, maxDate, lang) : beyondWindow && maxDate ? bookingWindowMessage(maxDate, lang) : undefined;
   const canSubmit = valid && !outsideWindow && (slotChanged || resourceChanged) && !saving;
 
   const targetResourceName = draft.resourceId ? resources.find((r) => r.id === draft.resourceId)?.resource_name ?? '-' : t('unassigned', 'ยังไม่ระบุ');

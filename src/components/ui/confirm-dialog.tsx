@@ -176,7 +176,7 @@ export function ConfirmDialog({ open, options, onSettle, onExited }: DialogProps
       await options.onConfirm();
       onSettle(true);
     } catch (e) {
-      push(e instanceof Error ? e.message : t('common.action_failed', 'ดำเนินการไม่สำเร็จ'), 'error');
+      push(e instanceof Error ? e.message : t('portalShell.action_failed', 'ดำเนินการไม่สำเร็จ'), 'error');
     } finally {
       setLoading(false);
     }

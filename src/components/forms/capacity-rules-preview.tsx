@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Box, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from '@mui/material';
 import type { SelectChangeEvent } from '@mui/material/Select';
-import { CAPACITY_RULE_WEEKDAYS } from '@/lib/booking/capacity-rules';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { findRuleWindow, previewRounds, timeToMinutes, type PreviewHours, type RuleWindow } from '@/lib/booking/rules-only';
 
 /** One `working_hours` row as `/api/working-hours` returns it. */
@@ -34,6 +34,7 @@ type Props = {
  * holidays, the booking window and how full a round is are not shown.
  */
 export function CapacityRulesPreview({ rules, rulesOnly, branches, workingHours, durationMinutes, defaultCapacity }: Props) {
+  const { t: tr } = useTranslation('portalCatalog');
   const [branchId, setBranchId] = useState('');
   const [weekday, setWeekday] = useState(() => new Date().getDay());
   const activeBranchId = branchId || branches[0]?.id || '';
@@ -64,33 +65,33 @@ export function CapacityRulesPreview({ rules, rulesOnly, branches, workingHours,
   return (
     <Stack spacing={1.25} sx={{ borderTop: 1, borderColor: 'divider', pt: 1.5 }}>
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>รอบที่ลูกค้าเห็น</Typography>
+        <Typography variant="subtitle2" sx={{ flexGrow: 1 }}>{tr('prev_title')}</Typography>
         {branches.length > 1 ? (
           <FormControl size="small" sx={{ minWidth: 140 }}>
-            <InputLabel>สาขา</InputLabel>
-            <Select value={activeBranchId} label="สาขา" onChange={(e: SelectChangeEvent) => setBranchId(String(e.target.value))}>
+            <InputLabel>{tr('branch')}</InputLabel>
+            <Select value={activeBranchId} label={tr('branch')} onChange={(e: SelectChangeEvent) => setBranchId(String(e.target.value))}>
               {branches.map((b) => <MenuItem key={b.id} value={b.id}>{b.branch_name}</MenuItem>)}
             </Select>
           </FormControl>
         ) : null}
         <FormControl size="small" sx={{ minWidth: 96 }}>
-          <InputLabel>วัน</InputLabel>
-          <Select value={String(weekday)} label="วัน" onChange={(e: SelectChangeEvent) => setWeekday(Number(e.target.value))}>
-            {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{CAPACITY_RULE_WEEKDAYS[d]}</MenuItem>)}
+          <InputLabel>{tr('day')}</InputLabel>
+          <Select value={String(weekday)} label={tr('day')} onChange={(e: SelectChangeEvent) => setWeekday(Number(e.target.value))}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{tr(`wd_${d}`)}</MenuItem>)}
           </Select>
         </FormControl>
       </Stack>
 
       {!view ? (
-        <Typography variant="body2" color="text.secondary">สาขานี้ไม่มีเวลาทำการในวันที่เลือก ลูกค้าจองวันนี้ไม่ได้</Typography>
+        <Typography variant="body2" color="text.secondary">{tr('prev_no_hours')}</Typography>
       ) : view.cells.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">เวลาทำการสั้นกว่าหนึ่งรอบของบริการ จึงไม่มีรอบให้จอง</Typography>
+        <Typography variant="body2" color="text.secondary">{tr('prev_too_short')}</Typography>
       ) : (
         <>
           <Typography variant="body2" color="text.secondary">
             {view.inForce
-              ? `เปิด ${openCount} รอบ · ไม่เปิดรับ ${view.cells.length - openCount} รอบ`
-              : `เปิดทั้ง ${view.cells.length} รอบ`}
+              ? tr('prev_open_closed', undefined, { open: openCount, closed: view.cells.length - openCount })
+              : tr('prev_all_open', undefined, { n: view.cells.length })}
           </Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(4, minmax(0, 1fr))', sm: 'repeat(6, minmax(0, 1fr))' }, gap: 0.75 }}>
             {view.cells.map((c) => (
@@ -111,7 +112,7 @@ export function CapacityRulesPreview({ rules, rulesOnly, branches, workingHours,
                 <Typography component="div" variant="body2" sx={{ fontWeight: c.open ? 600 : 400, textDecoration: c.open ? 'none' : 'line-through', fontVariantNumeric: 'tabular-nums' }}>
                   {c.time}
                 </Typography>
-                <Typography component="div" variant="caption">{c.open ? `รับ ${c.seats}` : 'ไม่เปิดรับ'}</Typography>
+                <Typography component="div" variant="caption">{c.open ? tr('prev_takes', undefined, { n: c.seats }) : tr('prev_closed')}</Typography>
               </Box>
             ))}
           </Box>
@@ -119,17 +120,17 @@ export function CapacityRulesPreview({ rules, rulesOnly, branches, workingHours,
       )}
 
       {rulesOnly && rules.length === 0 ? (
-        <Alert severity="info">ยังไม่มีช่วงเวลา สวิตช์นี้จึงยังไม่มีผล ลูกค้าจองได้ทุกรอบ เพิ่มช่วงเวลาอย่างน้อย 1 ช่วง</Alert>
+        <Alert severity="info">{tr('prev_no_rules')}</Alert>
       ) : null}
       {view
         ? view.pastClose.map((r) => (
             <Alert severity="warning" key={`${r.branch_id}-${r.weekday}-${r.time_from}`}>
-              ช่วง {r.time_from.slice(0, 5)}–{r.time_to.slice(0, 5)} เลยเวลาปิด {view.closeLabel} รอบที่จบหลังเวลาปิดไม่มีให้จอง ถ้าต้องการ ให้เลื่อนเวลาปิดที่เมนูเวลาทำการ
+              {tr('prev_past_close', undefined, { from: r.time_from.slice(0, 5), to: r.time_to.slice(0, 5), close: view.closeLabel })}
             </Alert>
           ))
         : null}
       <Typography variant="caption" color="text.secondary">
-        ตัวอย่างจากเวลาทำการและช่วงเวลาด้านบน ไม่รวมวันหยุดและคิวที่เต็มแล้ว
+        {tr('prev_footnote')}
       </Typography>
     </Stack>
   );

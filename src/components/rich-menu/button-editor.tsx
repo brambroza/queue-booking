@@ -4,18 +4,13 @@ import { Box, Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/
 import { ICON_KEYS, ICONS, iconDataUrl, type IconKey } from '@/lib/line/rich-menu/icons';
 import { LAYOUTS } from '@/lib/line/rich-menu/layouts';
 import { RICH_MENU_LABEL_MAX, type RichMenuAction, type RichMenuConfig } from '@/lib/line/rich-menu/schema';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import type { RichMenuCaps } from './rich-menu-types';
 
 type ActionType = RichMenuAction['type'];
 
-const ACTION_LABELS: Record<ActionType, string> = {
-  liff_booking: 'เปิด LIFF จองคิว',
-  liff_member: 'เปิด LIFF สมาชิก / เช็คคิว',
-  liff_order: 'สั่งอาหาร / เครื่องดื่ม (Professional)',
-  liff_menu: 'ดูเมนูอาหาร e-menu (Professional)',
-  url: 'เปิดลิงก์',
-  message: 'ส่งข้อความหาร้าน',
-};
+/** Tap actions in the order the select shows them; the text is `be.action_<type>`. */
+const ACTION_TYPES: ActionType[] = ['liff_booking', 'liff_member', 'liff_order', 'liff_menu', 'url', 'message'];
 
 /** Switch an action to another type, keeping sensible defaults. */
 function actionOfType(type: ActionType, previous: RichMenuAction, label: string): RichMenuAction {
@@ -47,6 +42,7 @@ type Props = {
 
 /** One row per layout cell: icon, label, and what happens on tap. */
 export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
+  const { t } = useTranslation('portalSettings');
   const cells = LAYOUTS[config.layout].cells;
   return (
     <Stack spacing={1}>
@@ -82,18 +78,18 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
                 select
                 size="small"
                 fullWidth
-                label="ไอคอน"
+                label={t('be.icon')}
                 value={button.iconKey}
                 onChange={(e) => onChange(index, { iconKey: e.target.value as IconKey })}
               >
                 {ICON_KEYS.map((key) => (
-                  <MenuItem key={key} value={key}>{ICONS[key].name}</MenuItem>
+                  <MenuItem key={key} value={key}>{t(`icon.${key}`, ICONS[key].name)}</MenuItem>
                 ))}
               </TextField>
             </Stack>
             <TextField
               size="small"
-              label={`ข้อความ (≤${RICH_MENU_LABEL_MAX})`}
+              label={t('be.label', undefined, { max: RICH_MENU_LABEL_MAX })}
               value={button.label}
               inputProps={{ maxLength: RICH_MENU_LABEL_MAX }}
               onChange={(e) => onChange(index, { label: e.target.value })}
@@ -102,21 +98,21 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
               <TextField
                 select
                 size="small"
-                label="เมื่อกด"
+                label={t('be.on_tap')}
                 value={button.action.type}
                 onChange={(e) => onChange(index, { action: actionOfType(e.target.value as ActionType, button.action, button.label) })}
               >
-                {(Object.keys(ACTION_LABELS) as ActionType[]).map((type) => (
+                {ACTION_TYPES.map((type) => (
                   // Starter cannot pick it; a menu that already has one still shows it.
                   <MenuItem key={type} value={type} disabled={(type === 'liff_order' || type === 'liff_menu') && !caps.fnb_plan_allowed && button.action.type !== type}>
-                    {ACTION_LABELS[type]}
+                    {t(`be.action_${type}`)}
                   </MenuItem>
                 ))}
               </TextField>
               {button.action.type === 'url' ? (
                 <TextField
                   size="small"
-                  label="ลิงก์ (https://)"
+                  label={t('be.url')}
                   value={button.action.url}
                   onChange={(e) => onChange(index, { action: { type: 'url', url: e.target.value } })}
                 />
@@ -124,7 +120,7 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
               {button.action.type === 'message' ? (
                 <TextField
                   size="small"
-                  label="ข้อความที่ลูกค้าส่ง"
+                  label={t('be.message')}
                   value={button.action.text}
                   inputProps={{ maxLength: 300 }}
                   onChange={(e) => onChange(index, { action: { type: 'message', text: e.target.value } })}
@@ -132,14 +128,14 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
               ) : null}
               {isOrder && !caps.fnb_plan_allowed ? (
                 <Stack direction="row" spacing={1} alignItems="center">
-                  <Chip size="small" color="warning" variant="outlined" label="ใช้ได้ตั้งแต่แพ็กเกจ Professional" />
-                  <Button size="small" onClick={onUpgrade}>อัปเกรด</Button>
+                  <Chip size="small" color="warning" variant="outlined" label={t('be.need_pro')} />
+                  <Button size="small" onClick={onUpgrade}>{t('be.upgrade')}</Button>
                 </Stack>
               ) : null}
               {isOrder && caps.fnb_plan_allowed && !caps.fnb_enabled ? (
-                <Chip size="small" color="warning" variant="outlined" label="ยังไม่ได้เปิดสั่งอาหาร — เปิดที่หน้าเมนูอาหาร" />
+                <Chip size="small" color="warning" variant="outlined" label={t('be.fnb_off')} />
               ) : null}
-              {missingLiff ? <Chip size="small" color="warning" variant="outlined" label="ยังไม่ตั้ง LIFF ID — ตั้งค่าที่ LINE Settings" /> : null}
+              {missingLiff ? <Chip size="small" color="warning" variant="outlined" label={t('be.no_liff')} /> : null}
             </Stack>
           </Box>
         );

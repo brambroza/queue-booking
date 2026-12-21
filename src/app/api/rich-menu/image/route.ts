@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -14,22 +16,23 @@ const MAX_BYTES = 1_048_576;
  * to the public `shop-assets` bucket and remember its URL on the shop.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const form = await req.formData();
     const image = form.get('image');
     if (!(image instanceof File) || image.size === 0) {
-      return NextResponse.json({ error: 'ไม่พบไฟล์รูป' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_file_missing') }, { status: 400 });
     }
     if (image.size > MAX_BYTES) {
-      return NextResponse.json({ error: 'ไฟล์เกิน 1 MB ตามข้อจำกัดของ LINE — ลองใช้สไตล์ Clean หรือบันทึกเป็น JPEG' }, { status: 413 });
+      return NextResponse.json({ error: staffText(lang, 'rich_menu_over_1mb') }, { status: 413 });
     }
 
     const bytes = new Uint8Array(await image.arrayBuffer());
     const size = readImageSize(bytes);
-    if (!size) return NextResponse.json({ error: 'รองรับเฉพาะไฟล์ PNG หรือ JPEG' }, { status: 400 });
+    if (!size) return NextResponse.json({ error: staffText(lang, 'png_jpeg_only') }, { status: 400 });
     if (!isAllowedRichMenuSize(size.width, size.height)) {
-      return NextResponse.json({ error: `ขนาดภาพต้องเป็น 2500×1686 หรือ 2500×843 (ได้ ${size.width}×${size.height})` }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'rich_menu_size', { width: size.width, height: size.height }) }, { status: 400 });
     }
 
     const admin = createAdminClient();

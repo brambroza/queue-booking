@@ -1,5 +1,37 @@
-function formatTHB(amount: number) {
-  return amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+import { formatDateTime } from '@/lib/i18n/format';
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
+/**
+ * Text of a payment card in the customer's language.
+ * @param lang Language of the card.
+ * @param key Key inside the `linePay` namespace.
+ * @param params Values for `{name}` placeholders.
+ */
+function tx(lang: Lang, key: string, params?: Record<string, string | number>): string {
+  return serverT(lang, `linePay.${key}`, params);
+}
+
+/**
+ * Amount with two decimals, digits grouped the way the language reads them.
+ * @param amount Baht.
+ * @param lang Language of the card.
+ */
+function formatTHB(amount: number, lang: Lang = 'th') {
+  return amount.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Date and time of a deadline / payment, Bangkok time (Thai: Buddhist year, as before).
+ * @param iso ISO timestamp.
+ * @param lang Language of the card.
+ */
+function whenLabel(iso: string, lang: Lang): string {
+  if (lang !== 'th') return formatDateTime(iso, lang);
+  return new Date(iso).toLocaleString('th-TH', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
+  });
 }
 
 /** Flex Message ส่ง QR PromptPay ให้ลูกค้าสแกนชำระ */
@@ -14,19 +46,17 @@ export function qrPaymentFlex(payload: {
   qrImageUrl: string;
   expiresAt?: string | null;
   isTest?: boolean;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const expireLabel = payload.expiresAt
-    ? new Date(payload.expiresAt).toLocaleString('th-TH', {
-        day: 'numeric', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
-      })
-    : null;
+  const lang = payload.lang ?? 'th';
+  const expireLabel = payload.expiresAt ? whenLabel(payload.expiresAt, lang) : null;
 
   const noteContents: Array<Record<string, unknown>> = [
-    { type: 'text', text: 'สแกน QR Code ด้วยแอปธนาคารเพื่อชำระเงิน', size: 'xs', color: '#4b5563', wrap: true },
+    { type: 'text', text: tx(lang, 'qr_note'), size: 'xs', color: '#4b5563', wrap: true },
   ];
   if (expireLabel) {
-    noteContents.push({ type: 'text', text: `หมดอายุ: ${expireLabel}`, size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
+    noteContents.push({ type: 'text', text: tx(lang, 'qr_expires', { when: expireLabel }), size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
   }
   if (payload.isTest) {
     noteContents.push({ type: 'text', text: '[TEST MODE]', size: 'xs', color: '#6b7280', margin: 'sm' });
@@ -34,7 +64,7 @@ export function qrPaymentFlex(payload: {
 
   return {
     type: 'flex',
-    altText: `ชำระเงิน ${formatTHB(payload.amountTHB)} บาท – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'qr_alt', { amount: formatTHB(payload.amountTHB, lang), queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -45,7 +75,7 @@ export function qrPaymentFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffff99', size: 'xs' },
-          { type: 'text', text: 'ชำระเงิน', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'qr_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -58,9 +88,9 @@ export function qrPaymentFlex(payload: {
             layout: 'vertical',
             spacing: 'xs',
             contents: [
-              { type: 'text', text: `คิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
-              { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
-              { type: 'text', text: `สาขา: ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'queue_title', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
+              { type: 'text', text: tx(lang, 'service_row', { service: payload.service }), size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'branch_row', { branch: payload.branch }), size: 'sm', color: '#374151', wrap: true },
               { type: 'text', text: `${payload.date}  ${payload.time}`, size: 'sm', color: '#374151' },
             ],
           },
@@ -74,7 +104,7 @@ export function qrPaymentFlex(payload: {
             contents: [
               {
                 type: 'text',
-                text: `${formatTHB(payload.amountTHB)} บาท`,
+                text: tx(lang, 'amount', { amount: formatTHB(payload.amountTHB, lang) }),
                 weight: 'bold',
                 size: 'xxl',
                 color: '#1d4ed8',
@@ -119,17 +149,15 @@ export function transferPaymentFlex(payload: {
   bankAccountNo?: string | null;
   expiresAt?: string | null;
   uploadUrl?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const expireLabel = payload.expiresAt
-    ? new Date(payload.expiresAt).toLocaleString('th-TH', {
-        day: 'numeric', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
-      })
-    : null;
+  const lang = payload.lang ?? 'th';
+  const expireLabel = payload.expiresAt ? whenLabel(payload.expiresAt, lang) : null;
 
   const payeeLines: Array<Record<string, unknown>> = [];
   if (payload.payeeName) {
-    payeeLines.push({ type: 'text', text: `ผู้รับ: ${payload.payeeName}`, size: 'xs', color: '#374151', wrap: true });
+    payeeLines.push({ type: 'text', text: tx(lang, 'transfer_payee', { name: payload.payeeName }), size: 'xs', color: '#374151', wrap: true });
   }
   if (payload.promptpayMasked) {
     payeeLines.push({ type: 'text', text: `PromptPay: ${payload.promptpayMasked}`, size: 'xs', color: '#374151' });
@@ -139,10 +167,10 @@ export function transferPaymentFlex(payload: {
   }
 
   const noteContents: Array<Record<string, unknown>> = [
-    { type: 'text', text: 'สแกน QR ด้วยแอปธนาคาร แล้วอัปโหลดสลิปเพื่อให้ร้านตรวจสอบ', size: 'xs', color: '#4b5563', wrap: true },
+    { type: 'text', text: tx(lang, 'transfer_note'), size: 'xs', color: '#4b5563', wrap: true },
   ];
   if (expireLabel) {
-    noteContents.push({ type: 'text', text: `ชำระภายใน: ${expireLabel}`, size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
+    noteContents.push({ type: 'text', text: tx(lang, 'pay_within', { when: expireLabel }), size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
   }
 
   const bubble: Record<string, unknown> = {
@@ -155,7 +183,7 @@ export function transferPaymentFlex(payload: {
       paddingAll: '16px',
       contents: [
         { type: 'text', text: payload.shopName, color: '#ffffff99', size: 'xs' },
-        { type: 'text', text: 'โอนเงิน + แนบสลิป', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+        { type: 'text', text: tx(lang, 'transfer_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
       ],
     },
     body: {
@@ -168,9 +196,9 @@ export function transferPaymentFlex(payload: {
           layout: 'vertical',
           spacing: 'xs',
           contents: [
-            { type: 'text', text: `คิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
-            { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
-            { type: 'text', text: `สาขา: ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
+            { type: 'text', text: tx(lang, 'queue_title', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
+            { type: 'text', text: tx(lang, 'service_row', { service: payload.service }), size: 'sm', color: '#374151', wrap: true },
+            { type: 'text', text: tx(lang, 'branch_row', { branch: payload.branch }), size: 'sm', color: '#374151', wrap: true },
             { type: 'text', text: `${payload.date}  ${payload.time}`, size: 'sm', color: '#374151' },
           ],
         },
@@ -180,7 +208,7 @@ export function transferPaymentFlex(payload: {
           layout: 'vertical',
           alignItems: 'center',
           contents: [
-            { type: 'text', text: `${formatTHB(payload.amountTHB)} บาท`, weight: 'bold', size: 'xxl', color: '#1d4ed8' },
+            { type: 'text', text: tx(lang, 'amount', { amount: formatTHB(payload.amountTHB, lang) }), weight: 'bold', size: 'xxl', color: '#1d4ed8' },
             { type: 'image', url: payload.qrImageUrl, size: 'full', aspectMode: 'fit', aspectRatio: '1:1', margin: 'md' },
           ],
         },
@@ -206,7 +234,7 @@ export function transferPaymentFlex(payload: {
           type: 'button',
           style: 'primary',
           color: '#1d4ed8',
-          action: { type: 'uri', label: 'อัปโหลดสลิป', uri: payload.uploadUrl },
+          action: { type: 'uri', label: tx(lang, 'upload_slip'), uri: payload.uploadUrl },
         },
       ],
     };
@@ -214,7 +242,7 @@ export function transferPaymentFlex(payload: {
 
   return {
     type: 'flex',
-    altText: `โอนเงิน ${formatTHB(payload.amountTHB)} บาท – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'transfer_alt', { amount: formatTHB(payload.amountTHB, lang), queue: payload.queueNumber }),
     contents: bubble,
   };
 }
@@ -242,21 +270,19 @@ export function deeplinkPaymentFlex(payload: {
   fallbackUrl: string;
   expiresAt?: string | null;
   accountUrl?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const expireLabel = payload.expiresAt
-    ? new Date(payload.expiresAt).toLocaleString('th-TH', {
-        day: 'numeric', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
-      })
-    : null;
+  const lang = payload.lang ?? 'th';
+  const expireLabel = payload.expiresAt ? whenLabel(payload.expiresAt, lang) : null;
 
   const buttonUri = /^https:\/\//i.test(payload.deeplinkUrl) ? payload.deeplinkUrl : payload.fallbackUrl;
 
   const noteContents: Array<Record<string, unknown>> = [
-    { type: 'text', text: `กดปุ่มเพื่อเปิดแอป ${payload.bankName} ยอดเงินและผู้รับถูกตั้งไว้แล้ว ยืนยันด้วย PIN ได้เลย`, size: 'xs', color: '#4b5563', wrap: true },
+    { type: 'text', text: tx(lang, 'deeplink_note', { bank: payload.bankName }), size: 'xs', color: '#4b5563', wrap: true },
   ];
   if (expireLabel) {
-    noteContents.push({ type: 'text', text: `ชำระภายใน: ${expireLabel}`, size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
+    noteContents.push({ type: 'text', text: tx(lang, 'pay_within', { when: expireLabel }), size: 'xs', color: '#ef4444', margin: 'sm', wrap: true });
   }
 
   const footerButtons: Array<Record<string, unknown>> = [
@@ -264,7 +290,7 @@ export function deeplinkPaymentFlex(payload: {
       type: 'button',
       style: 'primary',
       color: '#1d4ed8',
-      action: { type: 'uri', label: `เปิดแอป ${payload.bankName}`, uri: buttonUri },
+      action: { type: 'uri', label: tx(lang, 'deeplink_open', { bank: payload.bankName }), uri: buttonUri },
     },
   ];
   if (payload.accountUrl) {
@@ -272,13 +298,13 @@ export function deeplinkPaymentFlex(payload: {
       type: 'button',
       style: 'link',
       height: 'sm',
-      action: { type: 'uri', label: 'ดูสถานะ / ออกลิงก์ใหม่', uri: payload.accountUrl },
+      action: { type: 'uri', label: tx(lang, 'deeplink_status'), uri: payload.accountUrl },
     });
   }
 
   return {
     type: 'flex',
-    altText: `ชำระเงิน ${formatTHB(payload.amountTHB)} บาท ผ่าน ${payload.bankName} – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'deeplink_alt', { amount: formatTHB(payload.amountTHB, lang), bank: payload.bankName, queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -289,7 +315,7 @@ export function deeplinkPaymentFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffff99', size: 'xs' },
-          { type: 'text', text: `ชำระผ่าน ${payload.bankName}`, color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'deeplink_title', { bank: payload.bankName }), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -302,9 +328,9 @@ export function deeplinkPaymentFlex(payload: {
             layout: 'vertical',
             spacing: 'xs',
             contents: [
-              { type: 'text', text: `คิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
-              { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
-              { type: 'text', text: `สาขา: ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'queue_title', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
+              { type: 'text', text: tx(lang, 'service_row', { service: payload.service }), size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'branch_row', { branch: payload.branch }), size: 'sm', color: '#374151', wrap: true },
               { type: 'text', text: `${payload.date}  ${payload.time}`, size: 'sm', color: '#374151' },
             ],
           },
@@ -314,7 +340,7 @@ export function deeplinkPaymentFlex(payload: {
             layout: 'vertical',
             alignItems: 'center',
             contents: [
-              { type: 'text', text: `${formatTHB(payload.amountTHB)} บาท`, weight: 'bold', size: 'xxl', color: '#1d4ed8' },
+              { type: 'text', text: tx(lang, 'amount', { amount: formatTHB(payload.amountTHB, lang) }), weight: 'bold', size: 'xxl', color: '#1d4ed8' },
             ],
           },
           {
@@ -335,17 +361,19 @@ export function deeplinkPaymentFlex(payload: {
 /**
  * Text under "ได้รับสลิปแล้ว" — differs when the slip came after the queue was
  * cancelled for non-payment (see `/payment/slip` late outcomes).
+ * @param late Outcome of a late slip, if any.
+ * @param lang Language of the text; Thai when omitted.
  */
-export function slipReceivedHint(late?: 'restored' | 'slot_taken' | 'not_restored' | null): string {
+export function slipReceivedHint(late?: 'restored' | 'slot_taken' | 'not_restored' | null, lang: Lang = 'th'): string {
   switch (late) {
     case 'restored':
-      return 'สลิปมาหลังหมดเวลา แต่รอบยังว่าง ระบบคืนคิวให้แล้ว กำลังรอร้านตรวจสลิปค่ะ';
+      return tx(lang, 'slip_hint_restored');
     case 'slot_taken':
-      return 'คิวนี้หมดเวลาชำระ และรอบนี้มีผู้จองแล้ว ร้านจะติดต่อกลับเรื่องคืนเงินหรือย้ายรอบค่ะ';
+      return tx(lang, 'slip_hint_slot_taken');
     case 'not_restored':
-      return 'คิวนี้หมดเวลาชำระแล้ว ร้านจะตรวจสลิปและติดต่อกลับค่ะ';
+      return tx(lang, 'slip_hint_not_restored');
     default:
-      return 'กำลังรอร้านตรวจสอบ จะแจ้งผลให้ทราบทางนี้ค่ะ';
+      return tx(lang, 'slip_hint_default');
   }
 }
 
@@ -356,11 +384,14 @@ export function slipReceivedFlex(payload: {
   amountTHB: number;
   /** Set when the slip arrived after the queue was cancelled for non-payment. */
   late?: 'restored' | 'slot_taken' | 'not_restored' | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
+  const lang = payload.lang ?? 'th';
   const lateBad = payload.late === 'slot_taken' || payload.late === 'not_restored';
   return {
     type: 'flex',
-    altText: `ได้รับสลิปแล้ว – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'slip_received_alt', { queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -370,10 +401,10 @@ export function slipReceivedFlex(payload: {
         spacing: 'sm',
         contents: [
           { type: 'text', text: payload.shopName, size: 'xs', color: '#9ca3af' },
-          { type: 'text', text: 'ได้รับสลิปแล้ว', weight: 'bold', size: 'lg', color: '#111827', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'slip_received_title'), weight: 'bold', size: 'lg', color: '#111827', margin: 'sm' },
           { type: 'separator', margin: 'md' },
-          { type: 'text', text: `คิว: ${payload.queueNumber}`, size: 'sm', color: '#374151', margin: 'md' },
-          { type: 'text', text: `ยอด: ${formatTHB(payload.amountTHB)} บาท`, size: 'sm', color: '#374151' },
+          { type: 'text', text: tx(lang, 'queue_row', { queue: payload.queueNumber }), size: 'sm', color: '#374151', margin: 'md' },
+          { type: 'text', text: tx(lang, 'amount_row', { amount: formatTHB(payload.amountTHB, lang) }), size: 'sm', color: '#374151' },
           {
             type: 'box',
             layout: 'vertical',
@@ -382,7 +413,7 @@ export function slipReceivedFlex(payload: {
             cornerRadius: '8px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: slipReceivedHint(payload.late), size: 'xs', color: lateBad ? '#9f1239' : '#b45309', wrap: true },
+              { type: 'text', text: slipReceivedHint(payload.late, lang), size: 'xs', color: lateBad ? '#9f1239' : '#b45309', wrap: true },
             ],
           },
         ],
@@ -398,7 +429,10 @@ export function slipRejectedFlex(payload: {
   amountTHB: number;
   reason: string;
   uploadUrl?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
+  const lang = payload.lang ?? 'th';
   const bubble: Record<string, unknown> = {
     type: 'bubble',
     size: 'kilo',
@@ -409,7 +443,7 @@ export function slipRejectedFlex(payload: {
       paddingAll: '16px',
       contents: [
         { type: 'text', text: payload.shopName, color: '#ffffff99', size: 'xs' },
-        { type: 'text', text: 'สลิปไม่ผ่านการตรวจสอบ', color: '#ffffff', weight: 'bold', size: 'lg', margin: 'sm', wrap: true },
+        { type: 'text', text: tx(lang, 'slip_rejected_title'), color: '#ffffff', weight: 'bold', size: 'lg', margin: 'sm', wrap: true },
       ],
     },
     body: {
@@ -417,8 +451,8 @@ export function slipRejectedFlex(payload: {
       layout: 'vertical',
       spacing: 'sm',
       contents: [
-        { type: 'text', text: `คิว: ${payload.queueNumber}`, size: 'sm', color: '#374151', weight: 'bold' },
-        { type: 'text', text: `ยอด: ${formatTHB(payload.amountTHB)} บาท`, size: 'sm', color: '#374151' },
+        { type: 'text', text: tx(lang, 'queue_row', { queue: payload.queueNumber }), size: 'sm', color: '#374151', weight: 'bold' },
+        { type: 'text', text: tx(lang, 'amount_row', { amount: formatTHB(payload.amountTHB, lang) }), size: 'sm', color: '#374151' },
         { type: 'separator', margin: 'md' },
         {
           type: 'box',
@@ -428,11 +462,11 @@ export function slipRejectedFlex(payload: {
           cornerRadius: '8px',
           paddingAll: '10px',
           contents: [
-            { type: 'text', text: 'เหตุผล', size: 'xs', color: '#9f1239', weight: 'bold' },
+            { type: 'text', text: tx(lang, 'slip_rejected_reason'), size: 'xs', color: '#9f1239', weight: 'bold' },
             { type: 'text', text: payload.reason, size: 'xs', color: '#9f1239', wrap: true, margin: 'sm' },
           ],
         },
-        { type: 'text', text: 'กรุณาอัปโหลดสลิปใหม่อีกครั้งค่ะ', size: 'xs', color: '#6b7280', margin: 'md', wrap: true },
+        { type: 'text', text: tx(lang, 'slip_rejected_retry'), size: 'xs', color: '#6b7280', margin: 'md', wrap: true },
       ],
     },
   };
@@ -446,7 +480,7 @@ export function slipRejectedFlex(payload: {
           type: 'button',
           style: 'primary',
           color: '#e11d48',
-          action: { type: 'uri', label: 'อัปโหลดสลิปใหม่', uri: payload.uploadUrl },
+          action: { type: 'uri', label: tx(lang, 'slip_rejected_upload'), uri: payload.uploadUrl },
         },
       ],
     };
@@ -454,7 +488,7 @@ export function slipRejectedFlex(payload: {
 
   return {
     type: 'flex',
-    altText: `สลิปไม่ผ่าน – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'slip_rejected_alt', { queue: payload.queueNumber }),
     contents: bubble,
   };
 }
@@ -472,15 +506,15 @@ export function paymentReceiptFlex(payload: {
   paidAt: string;
   /** How the shop received the money ("เงินสด", "โอนเงิน"); set only for payments staff recorded. */
   paidBy?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const paidLabel = new Date(payload.paidAt).toLocaleString('th-TH', {
-    day: 'numeric', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok',
-  });
+  const lang = payload.lang ?? 'th';
+  const paidLabel = whenLabel(payload.paidAt, lang);
 
   return {
     type: 'flex',
-    altText: `ใบเสร็จรับเงิน ${formatTHB(payload.amountTHB)} บาท – คิว ${payload.queueNumber}`,
+    altText: tx(lang, 'receipt_alt', { amount: formatTHB(payload.amountTHB, lang), queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -491,7 +525,7 @@ export function paymentReceiptFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffff99', size: 'xs' },
-          { type: 'text', text: 'ชำระเงินสำเร็จ', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'receipt_paid_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -514,10 +548,10 @@ export function paymentReceiptFlex(payload: {
             margin: 'md',
             spacing: 'sm',
             contents: [
-              { type: 'text', text: 'ใบเสร็จรับเงิน', weight: 'bold', size: 'md', color: '#111827' },
-              { type: 'text', text: `เลขที่: ${payload.receiptRef}`, size: 'xs', color: '#6b7280' },
-              { type: 'text', text: `ชำระเมื่อ: ${paidLabel}`, size: 'xs', color: '#6b7280', margin: 'sm' },
-              ...(payload.paidBy ? [{ type: 'text', text: `รับชำระโดย: ${payload.paidBy}`, size: 'xs', color: '#6b7280' }] : []),
+              { type: 'text', text: tx(lang, 'receipt_heading'), weight: 'bold', size: 'md', color: '#111827' },
+              { type: 'text', text: tx(lang, 'receipt_no', { ref: payload.receiptRef }), size: 'xs', color: '#6b7280' },
+              { type: 'text', text: tx(lang, 'receipt_paid_at', { when: paidLabel }), size: 'xs', color: '#6b7280', margin: 'sm' },
+              ...(payload.paidBy ? [{ type: 'text', text: tx(lang, 'receipt_paid_by', { method: payload.paidBy }), size: 'xs', color: '#6b7280' }] : []),
             ],
           },
           { type: 'separator' },
@@ -527,10 +561,10 @@ export function paymentReceiptFlex(payload: {
             margin: 'md',
             spacing: 'xs',
             contents: [
-              { type: 'text', text: `คิว: ${payload.queueNumber}`, size: 'sm', color: '#374151', weight: 'bold' },
-              { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
-              { type: 'text', text: `สาขา: ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
-              { type: 'text', text: `วันที่: ${payload.date}  ${payload.time}`, size: 'sm', color: '#374151' },
+              { type: 'text', text: tx(lang, 'queue_row', { queue: payload.queueNumber }), size: 'sm', color: '#374151', weight: 'bold' },
+              { type: 'text', text: tx(lang, 'service_row', { service: payload.service }), size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'branch_row', { branch: payload.branch }), size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'receipt_date_row', { date: payload.date, time: payload.time }), size: 'sm', color: '#374151' },
             ],
           },
           { type: 'separator' },
@@ -540,8 +574,8 @@ export function paymentReceiptFlex(payload: {
             margin: 'md',
             justifyContent: 'space-between',
             contents: [
-              { type: 'text', text: 'ยอดชำระ', weight: 'bold', size: 'md', color: '#111827' },
-              { type: 'text', text: `${formatTHB(payload.amountTHB)} บาท`, weight: 'bold', size: 'md', color: '#16a34a' },
+              { type: 'text', text: tx(lang, 'receipt_total'), weight: 'bold', size: 'md', color: '#111827' },
+              { type: 'text', text: tx(lang, 'amount', { amount: formatTHB(payload.amountTHB, lang) }), weight: 'bold', size: 'md', color: '#16a34a' },
             ],
           },
           {
@@ -552,7 +586,7 @@ export function paymentReceiptFlex(payload: {
             cornerRadius: '8px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: 'ขอบคุณที่ใช้บริการค่ะ', size: 'xs', color: '#15803d', align: 'center' },
+              { type: 'text', text: tx(lang, 'receipt_thanks'), size: 'xs', color: '#15803d', align: 'center' },
             ],
           },
         ],

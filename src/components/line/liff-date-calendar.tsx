@@ -5,13 +5,15 @@ import { Box, ButtonBase, IconButton, Stack, Typography } from '@mui/material';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import {
+  WEEKDAY_LABELS_EN,
   WEEKDAY_LABELS_TH,
   bookableMonths,
   buildMonthGrid,
-  formatThaiMonthTitle,
+  formatMonthTitle,
   isDayBookable,
   type BookableDayRules,
 } from '@/lib/booking/bookable-days';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /**
  * Month calendar for the LIFF booking step that shows ONLY days the customer
@@ -35,6 +37,7 @@ export function LiffDateCalendar({
   rules: BookableDayRules;
   onChange: (iso: string) => void;
 }) {
+  const { t, lang } = useTranslation('liff');
   const months = useMemo(() => bookableMonths(rules), [rules]);
   const [month, setMonth] = useState(() => (value ? value.slice(0, 7) : months[0] ?? ''));
 
@@ -57,18 +60,18 @@ export function LiffDateCalendar({
       <Stack direction="row" alignItems="center" justifyContent="space-between">
         <IconButton
           size="small"
-          aria-label="เดือนก่อนหน้า"
+          aria-label={t('prev_month')}
           onClick={() => setMonth(months[index - 1])}
           sx={{ visibility: index > 0 ? 'visible' : 'hidden' }}
         >
           <ChevronLeftRoundedIcon />
         </IconButton>
         <Typography variant="subtitle2" sx={{ fontWeight: 700 }} aria-live="polite">
-          {formatThaiMonthTitle(month)}
+          {formatMonthTitle(month, lang)}
         </Typography>
         <IconButton
           size="small"
-          aria-label="เดือนถัดไป"
+          aria-label={t('next_month')}
           onClick={() => setMonth(months[index + 1])}
           sx={{ visibility: index < months.length - 1 ? 'visible' : 'hidden' }}
         >
@@ -77,7 +80,7 @@ export function LiffDateCalendar({
       </Stack>
 
       <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.5 }}>
-        {WEEKDAY_LABELS_TH.map((label) => (
+        {(lang === 'en' ? WEEKDAY_LABELS_EN : WEEKDAY_LABELS_TH).map((label) => (
           <Typography key={label} variant="caption" color="text.secondary" sx={{ textAlign: 'center', fontWeight: 600 }}>
             {label}
           </Typography>

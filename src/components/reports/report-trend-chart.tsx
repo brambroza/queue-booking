@@ -15,7 +15,7 @@ type Bar = { key: string; label: string; full: string; total: number; completed:
  * Pure SVG so it prints and works in both themes without a chart library.
  */
 export function ReportTrendChart({ data, print = false, bare = false }: { data: ReportData; print?: boolean; /** Render only the plot (no card / title) for embedding in the document. */ bare?: boolean }) {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   const { t: td } = useTranslation('dashboard');
   const theme = useTheme();
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -43,7 +43,7 @@ export function ReportTrendChart({ data, print = false, bare = false }: { data: 
         : data.by_day.map((d) => ({
             key: d.date,
             label: String(Number(d.date.slice(8, 10))),
-            full: `${weekdayName(td, weekdayOfISO(d.date))} ${longThaiDate(d.date)}`,
+            full: `${weekdayName(td, weekdayOfISO(d.date))} ${longThaiDate(d.date, lang)}`,
             total: d.count,
             completed: d.completed,
             cancelled: d.cancelled + d.no_show,

@@ -16,7 +16,7 @@ const PREVIEW_ROWS = 50;
  * remarks at the counter.
  */
 export function ReportBookingsTable({ data, print = false }: { data: ReportData; print?: boolean }) {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   const { t: ts } = useTranslation('status');
   const [showAll, setShowAll] = useState(false);
   const { rows, total, truncated } = data.bookings;
@@ -31,7 +31,7 @@ export function ReportBookingsTable({ data, print = false }: { data: ReportData;
       label: singleDay ? t('col_time', 'เวลา') : t('col_date_time', 'วันที่ · เวลา'),
       render: (b) => (
         <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
-          {singleDay ? null : <b>{shortThaiDate(b.booking_date)} </b>}
+          {singleDay ? null : <b>{shortThaiDate(b.booking_date, lang)} </b>}
           {b.start_time}{b.end_time ? `–${b.end_time}` : ''}
         </Box>
       ),

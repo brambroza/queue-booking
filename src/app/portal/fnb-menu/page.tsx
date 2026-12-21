@@ -1,9 +1,13 @@
 import { PageShell } from '@/components/ui/page-shell';
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 import { FnbMenuManager } from '@/components/fnb/fnb-menu-manager';
 
-export default function FnbMenuPage() {
+/** Portal page; title and description follow the request language. */
+export default async function FnbMenuPage() {
+  const lang = await getRequestLang();
   return (
-    <PageShell title="เมนูอาหาร" description="ตั้งเมนูอาหารเครื่องดื่มให้ลูกค้าสั่งจากบูท/โต๊ะผ่าน LINE — เปิด-ปิดได้ทั้งร้าน (แพ็กเกจ Professional ขึ้นไป)">
+    <PageShell title={serverT(lang, 'portalOps.page_fnb_menu_title')} description={serverT(lang, 'portalOps.page_fnb_menu_desc')}>
       <FnbMenuManager />
     </PageShell>
   );

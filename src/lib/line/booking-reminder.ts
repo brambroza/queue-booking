@@ -10,6 +10,7 @@
  * Asia/Bangkok too and compared as plain date/time strings.
  */
 
+import type { Lang } from '@/lib/i18n/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Smallest lead time the DB check constraint allows. */
@@ -27,9 +28,17 @@ export type ReminderPreset = (typeof REMINDER_PRESETS)[number];
  * Thai label for a lead time, e.g. 90 → "1 ชั่วโมง 30 นาที".
  *
  * @param minutes - Lead time in minutes.
- * @returns Human-readable Thai label.
+ * @param lang - Language of the label; Thai when omitted (portal settings, Thai cards).
+ * @returns Human-readable label, e.g. "2 ชั่วโมง" / "2 hours".
  */
-export function reminderLeadLabel(minutes: number): string {
+export function reminderLeadLabel(minutes: number, lang: Lang = 'th'): string {
+  if (lang === 'en') {
+    const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    if (minutes >= 1440 && minutes % 1440 === 0) return unit(minutes / 1440, 'day');
+    if (minutes >= 60 && minutes % 60 === 0) return unit(minutes / 60, 'hour');
+    if (minutes > 60) return `${unit(Math.floor(minutes / 60), 'hour')} ${unit(minutes % 60, 'minute')}`;
+    return unit(minutes, 'minute');
+  }
   if (minutes >= 1440 && minutes % 1440 === 0) return `${minutes / 1440} วัน`;
   if (minutes >= 60 && minutes % 60 === 0) return `${minutes / 60} ชั่วโมง`;
   if (minutes > 60) return `${Math.floor(minutes / 60)} ชั่วโมง ${minutes % 60} นาที`;

@@ -17,6 +17,7 @@ import { SHOP_ORDER_GUIDE } from './shots-shop-order-guide.mts';
 import { PACKAGE_GUIDE } from './shots-package-guide.mts';
 import { CANCEL_POLICY_GUIDE } from './shots-cancel-policy-guide.mts';
 import { SIGNAGE_SCENES } from './shots-signage-scenes.mts';
+import { I18N_REVIEW } from './shots-i18n.mts';
 
 export type ShotKind = 'portal' | 'liff' | 'display';
 
@@ -97,6 +98,8 @@ export type Shot = {
    * one date on every run. Noon unless `fixedTime` is set.
    */
   fixedDate?: string;
+  /** Display language of the page (cookie `app_lang`); Thai device default when omitted. */
+  lang?: 'th' | 'en';
 };
 
 export const DESKTOP: Viewport = { width: 1440, height: 900 };
@@ -294,6 +297,7 @@ export const SHOTS: Shot[] = [
   ...PAYMENT_GUIDE,
   ...FNB_ORDER_GUIDE,
   ...SIGNAGE_SCENES,
+  ...I18N_REVIEW,
   ...BLOG_SERVICES,
   ...RESTAURANT_FLOW,
   ...FNB_OPTIONS,

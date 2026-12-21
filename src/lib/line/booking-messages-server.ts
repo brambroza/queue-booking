@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { bookingConfirmFlex } from '@/lib/line/messages';
+import { bookingConfirmFlex, cardDateLabel } from '@/lib/line/messages';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
+import type { Lang } from '@/lib/i18n/types';
+import { serverT } from '@/lib/i18n/server-text';
 import { deeplinkPaymentFlex, qrPaymentFlex, transferPaymentFlex } from '@/lib/line/messages-payment';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
 import { getShopPaymentConfig } from '@/lib/payments/settings';
@@ -11,7 +14,6 @@ import { parseBankProvider, providerDisplayName } from '@/lib/payments/deeplink/
 import { isAwaitingPayment } from '@/lib/payments/payment-hold';
 import { resourceTypeLabel } from '@/lib/booking/resource-types';
 import { bookingTimeLabel } from '@/lib/booking/multi-slot';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { createdTogether, packBookingMessages } from './booking-delivery';
 import { resolveCancelNoticeKind } from '@/lib/credits/credits-server';
 import { cancelPolicyNotice } from '@/lib/booking/cancel-policy';
@@ -89,16 +91,36 @@ async function loadOrder(admin: SupabaseClient, shopId: string, seed: BookingRow
 }
 
 /**
+ * Language stored for the customer of a booking (`line_users.language`).
+ * @param admin - Service-role client.
+ * @param shopId - Tenant scope.
+ * @param lineUserRowId - `bookings.line_user_id` (row id, not the LINE user id).
+ * @returns Thai when the booking has no LINE user or nothing is stored.
+ */
+async function storedCustomerLang(admin: SupabaseClient, shopId: string, lineUserRowId: string | null): Promise<Lang> {
+  if (!lineUserRowId) return 'th';
+  try {
+    const { data } = await admin.from('line_users').select('line_user_id').eq('id', lineUserRowId).eq('shop_id', shopId).maybeSingle();
+    const lineUserId = (data as { line_user_id?: string | null } | null)?.line_user_id;
+    return lineUserId ? await getLineUserLanguage(admin, { shopId, lineUserId }) : 'th';
+  } catch {
+    return 'th';
+  }
+}
+
+/**
  * Build the confirmation + payment cards for the order that contains
  * `bookingId`. Null when the booking is not found.
  *
  * @param admin - Service-role client.
  * @param opts.shopId - Tenant scope.
  * @param opts.bookingId - Any queue of the order.
+ * @param opts.lang - Language of the cards. `/book` passes the language of the LIFF request; when omitted it is the
+ *   language stored for the customer (`line_users.language`), Thai when none.
  */
 export async function buildBookingDeliveryMessages(
   admin: SupabaseClient,
-  opts: { shopId: string; bookingId: string },
+  opts: { shopId: string; bookingId: string; lang?: Lang },
 ): Promise<BookingDelivery | null> {
   const { data: seedRow } = await admin
     .from('bookings')
@@ -129,13 +151,15 @@ export async function buildBookingDeliveryMessages(
     getShopPaymentConfig(admin, opts.shopId),
   ]);
 
+  const lang: Lang = opts.lang ?? (await storedCustomerLang(admin, opts.shopId, seed.line_user_id));
+
   const shopRow = (shop ?? {}) as { name?: string | null; shop_key?: string | null; liff_id?: string | null; liff_id_login_shop?: string | null };
   const shopName = shopRow.name ?? 'Queue Booking';
   const branchName = (branch as { branch_name?: string | null } | null)?.branch_name ?? '-';
   const serviceRow = service as { service_name?: string | null; duration_minutes?: number | null } | null;
   const serviceName = serviceRow?.service_name ?? '-';
   const resourceType = (resource as { resource_type?: string | null } | null)?.resource_type ?? null;
-  const dateLabel = formatThaiDateLabel(first.booking_date);
+  const dateLabel = cardDateLabel(first.booking_date, lang);
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '');
   const shopKey = shopRow.shop_key ?? null;
   // Same link `/book` has always put on the confirmation card.
@@ -169,13 +193,14 @@ export async function buildBookingDeliveryMessages(
       date: dateLabel,
       time: multi ? row.start_time.slice(0, 5) : bookingTimeLabel(row.start_time, row.end_time, slotCount(row)),
       assignedTo: row.resource_name ?? null,
-      assignedLabel: row.resource_name ? resourceTypeLabel(resourceType) : null,
+      assignedLabel: row.resource_name ? resourceTypeLabel(resourceType, lang) : null,
       liffUrl,
       pendingApproval: row.status === 'pending_approval' && !awaitingPayment,
       awaitingPayment,
       bookingId: row.id,
+      lang,
       cancelNotice: cancelNotice.kind
-        ? cancelPolicyNotice({ policy: cancelNotice.policy, bookingDate: row.booking_date, startTime: row.start_time, nowMs: Date.now(), kind: cancelNotice.kind })
+        ? cancelPolicyNotice({ policy: cancelNotice.policy, bookingDate: row.booking_date, startTime: row.start_time, nowMs: Date.now(), kind: cancelNotice.kind, lang })
         : null,
     }),
   );
@@ -193,6 +218,7 @@ export async function buildBookingDeliveryMessages(
       time: order.map((r) => r.start_time.slice(0, 5)).join(', '),
       amountTHB: amount,
       expiresAt: payer.payment_expires_at,
+      lang,
     };
     const accountUrl = shopKey
       ? resolveCustomerLiffUrl({
@@ -217,10 +243,11 @@ export async function buildBookingDeliveryMessages(
     } else if (payer.payment_method === 'omise_promptpay' && payer.omise_qr_image_url) {
       paymentCard = qrPaymentFlex({ ...common, qrImageUrl: payer.omise_qr_image_url, isTest: config.omiseSecretKey.startsWith('skey_test') });
     } else if ((payer.payment_method === 'bank_deeplink' || payer.payment_method === 'omise_mobile_banking') && payer.bank_deeplink_url && shopKey) {
+      const bankAppWord = serverT(lang, 'line.bank_app');
       const bankName =
         payer.payment_method === 'bank_deeplink'
-          ? (() => { const p = parseBankProvider(payer.bank_provider); return p ? providerDisplayName(p) : 'แอปธนาคาร'; })()
-          : parseBankCode(payer.bank_provider) ? bankDisplayName(payer.bank_provider) : 'แอปธนาคาร';
+          ? (() => { const p = parseBankProvider(payer.bank_provider); return p ? providerDisplayName(p) : bankAppWord; })()
+          : parseBankCode(payer.bank_provider) ? bankDisplayName(payer.bank_provider) : bankAppWord;
       paymentCard = deeplinkPaymentFlex({
         ...common,
         bankName,

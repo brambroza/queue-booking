@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -25,7 +28,8 @@ const PatchSchema = z
   })
   .strict();
 
-const NOT_MIGRATED = { error: 'ยังไม่ได้รัน migration 202611040001_signage_sheet_addon.sql', code: 'not_migrated' };
+/** Text in the caller's language. @param lang Request language. */
+const NOT_MIGRATED = (lang: Lang) => ({ error: staffText(lang, 'addon_not_migrated'), code: 'not_migrated' });
 
 export async function GET(req: Request) {
   try {
@@ -47,13 +51,14 @@ export async function GET(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const body = PatchSchema.parse(await req.json());
     const admin = createAdminClient();
 
     const { data: shop } = await admin.from('shops').select('id,company_id').eq('id', body.shop_id).maybeSingle<{ id: string; company_id: string | null }>();
-    if (!shop) return NextResponse.json({ error: 'ไม่พบร้านนี้' }, { status: 404 });
+    if (!shop) return NextResponse.json({ error: staffText(lang, 'shop_not_found') }, { status: 404 });
 
     const { data, error } = await admin
       .from('shop_addons')
@@ -72,7 +77,7 @@ export async function PATCH(req: Request) {
       .select('addon_key,active,expires_on,note,updated_at')
       .single();
     if (error) {
-      if (isMissingTableError(error)) return NextResponse.json(NOT_MIGRATED, { status: 400 });
+      if (isMissingTableError(error)) return NextResponse.json(NOT_MIGRATED(lang), { status: 400 });
       throw error;
     }
 

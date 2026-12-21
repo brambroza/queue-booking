@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { registerSchema } from '@/lib/auth/schemas';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -17,29 +20,31 @@ import { applyOwnerPatch, emptyShowcaseRow } from '@/lib/showcase/showcase-rules
 import { logShowcaseEvents, saveShowcaseRow } from '@/lib/showcase/showcase-server';
 
 /** Generic failure for every later step: DB messages stay in the server log. */
-function registerFailed(step: string, detail?: string) {
+function registerFailed(lang: Lang, step: string, detail?: string) {
   console.error(`[register] ${step} failed`, detail);
-  return NextResponse.json({ error: 'สมัครไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+  return NextResponse.json({ error: staffText(lang, 'register_failed') }, { status: 500 });
 }
 
-const SUCCESS_MESSAGE = 'สมัครสำเร็จ กรุณาตรวจสอบอีเมลและยืนยันบัญชีก่อนเข้าสู่ระบบ';
+/** Text in the caller's language. @param lang Request language. */
+const SUCCESS_MESSAGE = (lang: Lang) => staffText(lang, 'register_success');
 
 /**
  * Looks like a normal signup to the caller but writes nothing, so a bot gets
  * no signal about which check caught it. The reason stays in the server log.
  */
-function fakeSuccess(reason: string) {
+function fakeSuccess(lang: Lang, reason: string) {
   console.warn('[register] blocked as bot:', reason);
-  return NextResponse.json({ data: { seeded: true }, message: SUCCESS_MESSAGE });
+  return NextResponse.json({ data: { seeded: true }, message: SUCCESS_MESSAGE(lang) });
 }
 
 /** Bot checks cannot run (missing secret, Cloudflare down): fail closed, ask to retry. */
-function registerUnavailable(detail: string) {
+function registerUnavailable(lang: Lang, detail: string) {
   console.error('[register] bot check unavailable:', detail);
-  return NextResponse.json({ error: 'ระบบสมัครใช้งานขัดข้องชั่วคราว กรุณาลองใหม่ในอีกสักครู่' }, { status: 503 });
+  return NextResponse.json({ error: staffText(lang, 'register_unavailable') }, { status: 503 });
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
@@ -52,28 +57,28 @@ export async function POST(req: Request) {
 
     const admin = createAdminClient();
     const ip = clientIp(req);
-    if (!(await hitRateLimit(admin, 'register', ip))) return tooManyRequests();
-    if (!(await hitRateLimit(admin, 'registerEmail', normalizeEmailForDedup(email)))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'register', ip))) return tooManyRequests(lang);
+    if (!(await hitRateLimit(admin, 'registerEmail', normalizeEmailForDedup(email)))) return tooManyRequests(lang);
 
     // Cheap local checks before the outbound Turnstile call.
-    if (parsed.data.company_website.trim()) return fakeSuccess('honeypot');
+    if (parsed.data.company_website.trim()) return fakeSuccess(lang, 'honeypot');
     const formToken = checkFormToken(parsed.data.form_token);
-    if (formToken === 'no_secret') return registerUnavailable('FORM_TOKEN_SECRET not set');
+    if (formToken === 'no_secret') return registerUnavailable(lang, 'FORM_TOKEN_SECRET not set');
     // A person can leave the tab open for hours; tell them instead of silently dropping the signup.
     if (formToken === 'expired') {
-      return NextResponse.json({ error: 'หน้านี้เปิดไว้นานเกินไป กรุณารีเฟรชหน้าแล้วสมัครอีกครั้ง', code: 'form_expired' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'form_expired'), code: 'form_expired' }, { status: 400 });
     }
-    if (formToken !== 'ok') return fakeSuccess(`form_token_${formToken}`);
+    if (formToken !== 'ok') return fakeSuccess(lang, `form_token_${formToken}`);
 
     const captcha = await verifyTurnstile({ token: parsed.data.turnstile_token, ip, expectedAction: 'register' });
     if (!captcha.ok) {
-      if (captcha.reason === 'unavailable' || captcha.reason === 'no_secret') return registerUnavailable(`turnstile ${captcha.reason}`);
+      if (captcha.reason === 'unavailable' || captcha.reason === 'no_secret') return registerUnavailable(lang, `turnstile ${captcha.reason}`);
       console.warn('[register] captcha failed', captcha.reason);
-      return NextResponse.json({ error: 'ยืนยันตัวตนไม่ผ่าน กรุณาลองใหม่', code: 'captcha_failed' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'captcha_failed'), code: 'captcha_failed' }, { status: 400 });
     }
 
     const risk = scoreSignup({ email, owner_name, shop_name, company_name });
-    if (risk.score >= SIGNUP_RISK_BLOCK) return fakeSuccess(`risk ${risk.reasons.join(',')}`);
+    if (risk.score >= SIGNUP_RISK_BLOCK) return fakeSuccess(lang, `risk ${risk.reasons.join(',')}`);
 
   const { data: authData, error: authError } = await admin.auth.signUp({
     email,
@@ -89,7 +94,7 @@ export async function POST(req: Request) {
     // Supabase's own messages (weak password, rate limit) are safe and useful;
     // anything else becomes a generic message.
     const safe = authError?.message && /password|already|rate limit|invalid email/i.test(authError.message);
-    return NextResponse.json({ error: safe ? authError!.message : 'สมัครไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, { status: 400 });
+    return NextResponse.json({ error: safe ? authError!.message : staffText(lang, 'register_failed') }, { status: 400 });
   }
 
   // A known email gets a fake user back (random id, no identities, nothing stored).
@@ -108,7 +113,7 @@ export async function POST(req: Request) {
     .select('id')
     .single();
 
-  if (companyError || !company) return registerFailed('company', companyError?.message);
+  if (companyError || !company) return registerFailed(lang, 'company', companyError?.message);
 
   let shopKey = generateShopKey();
   for (let i = 0; i < 4; i++) {
@@ -133,7 +138,7 @@ export async function POST(req: Request) {
     .select('id')
     .single();
 
-  if (shopError || !shop) return registerFailed('shop', shopError?.message);
+  if (shopError || !shop) return registerFailed(lang, 'shop', shopError?.message);
 
   const { error: profileError } = await admin.from('users_profile').insert({
     id: userId,
@@ -147,10 +152,10 @@ export async function POST(req: Request) {
     updated_by: userId,
   });
 
-  if (profileError) return registerFailed('profile', profileError.message);
+  if (profileError) return registerFailed(lang, 'profile', profileError.message);
 
   const { data: roleRow, error: roleError } = await admin.from('roles').select('id').eq('code', 'shop_owner').single();
-  if (roleError || !roleRow) return registerFailed('role lookup', roleError?.message ?? 'shop_owner role missing');
+  if (roleError || !roleRow) return registerFailed(lang, 'role lookup', roleError?.message ?? 'shop_owner role missing');
 
   const { error: userRoleError } = await admin.from('user_roles').insert({
     user_id: userId,
@@ -161,7 +166,7 @@ export async function POST(req: Request) {
     updated_by: userId,
   });
 
-  if (userRoleError) return registerFailed('user role', userRoleError.message);
+  if (userRoleError) return registerFailed(lang, 'user role', userRoleError.message);
 
   // Everyone starts on the free-forever plan. The plan picked on the pricing
   // page is interest, not entitlement — granting it here handed away paid tiers
@@ -189,7 +194,7 @@ export async function POST(req: Request) {
 
   // A shop with no subscription row is a shop nobody can bill and nobody can
   // support, so this is a hard failure rather than a console warning.
-  if (subscriptionError) return registerFailed('subscription', subscriptionError.message);
+  if (subscriptionError) return registerFailed(lang, 'subscription', subscriptionError.message);
 
   // A shop with no branch, no service and no working hours cannot take a single
   // booking, which is where every previous signup stalled. Seed it now so the
@@ -256,11 +261,11 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       data: { user_id: userId, company_id: company.id, shop_id: shop.id, shop_key: shopKey, seeded },
-      message: SUCCESS_MESSAGE,
+      message: SUCCESS_MESSAGE(lang),
     });
   } catch (e) {
     // Never echo internal errors (env names, SQL) to an anonymous caller.
     console.error('[register] unexpected error:', e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: 'สมัครไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+    return NextResponse.json({ error: staffText(lang, 'register_failed') }, { status: 500 });
   }
 }

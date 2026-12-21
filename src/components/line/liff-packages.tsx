@@ -6,9 +6,11 @@ import CardMembershipRoundedIcon from '@mui/icons-material/CardMembershipRounded
 import { useToast } from '@/components/ui/toast';
 import { LiffSection, OptionCard } from '@/components/line/liff-ui';
 import { formatDateDMY } from '@/lib/utils/date-format';
+import { formatDate, formatMoney } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import type { LiffOwnedPackage, LiffPackagesView, ShopPackagesPublic } from '@/lib/packages/liff-view';
 import {
-  PACKAGE_STATUS_LABEL,
+  packageStatusLabel,
   formatPackageMinutes,
   packageChargeFor,
   packageCoversService,
@@ -85,9 +87,10 @@ export function LiffPackagePayPicker({
   selectedId: string;
   onSelect: (id: string) => void;
 }) {
+  const { t, lang } = useTranslation('liffPay');
   if (choices.length === 0) return null;
   return (
-    <LiffSection title="ชำระด้วยแพ็กเกจ">
+    <LiffSection title={t('pkg_pay_title')}>
       {choices.map((c) => (
         <OptionCard
           key={c.pkg.id}
@@ -95,17 +98,17 @@ export function LiffPackagePayPicker({
           title={c.pkg.name}
           subtitle={
             !c.covered
-              ? 'ใช้กับเวลาที่เลือกไม่ได้'
+              ? t('pkg_not_covered')
               : !c.enough
-                ? `ชั่วโมงไม่พอ (ต้องใช้ ${formatPackageMinutes(c.minutes)} เหลือ ${formatPackageMinutes(c.pkg.remaining_minutes)})`
-                : `ใช้ ${formatPackageMinutes(c.minutes)} · เหลือ ${formatPackageMinutes(c.pkg.remaining_minutes - c.minutes)}`
+                ? t('pkg_not_enough', undefined, { need: formatPackageMinutes(c.minutes, lang), left: formatPackageMinutes(c.pkg.remaining_minutes, lang) })
+                : t('pkg_use', undefined, { use: formatPackageMinutes(c.minutes, lang), left: formatPackageMinutes(c.pkg.remaining_minutes - c.minutes, lang) })
           }
           selected={selectedId === c.pkg.id}
           disabled={!c.enough}
           onClick={() => onSelect(selectedId === c.pkg.id ? '' : c.pkg.id)}
         />
       ))}
-      <Typography variant="caption" color="text.secondary">แตะอีกครั้งเพื่อจ่ายแบบปกติ · ยกเลิกคิว = คืนชั่วโมงเข้าแพ็กเกจ</Typography>
+      <Typography variant="caption" color="text.secondary">{t('pkg_tap_again')}</Typography>
     </LiffSection>
   );
 }
@@ -128,6 +131,7 @@ export function LiffPackagesPanel({
   reload: () => Promise<void>;
 }) {
   const { push } = useToast();
+  const { t, lang } = useTranslation('liffPay');
   const [buying, setBuying] = useState('');
   const [uploading, setUploading] = useState('');
   const [openPay, setOpenPay] = useState('');
@@ -143,7 +147,7 @@ export function LiffPackagesPanel({
         body: JSON.stringify({ package_id: pkg.id, line_user_id: lineUserId, id_token: getIdToken() || undefined }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return push(json.error ?? 'ซื้อแพ็กเกจไม่สำเร็จ', 'error');
+      if (!res.ok) return push(json.error ?? t('pkg_buy_failed'), 'error');
       await reload();
       setOpenPay(String(json.data?.id ?? ''));
     } finally {
@@ -164,8 +168,8 @@ export function LiffPackagesPanel({
       form.set('file', file);
       const res = await fetch(`/api/public/shop/${shopKey}/packages/slip`, { method: 'POST', body: form });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return push(json.error ?? 'ส่งสลิปไม่สำเร็จ', 'error');
-      push('ส่งสลิปแล้ว รอร้านตรวจสอบ ร้านจะแจ้งผลทาง LINE');
+      if (!res.ok) return push(json.error ?? t('pkg_slip_failed'), 'error');
+      push(t('pkg_slip_sent'));
       setOpenPay('');
       await reload();
     } finally {
@@ -177,8 +181,8 @@ export function LiffPackagesPanel({
 
   return (
     <>
-      <LiffSection title="แพ็กเกจของฉัน" action={mine.length > 0 ? <Chip size="small" variant="outlined" label={`${mine.length}`} /> : undefined}>
-        {mine.length === 0 ? <Typography variant="body2" color="text.secondary">ยังไม่มีแพ็กเกจ</Typography> : null}
+      <LiffSection title={t('pkg_mine')} action={mine.length > 0 ? <Chip size="small" variant="outlined" label={`${mine.length}`} /> : undefined}>
+        {mine.length === 0 ? <Typography variant="body2" color="text.secondary">{t('pkg_none')}</Typography> : null}
         {mine.map((p) => {
           const payable = ['pending_payment', 'rejected'].includes(p.status);
           const showPay = payable && (openPay === p.id || p.status === 'rejected');
@@ -186,42 +190,42 @@ export function LiffPackagesPanel({
             <Box key={p.id} sx={{ border: 1, borderColor: 'divider', borderRadius: '16px', p: 1.5 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
                 <Typography sx={{ fontWeight: 700 }}>{p.name}</Typography>
-                <Chip size="small" color={p.usable ? 'success' : p.status === 'active' ? 'default' : 'warning'} label={p.status === 'active' && !p.usable ? (p.remaining_minutes > 0 ? 'หมดอายุ' : 'ใช้หมดแล้ว') : PACKAGE_STATUS_LABEL[p.status] ?? p.status} />
+                <Chip size="small" color={p.usable ? 'success' : p.status === 'active' ? 'default' : 'warning'} label={p.status === 'active' && !p.usable ? (p.remaining_minutes > 0 ? t('pkg_expired') : t('pkg_used_up')) : packageStatusLabel(p.status, lang)} />
               </Stack>
               {p.status === 'active' ? (
                 <>
                   <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    คงเหลือ <b>{formatPackageMinutes(p.remaining_minutes)}</b> จาก {formatPackageMinutes(p.total_minutes)}
+                    {t('pkg_remaining')} <b>{formatPackageMinutes(p.remaining_minutes, lang)}</b> {t('pkg_remaining_of', undefined, { total: formatPackageMinutes(p.total_minutes, lang) })}
                   </Typography>
                   <LinearProgress variant="determinate" value={Math.min(100, (p.remaining_minutes / Math.max(1, p.total_minutes)) * 100)} sx={{ my: 0.75, borderRadius: 4, height: 6 }} />
                   <Typography variant="caption" color="text.secondary" display="block">
-                    {p.expires_on ? `ใช้ได้ถึง ${formatDateDMY(p.expires_on)}` : 'ไม่หมดอายุ'} · {usageWindowsLabel(p.usage_windows ?? [])}
+                    {p.expires_on ? t('pkg_valid_until', undefined, { date: lang === 'th' ? formatDateDMY(p.expires_on) : formatDate(p.expires_on, lang) }) : t('pkg_no_expiry')} · {usageWindowsLabel(p.usage_windows ?? [], lang)}
                   </Typography>
                 </>
               ) : (
-                <Typography variant="body2" sx={{ mt: 0.5 }}>{formatPackageMinutes(p.total_minutes)} · {Number(p.price_paid).toLocaleString('th-TH')} บาท</Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>{formatPackageMinutes(p.total_minutes, lang)} · {formatMoney(Number(p.price_paid), lang)}</Typography>
               )}
-              {p.status === 'awaiting_verification' ? <Alert severity="info" sx={{ mt: 1 }}>ส่งสลิปแล้ว รอร้านตรวจสอบ</Alert> : null}
-              {p.status === 'rejected' && p.reject_reason ? <Alert severity="warning" sx={{ mt: 1 }}>สลิปไม่ผ่าน: {p.reject_reason}</Alert> : null}
+              {p.status === 'awaiting_verification' ? <Alert severity="info" sx={{ mt: 1 }}>{t('pkg_slip_waiting')}</Alert> : null}
+              {p.status === 'rejected' && p.reject_reason ? <Alert severity="warning" sx={{ mt: 1 }}>{t('pkg_slip_rejected', undefined, { reason: p.reject_reason })}</Alert> : null}
               {payable && !showPay ? (
-                <Button variant="contained" fullWidth sx={{ mt: 1 }} onClick={() => setOpenPay(p.id)}>ชำระเงิน / ส่งสลิป</Button>
+                <Button variant="contained" fullWidth sx={{ mt: 1 }} onClick={() => setOpenPay(p.id)}>{t('pkg_pay_or_slip')}</Button>
               ) : null}
               {showPay ? (
                 <Stack spacing={1} sx={{ mt: 1 }} alignItems="center">
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>สแกนจ่าย {Number(p.price_paid).toLocaleString('th-TH')} บาท</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('pkg_scan_pay', undefined, { amount: formatMoney(Number(p.price_paid), lang) })}</Typography>
                   {p.qr_image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.qr_image_url} alt="QR พร้อมเพย์" style={{ width: 220, height: 220 }} />
+                    <img src={p.qr_image_url} alt={t('pkg_qr_alt')} style={{ width: 220, height: 220 }} />
                   ) : null}
                   {data.payee ? (
                     <Typography variant="caption" color="text.secondary" textAlign="center">
-                      {[data.payee.name, data.payee.promptpay_masked ? `พร้อมเพย์ ${data.payee.promptpay_masked}` : '', data.payee.bank_name && data.payee.bank_account_no ? `${data.payee.bank_name} ${data.payee.bank_account_no}` : '']
+                      {[data.payee.name, data.payee.promptpay_masked ? t('pkg_promptpay', undefined, { id: data.payee.promptpay_masked }) : '', data.payee.bank_name && data.payee.bank_account_no ? `${data.payee.bank_name} ${data.payee.bank_account_no}` : '']
                         .filter(Boolean)
                         .join(' · ')}
                     </Typography>
                   ) : null}
                   <Button variant="contained" component="label" fullWidth disabled={uploading === p.id}>
-                    {uploading === p.id ? 'กำลังส่ง...' : 'อัปโหลดสลิป'}
+                    {uploading === p.id ? t('pkg_sending') : t('pkg_upload_slip')}
                     <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void uploadSlip(p, e)} />
                   </Button>
                 </Stack>
@@ -232,23 +236,23 @@ export function LiffPackagesPanel({
       </LiffSection>
 
       {data.catalog.length > 0 ? (
-        <LiffSection title="ซื้อแพ็กเกจ">
-          {data.needs_member ? <Alert severity="info">บันทึกชื่อและเบอร์โทรด้านบน หรือจองคิวครั้งแรกก่อน จึงจะซื้อแพ็กเกจได้</Alert> : null}
-          {!data.can_buy && !data.needs_member ? <Alert severity="info">ซื้อแพ็กเกจได้ที่หน้าร้าน</Alert> : null}
+        <LiffSection title={t('pkg_buy_title')}>
+          {data.needs_member ? <Alert severity="info">{t('pkg_needs_member')}</Alert> : null}
+          {!data.can_buy && !data.needs_member ? <Alert severity="info">{t('pkg_buy_at_shop')}</Alert> : null}
           {data.catalog.map((c) => (
             <Box key={c.id} sx={{ border: 1, borderColor: 'divider', borderRadius: '16px', p: 1.5 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
                 <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
-                <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{Number(c.price).toLocaleString('th-TH')} บาท</Typography>
+                <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{formatMoney(Number(c.price), lang)}</Typography>
               </Stack>
               <Typography variant="body2">
-                {formatPackageMinutes(c.credit_minutes)} · {c.valid_days ? `ใช้ได้ ${c.valid_days} วันนับจากร้านอนุมัติ` : 'ไม่หมดอายุ'}
+                {formatPackageMinutes(c.credit_minutes, lang)} · {c.valid_days ? t('pkg_valid_days', undefined, { days: c.valid_days }) : t('pkg_no_expiry')}
               </Typography>
-              <Typography variant="caption" color="text.secondary" display="block">{usageWindowsLabel(c.usage_windows ?? [])}</Typography>
+              <Typography variant="caption" color="text.secondary" display="block">{usageWindowsLabel(c.usage_windows ?? [], lang)}</Typography>
               {c.description ? <Typography variant="caption" color="text.secondary" display="block" sx={{ whiteSpace: 'pre-line' }}>{c.description}</Typography> : null}
               {data.can_buy ? (
                 <Button variant="outlined" fullWidth sx={{ mt: 1 }} disabled={buying === c.id} onClick={() => void buy(c)}>
-                  {buying === c.id ? 'กำลังสร้างรายการ...' : 'ซื้อแพ็กเกจนี้'}
+                  {buying === c.id ? t('pkg_creating') : t('pkg_buy_this')}
                 </Button>
               ) : null}
             </Box>

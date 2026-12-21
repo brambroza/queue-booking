@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
@@ -149,10 +151,13 @@ export async function hitRateLimit(admin: SupabaseClient, name: RateLimitName, s
   return hitDbLimit(admin, key, limit);
 }
 
-/** Standard 429 body in Thai, shown to the customer as-is. */
-export function tooManyRequests(): NextResponse {
+/**
+ * Standard 429 body, shown to the customer as-is.
+ * @param lang - Display language (default Thai).
+ */
+export function tooManyRequests(lang: Lang = 'th'): NextResponse {
   return NextResponse.json(
-    { error: 'มีการใช้งานถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', code: 'rate_limited', retry_after: 10 },
+    { error: serverT(lang, 'api.rate_limited'), code: 'rate_limited', retry_after: 10 },
     { status: 429, headers: { 'Retry-After': '10' } },
   );
 }

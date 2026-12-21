@@ -7,6 +7,7 @@ import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import HelpOutlineRoundedIcon from '@mui/icons-material/HelpOutlineRounded';
 import { Box, Button, IconButton, Paper, Portal, Typography } from '@mui/material';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const TOUR_VERSION = 'v1';
 /** ปิด tour guide ทั้งหมด (ทั้ง auto-start และปุ่มช่วยเหลือ) — เปลี่ยนเป็น true เพื่อเปิดใช้งานอีกครั้ง */
@@ -22,30 +23,36 @@ function visibleTarget(selector: string) {
   }) ?? null;
 }
 
-function labelForPath(pathname: string) {
+/** Last path segments that have a page name in the `portalShell` dictionary (`tour_page_<segment>`). */
+const TOUR_PAGES = new Set([
+  'dashboard', 'bookings', 'calendar', 'queue-board', 'queue-display', 'branches', 'services', 'resources',
+  'working-hours', 'holidays', 'staff', 'customers', 'line-settings', 'chat-inbox', 'notifications',
+  'reports', 'settings', 'payment-settings', 'payment-verification',
+]);
+
+/**
+ * Name of the page a path points at, for the tour's welcome step.
+ * @param pathname Current portal path.
+ * @param t Translator of the `portalShell` namespace.
+ */
+function labelForPath(pathname: string, t: (key: string) => string) {
   const last = pathname.split('/').filter(Boolean).at(-1) ?? 'portal';
-  const labels: Record<string, string> = {
-    dashboard: 'แดชบอร์ด', bookings: 'การจอง', calendar: 'ปฏิทิน', 'queue-board': 'บอร์ดคิว',
-    'queue-display': 'จอแสดงคิว', branches: 'สาขา', services: 'บริการ', resources: 'ทรัพยากร',
-    'working-hours': 'เวลาทำการ', holidays: 'วันหยุด', staff: 'พนักงาน', customers: 'ลูกค้า',
-    'line-settings': 'ตั้งค่า LINE', 'chat-inbox': 'กล่องข้อความ', notifications: 'การแจ้งเตือน',
-    reports: 'รายงาน', settings: 'ตั้งค่าร้าน', 'payment-settings': 'การชำระเงิน', 'payment-verification': 'ตรวจสอบการชำระเงิน',
-  };
-  return labels[last] ?? last.replace(/-/g, ' ');
+  return TOUR_PAGES.has(last) ? t(`tour_page_${last.replace(/-/g, '_')}`) : last.replace(/-/g, ' ');
 }
 
 export function PortalTour() {
   const pathname = usePathname();
+  const { t } = useTranslation('portalShell');
   const storageKey = `queue-booking:portal-tour:${TOUR_VERSION}:${pathname}`;
   const [stepIndex, setStepIndex] = useState(-1);
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const pageLabel = useMemo(() => labelForPath(pathname), [pathname]);
+  const pageLabel = useMemo(() => labelForPath(pathname, t), [pathname, t]);
   const steps = useMemo<Step[]>(() => [
-    { selector: '[data-tour="portal-nav"]', title: 'เมนูหลัก', body: 'เลือกหน้าที่ต้องการใช้งานได้จากเมนูนี้ เช่น การจอง ปฏิทิน และรายงาน' },
-    { selector: '[data-tour="portal-toolbar"]', title: 'เครื่องมือของคุณ', body: 'สลับภาษา ดูการแจ้งเตือน และจัดการโปรไฟล์ได้จากแถบด้านบน' },
-    { selector: '[data-tour="page-heading"]', title: `ยินดีต้อนรับสู่หน้า${pageLabel}`, body: 'เริ่มต้นจากหัวข้อและคำอธิบายของหน้านี้ เพื่อดูสิ่งที่จัดการได้' },
-    { selector: '[data-tour="page-content"]', title: 'พื้นที่ทำงาน', body: 'ข้อมูล การค้นหา และปุ่มดำเนินการของหน้านี้จะแสดงอยู่ในส่วนนี้' },
-  ], [pageLabel]);
+    { selector: '[data-tour="portal-nav"]', title: t('tour_nav_title'), body: t('tour_nav_body') },
+    { selector: '[data-tour="portal-toolbar"]', title: t('tour_toolbar_title'), body: t('tour_toolbar_body') },
+    { selector: '[data-tour="page-heading"]', title: t('tour_heading_title', undefined, { page: pageLabel }), body: t('tour_heading_body') },
+    { selector: '[data-tour="page-content"]', title: t('tour_content_title'), body: t('tour_content_body') },
+  ], [pageLabel, t]);
 
   const finish = useCallback(() => {
     try { localStorage.setItem(storageKey, 'done'); } catch { /* storage may be unavailable */ }
@@ -115,12 +122,12 @@ export function PortalTour() {
 
   return (
     <>
-      <IconButton data-tour="tour-help" aria-label="เปิดคู่มือหน้านี้" onClick={start} sx={{ border: '1px solid', borderColor: 'divider', display: { xs: 'none', sm: 'inline-flex' } }}>
+      <IconButton data-tour="tour-help" aria-label={t('tour_open')} onClick={start} sx={{ border: '1px solid', borderColor: 'divider', display: { xs: 'none', sm: 'inline-flex' } }}>
         <HelpOutlineRoundedIcon fontSize="small" />
       </IconButton>
       {isOpen ? (
         <Portal>
-          <Box sx={{ position: 'fixed', zIndex: (theme) => theme.zIndex.modal + 10, inset: 0 }} role="dialog" aria-modal="true" aria-label="คู่มือการใช้งาน">
+          <Box sx={{ position: 'fixed', zIndex: (theme) => theme.zIndex.modal + 10, inset: 0 }} role="dialog" aria-modal="true" aria-label={t('tour_label')}>
             <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'rgba(8, 24, 42, 0.48)' }} onClick={finish} />
             {rect ? <Box sx={{ position: 'fixed', top: rect.top - 5, left: rect.left - 5, width: rect.width + 10, height: rect.height + 10, border: '2px solid', borderColor: 'primary.light', borderRadius: 2, boxShadow: '0 0 0 9999px rgba(8, 24, 42, 0.48)', pointerEvents: 'none', transition: 'all .2s ease' }} /> : null}
             <Paper
@@ -139,15 +146,15 @@ export function PortalTour() {
                 borderRadius: 3,
               }}
             >
-              <IconButton aria-label="ปิดคู่มือ" onClick={finish} size="small" sx={{ position: 'absolute', top: 10, right: 10 }}><CloseRoundedIcon fontSize="small" /></IconButton>
-              <Typography variant="overline" color="primary.main" fontWeight={800} sx={{ display: 'block', pr: 4, overflowWrap: 'anywhere' }}>คู่มือการใช้งาน · {stepIndex + 1}/{steps.length}</Typography>
+              <IconButton aria-label={t('tour_close')} onClick={finish} size="small" sx={{ position: 'absolute', top: 10, right: 10 }}><CloseRoundedIcon fontSize="small" /></IconButton>
+              <Typography variant="overline" color="primary.main" fontWeight={800} sx={{ display: 'block', pr: 4, overflowWrap: 'anywhere' }}>{t('tour_progress', undefined, { n: stepIndex + 1, total: steps.length })}</Typography>
               <Typography variant="h6" sx={{ mt: 0.2, pr: 3, overflowWrap: 'anywhere' }}>{active?.title}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8, lineHeight: 1.65, overflowWrap: 'anywhere' }}>{active?.body}</Typography>
               <Box sx={{ display: isCompactViewport ? 'grid' : 'flex', gridTemplateColumns: '1fr 1fr', alignItems: 'center', justifyContent: 'space-between', gap: 0.75, mt: 2.25 }}>
-                <Button color="inherit" size="small" onClick={finish} sx={{ gridColumn: isCompactViewport ? '1 / -1' : undefined }}>ข้าม</Button>
+                <Button color="inherit" size="small" onClick={finish} sx={{ gridColumn: isCompactViewport ? '1 / -1' : undefined }}>{t('tour_skip')}</Button>
                 <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75, gridColumn: isCompactViewport ? '1 / -1' : undefined, width: isCompactViewport ? '100%' : 'auto' }}>
-                  <Button size="small" disabled={stepIndex === 0} startIcon={<ArrowBackRoundedIcon />} onClick={() => setStepIndex((current) => current - 1)} sx={{ minWidth: 0, '& .MuiButton-startIcon': { display: isCompactViewport ? 'none' : 'inherit' } }}>ย้อนกลับ</Button>
-                  <Button variant="contained" size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={next} sx={{ minWidth: 0, '& .MuiButton-endIcon': { display: isCompactViewport ? 'none' : 'inherit' } }}>{stepIndex === steps.length - 1 ? 'เสร็จสิ้น' : 'ถัดไป'}</Button>
+                  <Button size="small" disabled={stepIndex === 0} startIcon={<ArrowBackRoundedIcon />} onClick={() => setStepIndex((current) => current - 1)} sx={{ minWidth: 0, '& .MuiButton-startIcon': { display: isCompactViewport ? 'none' : 'inherit' } }}>{t('tour_back')}</Button>
+                  <Button variant="contained" size="small" endIcon={<ArrowForwardRoundedIcon />} onClick={next} sx={{ minWidth: 0, '& .MuiButton-endIcon': { display: isCompactViewport ? 'none' : 'inherit' } }}>{stepIndex === steps.length - 1 ? t('tour_done') : t('tour_next')}</Button>
                 </Box>
               </Box>
             </Paper>

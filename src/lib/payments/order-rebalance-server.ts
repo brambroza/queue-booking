@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
+import { formatDate } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import { parseBankCode } from '@/lib/payments/mobile-banking/banks';
 import type { PaymentMethod } from '@/types/db';
 import {
@@ -87,6 +90,28 @@ function asPaymentMethod(value: string | null): PaymentMethod | null {
 }
 
 /**
+ * Language the customer of a booking reads (`line_users.language`); Thai when
+ * the booking has no LINE user, nothing is stored or a read fails.
+ *
+ * @param admin - Service-role client.
+ * @param shopId - Tenant scope.
+ * @param bookingId - Booking whose customer gets the card.
+ */
+async function bookingCustomerLanguage(admin: SupabaseClient, shopId: string, bookingId: string): Promise<Lang> {
+  try {
+    const { data: booking } = await admin.from('bookings').select('line_user_id').eq('id', bookingId).eq('shop_id', shopId).maybeSingle();
+    const pk = (booking as { line_user_id?: string | null } | null)?.line_user_id;
+    if (!pk) return 'th';
+    const { data: lineUser } = await admin.from('line_users').select('line_user_id').eq('id', pk).eq('shop_id', shopId).maybeSingle();
+    const externalId = (lineUser as { line_user_id?: string | null } | null)?.line_user_id;
+    if (!externalId) return 'th';
+    return await getLineUserLanguage(admin, { shopId, lineUserId: externalId });
+  } catch {
+    return 'th';
+  }
+}
+
+/**
  * Re-price (or flag) the order of a queue the customer just cancelled.
  *
  * @param admin - Service-role client.
@@ -104,6 +129,8 @@ export async function rebalanceOrderAfterCustomerCancel(
      * check the amount or refund.
      */
     moneyHandled?: boolean;
+    /** Language of the re-issued payment card; read from the customer's row when omitted. */
+    lang?: Lang;
   },
 ): Promise<OrderRebalanceResult> {
   try {
@@ -266,7 +293,9 @@ export async function rebalanceOrderAfterCustomerCancel(
       .map((r) => r.start_time.slice(0, 5))
       .join(', ');
 
+    const lang = opts.lang ?? (await bookingCustomerLanguage(admin, opts.shopId, target.id));
     const payment = await resolvePaymentForBooking({
+      lang,
       bookingId: target.id,
       shopId: opts.shopId,
       companyId: payer.company_id,
@@ -276,7 +305,7 @@ export async function rebalanceOrderAfterCustomerCancel(
       queueNumber: targetQueue,
       serviceName: (service as { service_name?: string | null } | null)?.service_name ?? '-',
       branchName: (branch as { branch_name?: string | null } | null)?.branch_name ?? '-',
-      dateLabel: formatThaiDateLabel(target.booking_date),
+      dateLabel: lang === 'th' ? formatThaiDateLabel(target.booking_date) : formatDate(target.booking_date, lang),
       timeLabel,
       requestedMethod: asPaymentMethod(payer.payment_method),
       requestedBankProvider: parseBankCode(payer.bank_provider),

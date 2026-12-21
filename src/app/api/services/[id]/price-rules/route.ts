@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -32,7 +35,8 @@ type RuleRow = {
 };
 
 const RULE_COLUMNS = 'id,resource_id,branch_id,weekday,time_from,time_to,price,active';
-const NOT_READY = 'ระบบราคาตามช่วงเวลายังไม่พร้อม (รอเปิดใช้ฐานข้อมูล)';
+/** Text in the caller's language. @param lang Request language. */
+const NOT_READY = (lang: Lang) => staffText(lang, 'pricing_not_ready');
 
 type Supabase = Awaited<ReturnType<typeof requireAuthContext>>['supabase'];
 
@@ -91,13 +95,14 @@ async function planAllowed(shopId: string): Promise<{ allowed: boolean; planCode
 }
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const lang = langFromRequest(_req);
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const { id } = await ctx.params;
     if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'Invalid service id' }, { status: 400 });
 
     const service = await findService(supabase, profile.shop_id, id);
-    if (!service) return NextResponse.json({ error: 'ไม่พบบริการ' }, { status: 404 });
+    if (!service) return NextResponse.json({ error: staffText(lang, 'service_not_found') }, { status: 404 });
 
     const [state, plan, shopEnabled] = await Promise.all([
       readState(supabase, profile.shop_id, id),
@@ -120,18 +125,19 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 }
 
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const { id } = await ctx.params;
     if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'Invalid service id' }, { status: 400 });
 
     const parsed = priceRulesPayloadSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลราคาไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'price_invalid') }, { status: 400 });
     const { rules } = parsed.data;
     const discount = parsed.data.discount && parsed.data.discount.value > 0 ? parsed.data.discount : null;
 
     const service = await findService(supabase, profile.shop_id, id);
-    if (!service) return NextResponse.json({ error: 'ไม่พบบริการ' }, { status: 404 });
+    if (!service) return NextResponse.json({ error: staffText(lang, 'service_not_found') }, { status: 404 });
 
     // Turning pricing off is always allowed; setting it up needs Professional+.
     const plan = await planAllowed(profile.shop_id);
@@ -139,15 +145,15 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       throw new SubscriptionFeatureLockedError('ราคาตามช่วงเวลา / ส่วนลดชั่วโมงต่อเนื่อง', plan.planCode, 'pricing');
     }
 
-    if (!(await readState(supabase, profile.shop_id, id))) return NextResponse.json({ error: NOT_READY, code: 'not_ready' }, { status: 503 });
+    if (!(await readState(supabase, profile.shop_id, id))) return NextResponse.json({ error: NOT_READY(lang), code: 'not_ready' }, { status: 503 });
 
     const overlap = findPriceRuleOverlap(rules);
     if (overlap) {
       const [a, b] = overlap;
-      const day = a.weekday === null ? 'ทุกวัน' : `วัน${PRICE_RULE_WEEKDAYS[a.weekday]}`;
+      const day = a.weekday === null ? staffText(lang, 'every_day') : staffText(lang, 'weekday', { day: lang === 'th' ? PRICE_RULE_WEEKDAYS[a.weekday] : staffText(lang, 'weekdays_short').split(',')[a.weekday] });
       return NextResponse.json(
         {
-          error: `ช่วงราคา ${shortTime(a.time_from)}-${shortTime(a.time_to)} ซ้อนกับ ${shortTime(b.time_from)}-${shortTime(b.time_to)} (${day}) กรุณาแก้ให้ไม่ซ้อนกัน`,
+          error: staffText(lang, 'price_overlap', { a: `${shortTime(a.time_from)}-${shortTime(a.time_to)}`, b: `${shortTime(b.time_from)}-${shortTime(b.time_to)}`, day }),
           code: 'rule_overlap',
         },
         { status: 400 },
@@ -159,13 +165,13 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     if (branchIds.length > 0) {
       const { data, error } = await supabase.from('branches').select('id').eq('shop_id', profile.shop_id).eq('is_deleted', false).in('id', branchIds);
       if (error) throw error;
-      if ((data ?? []).length !== branchIds.length) return NextResponse.json({ error: 'สาขาไม่ถูกต้อง' }, { status: 400 });
+      if ((data ?? []).length !== branchIds.length) return NextResponse.json({ error: staffText(lang, 'branch_invalid') }, { status: 400 });
     }
     const resourceIds = Array.from(new Set(rules.map((r) => r.resource_id).filter((b): b is string => Boolean(b))));
     if (resourceIds.length > 0) {
       const { data, error } = await supabase.from('booking_resources').select('id').eq('shop_id', profile.shop_id).eq('is_deleted', false).in('id', resourceIds);
       if (error) throw error;
-      if ((data ?? []).length !== resourceIds.length) return NextResponse.json({ error: 'สนาม/ห้องไม่ถูกต้อง' }, { status: 400 });
+      if ((data ?? []).length !== resourceIds.length) return NextResponse.json({ error: staffText(lang, 'resource_invalid') }, { status: 400 });
     }
 
     const now = new Date().toISOString();
@@ -223,7 +229,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const state = await readState(supabase, profile.shop_id, id);
     return NextResponse.json({ data: { ready: Boolean(state), plan_allowed: plan.allowed, rules: state?.rules ?? [], discount: state?.discount ?? null } });
   } catch (e) {
-    const subscription = subscriptionErrorResponse(e);
+    const subscription = subscriptionErrorResponse(e, lang);
     if (subscription) return subscription;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

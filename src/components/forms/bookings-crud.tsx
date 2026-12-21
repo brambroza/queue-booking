@@ -23,7 +23,7 @@ import { BookingCreateDrawer, type CreateDraft, type CreateResult } from '@/comp
 import { uploadCounterSlip, type CounterPaymentInput } from '@/components/bookings/counter-payment-fields';
 import { BookingEditDrawer } from '@/components/bookings/booking-edit-drawer';
 import { useCancelRefundChoice } from '@/components/bookings/cancel-refund-dialog';
-import { PAYMENT_META, customerName, hhmm, type BookingRow, type Branch, type LineUser, type Resource, type Service } from '@/components/bookings/booking-types';
+import { PAYMENT_META, paymentStatusLabel, customerName, hhmm, type BookingRow, type Branch, type LineUser, type Resource, type Service } from '@/components/bookings/booking-types';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,6 +57,13 @@ async function patchBooking(body: Record<string, unknown>): Promise<PatchResult>
  */
 export function BookingsCrud() {
   const { t } = useTranslation('bookings');
+  const { t: tf, lang } = useTranslation('portalForms');
+  // Effects read the translators through refs: their identity changes when texts reload,
+  // which must not refetch the list or re-open the deep-linked drawer.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const tfRef = useRef(tf);
+  tfRef.current = tf;
   const { push } = useToast();
   const confirm = useConfirm();
   const cancelRefund = useCancelRefundChoice();
@@ -121,18 +128,18 @@ export function BookingsCrud() {
       try {
         const res = await fetch(`/api/bookings?${queryString}`, { cache: 'no-store', signal: controller.signal });
         const j = (await res.json().catch(() => ({}))) as { data?: BookingRow[]; pagination?: { total: number }; error?: string };
-        if (!res.ok) throw new Error(j.error ?? t('load_failed', 'โหลดรายการคิวไม่สำเร็จ'));
+        if (!res.ok) throw new Error(j.error ?? tRef.current('load_failed', 'โหลดรายการคิวไม่สำเร็จ'));
         setRows(j.data ?? []);
         setTotal(j.pagination?.total ?? 0);
       } catch (e) {
         if (controller.signal.aborted) return;
-        setError(e instanceof Error ? e.message : t('load_failed', 'โหลดรายการคิวไม่สำเร็จ'));
+        setError(e instanceof Error ? e.message : tRef.current('load_failed', 'โหลดรายการคิวไม่สำเร็จ'));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => controller.abort();
-  }, [queryString, reloadKey, filter.range, filter.date, t]);
+  }, [queryString, reloadKey, filter.range, filter.date]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -146,12 +153,12 @@ export function BookingsCrud() {
         const j = (await res.json().catch(() => ({}))) as { data?: BookingRow[] };
         const row = res.ok ? j.data?.[0] : undefined;
         if (row) setEditTarget(row);
-        else push(t('deep_link_missing', 'ไม่พบคิวที่ลิงก์ไว้ อาจถูกลบหรืออยู่สาขาอื่น'), 'error');
+        else push(tfRef.current('bk_deep_link_missing'), 'error');
       } catch {
         // The list still works; the drawer just does not open.
       }
     })();
-  }, [push, t]);
+  }, [push]);
 
   useEffect(() => {
     (async () => {
@@ -184,7 +191,7 @@ export function BookingsCrud() {
   // A shop usually runs one kind of resource, so name the column after it
   // ("เทรนเนอร์", "โต๊ะ"). Mixed shops fall back to a neutral word.
   const resourceTypes = Array.from(new Set(resources.map((r) => r.resource_type)));
-  const resourceLabel = resourceTypes.length === 1 ? resourceTypeLabel(resourceTypes[0]) : t('resource_generic', 'ผู้ให้บริการ');
+  const resourceLabel = resourceTypes.length === 1 ? resourceTypeLabel(resourceTypes[0], lang) : t('resource_generic', 'ผู้ให้บริการ');
   const activeResources = resources.filter((r) => r.active !== false);
   // Only bookable services for a new queue; the list/edit still resolve names of inactive ones.
   const activeServices = services.filter((s) => s.active !== false);
@@ -201,11 +208,11 @@ export function BookingsCrud() {
   function confirmOverbook(detail: string | undefined, where: { date: string; time: string }) {
     return confirm({
       tone: 'warning',
-      title: t('overbook_title', 'รอบนี้เต็มแล้ว จองเกินหรือไม่?'),
-      description: `${detail ?? t('overbook_detail', 'รอบนี้เต็มแล้ว')} — ${t('overbook_hint', 'คิวนี้จะเกินจำนวนที่บริการรับได้ต่อรอบ')}`,
+      title: tf('bk_overbook_title'),
+      description: `${detail ?? tf('bk_overbook_detail')} — ${tf('bk_overbook_hint')}`,
       context: { primary: hhmm(where.time), secondary: where.date },
-      confirmLabel: t('overbook_confirm', 'จองเกินรอบนี้'),
-      cancelLabel: t('overbook_cancel', 'เลือกเวลาอื่น'),
+      confirmLabel: tf('bk_overbook_confirm'),
+      cancelLabel: tf('bk_overbook_cancel'),
     });
   }
 
@@ -248,17 +255,17 @@ export function BookingsCrud() {
 
       track('booking_created', { channel: 'portal', line_push_sent: Boolean(j.data?.line_push_sent) });
       const paid = j.data?.counter_payment_recorded === true;
-      if (counter && !paid) push(t('create_ok_counter_failed', 'เพิ่มคิวสำเร็จ แต่บันทึกรับเงินไม่สำเร็จ กรุณากด "รับเงินแล้ว ส่งใบเสร็จ" ในรายละเอียดคิว'), 'error');
-      else if (paid && j.data?.receipt_sent) push(t('create_ok_receipt', 'เพิ่มคิวสำเร็จ บันทึกรับเงินแล้ว และส่งใบเสร็จทาง LINE แล้ว'));
-      else if (paid && selected) push(`${t('create_ok_receipt_failed', 'เพิ่มคิวและบันทึกรับเงินแล้ว แต่ส่ง LINE ไม่สำเร็จ')}: ${j.data?.line_push_error ?? '-'}`, 'error');
-      else if (paid) push(t('create_ok_paid', 'เพิ่มคิวสำเร็จ และบันทึกรับเงินแล้ว'));
+      if (counter && !paid) push(tf('bk_create_ok_counter_failed'), 'error');
+      else if (paid && j.data?.receipt_sent) push(tf('bk_create_ok_receipt'));
+      else if (paid && selected) push(`${tf('bk_create_ok_receipt_failed')}: ${j.data?.line_push_error ?? '-'}`, 'error');
+      else if (paid) push(tf('bk_create_ok_paid'));
       else if (j.data?.line_push_sent) push(t('create_ok_line', 'เพิ่มคิวสำเร็จ และส่งข้อความ LINE แล้ว'));
       else if (selected) push(`${t('create_ok_line_failed', 'เพิ่มคิวสำเร็จ แต่ส่ง LINE ไม่สำเร็จ')}: ${j.data?.line_push_error ?? '-'}`, 'error');
       else push(t('create_ok', 'เพิ่มคิวสำเร็จ'));
 
       if (paid && counter?.slip && j.data?.id) {
         const slipOk = await uploadCounterSlip(j.data.id, counter.slip);
-        if (!slipOk) push(t('counter_slip_failed', 'แนบสลิปไม่สำเร็จ การรับเงินบันทึกแล้ว'), 'error');
+        if (!slipOk) push(tf('bk_counter_slip_failed'), 'error');
       }
 
       setCreateResult({
@@ -281,21 +288,21 @@ export function BookingsCrud() {
     if (b.status === 'pending_approval' && status === 'confirmed') {
       const warning = approvalPaymentWarning(b.payment_status, b.payment_amount);
       if (warning) {
-        const amount = Number(b.payment_amount ?? 0).toLocaleString('th-TH', { minimumFractionDigits: 2 });
+        const amount = Number(b.payment_amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
         const ok = await confirm({
           tone: 'warning',
-          title: t('approve_unpaid_title', 'อนุมัติคิวที่ยังไม่ได้ยืนยันการชำระเงิน?'),
+          title: tf('bk_approve_unpaid_title'),
           description: warning === 'slip_pending'
-            ? t('approve_slip_pending_desc', `มีสลิปรอตรวจอยู่ (ยอดที่ต้องชำระ ${amount} บาท) — การอนุมัติคิวไม่ได้อนุมัติสลิป สถานะชำระเงินจะยังค้าง ให้ไปตรวจและอนุมัติสลิปที่หน้า "ตรวจสอบการชำระเงิน" ด้วย`)
-            : t('approve_unpaid_desc', `ลูกค้ายังไม่ได้ชำระ ${amount} บาทผ่านระบบ — อนุมัติเมื่อเก็บเงินที่หน้าร้านแล้ว หรือได้รับเงินช่องทางอื่น สถานะชำระเงินจะยังเป็น "ยังไม่ชำระ"`),
+            ? tf('bk_approve_slip_pending_desc', undefined, { amount })
+            : tf('bk_approve_unpaid_desc', undefined, { amount }),
           context: {
             avatar: b.queue_number,
             avatarSquare: true,
             primary: [customerName(b), b.services?.service_name].filter(Boolean).join(' · '),
-            secondary: [formatDateDMY(b.booking_date), hhmm(b.start_time), `${amount} บาท`].filter(Boolean).join(' · '),
+            secondary: [formatDateDMY(b.booking_date), hhmm(b.start_time), tf('baht_amount', undefined, { amount })].filter(Boolean).join(' · '),
           },
-          confirmLabel: t('approve_unpaid_confirm', 'อนุมัติคิว'),
-          cancelLabel: t('approve_unpaid_cancel', 'ยังไม่อนุมัติ'),
+          confirmLabel: tf('bk_approve_unpaid_confirm'),
+          cancelLabel: tf('bk_approve_unpaid_cancel'),
         });
         if (!ok) return;
       }
@@ -315,7 +322,7 @@ export function BookingsCrud() {
       const r = await patchBooking({ id: b.id, status, ...(refund !== undefined ? { refund } : {}) });
       if (!r.ok) { push(r.error ?? t('status_failed', 'เปลี่ยนสถานะไม่สำเร็จ'), 'error'); return; }
       if (status === 'cancelled' && refundSummary) {
-        push(`ยกเลิกคิวแล้ว — ${refundSummary}`);
+        push(`${t('cancel_ok', 'ยกเลิกคิวแล้ว')} — ${refundSummary}`);
       } else if (status === 'cancelled') {
         push(r.lineNotified ? t('cancel_ok_line', 'ยกเลิกคิวแล้ว และแจ้งลูกค้าทาง LINE') : b.line_user_id ? t('cancel_ok_line_failed', 'ยกเลิกคิวแล้ว แต่ส่ง LINE ไม่สำเร็จ') : t('cancel_ok', 'ยกเลิกคิวแล้ว'));
       } else if (status === 'called') {
@@ -345,16 +352,16 @@ export function BookingsCrud() {
     if (saving) return;
     const expired = isPaymentExpiredCancel(b.note);
     const paid = b.payment_status === 'paid';
-    const payLabel = b.payment_status ? PAYMENT_META[b.payment_status]?.label : null;
+    const payLabel = b.payment_status && PAYMENT_META[b.payment_status] ? paymentStatusLabel(b.payment_status, lang) : null;
     const ok = await confirm({
       tone: 'primary',
-      title: t('restore_title', 'กู้คิวนี้กลับเป็น "ยืนยันแล้ว"?'),
+      title: tf('bk_restore_title'),
       description: [
-        expired ? t('restore_desc_expired', 'คิวนี้ถูกระบบยกเลิกเพราะเลยเวลาชำระเงิน') : t('restore_desc', 'คิวนี้ถูกยกเลิกไปแล้ว'),
+        expired ? tf('bk_restore_desc_expired') : tf('bk_restore_desc'),
         paid
-          ? t('restore_desc_paid', 'ลูกค้าชำระเงินแล้ว')
-          : `${t('restore_desc_unpaid', 'สถานะชำระเงิน')}: ${payLabel ?? '-'} — ${t('restore_desc_collect', 'ถ้ายังไม่ได้รับเงิน กรุณาเก็บเงินที่หน้าร้านหรือตรวจสลิป')}`,
-        t('restore_desc_line', 'ลูกค้าที่ผูก LINE จะได้ข้อความ "ร้านยืนยันคิวของคุณแล้ว" · คิวอื่นในออเดอร์เดียวกันจะถูกกู้กลับด้วย'),
+          ? tf('bk_restore_desc_paid')
+          : `${tf('bk_restore_desc_unpaid')}: ${payLabel ?? '-'} — ${tf('bk_restore_desc_collect')}`,
+        tf('bk_restore_desc_line'),
       ].join(' · '),
       context: {
         avatar: b.queue_number,
@@ -362,8 +369,8 @@ export function BookingsCrud() {
         primary: [customerName(b), b.services?.service_name].filter(Boolean).join(' · '),
         secondary: [formatDateDMY(b.booking_date), hhmm(b.start_time), b.resource_name].filter(Boolean).join(' · '),
       },
-      confirmLabel: t('restore_confirm', 'กู้คิวกลับ'),
-      cancelLabel: t('restore_cancel', 'ไม่กู้คืน'),
+      confirmLabel: tf('bk_restore_confirm'),
+      cancelLabel: tf('bk_restore_cancel'),
     });
     if (!ok) return;
 
@@ -375,10 +382,10 @@ export function BookingsCrud() {
         if (!over) return;
         r = await patchBooking({ id: b.id, restore: true, allow_overbook: true });
       }
-      if (!r.ok) { push(r.error ?? t('restore_failed', 'กู้คิวกลับไม่สำเร็จ'), 'error'); return; }
-      if (r.lineNotified) push(t('restore_ok_line', 'กู้คิวกลับแล้ว และแจ้งลูกค้าทาง LINE'));
-      else if (b.line_user_id) push(t('restore_ok_line_failed', 'กู้คิวกลับแล้ว แต่ส่ง LINE ไม่สำเร็จ — กรุณาแจ้งลูกค้าเอง'), 'error');
-      else push(t('restore_ok', 'กู้คิวกลับแล้ว'));
+      if (!r.ok) { push(r.error ?? tf('bk_restore_failed'), 'error'); return; }
+      if (r.lineNotified) push(tf('bk_restore_ok_line'));
+      else if (b.line_user_id) push(tf('bk_restore_ok_line_failed'), 'error');
+      else push(tf('bk_restore_ok'));
       setEditTarget(null);
       reload();
     } finally {
@@ -395,14 +402,14 @@ export function BookingsCrud() {
     if (saving) return;
     await confirm({
       tone: 'primary',
-      title: t('extend_confirm_title', 'ต่อเวลาคิวนี้?'),
-      description: `${t('extend_confirm_desc', 'เปลี่ยนเวลาสิ้นสุดเป็น')} ${hhmm(endTime)} · ${t('extend_pay_note', 'ค่าบริการส่วนที่ต่อเก็บที่หน้าร้าน')}`,
+      title: tf('bk_extend_confirm_title'),
+      description: `${tf('bk_extend_confirm_desc')} ${hhmm(endTime)} · ${tf('bk_extend_pay_note')}`,
       context: { primary: `${t('queue_unit', 'คิว')} ${b.queue_number}`, secondary: b.resource_name ?? undefined },
-      confirmLabel: t('extend_confirm', 'ต่อเวลา'),
+      confirmLabel: tf('bk_extend_confirm'),
       onConfirm: async () => {
         const r = await patchBooking({ id: b.id, end_time: endTime });
-        if (!r.ok) throw new Error(r.error ?? t('extend_failed', 'ต่อเวลาไม่สำเร็จ'));
-        push(`${t('extend_ok', 'ต่อเวลาแล้ว ถึง')} ${hhmm(endTime)}`);
+        if (!r.ok) throw new Error(r.error ?? tf('bk_extend_failed'));
+        push(`${tf('bk_extend_ok')} ${hhmm(endTime)}`);
         setEditTarget((cur) => (cur && cur.id === b.id ? { ...cur, end_time: endTime } : cur));
         reload();
       },

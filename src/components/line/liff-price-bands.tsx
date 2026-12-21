@@ -1,5 +1,7 @@
 'use client';
 
+import { formatMoney, formatNumber } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { Alert, Typography } from '@mui/material';
 import { matchPriceRule, ruleRange, weekdayOf, type ConsecutiveDiscount, type PriceRule } from '@/lib/pricing/quote';
 
@@ -33,6 +35,7 @@ export function LiffPriceBands({
   showBands?: boolean;
   showDiscount?: boolean;
 }) {
+  const { t, lang } = useTranslation('liff');
   const weekday = date ? weekdayOf(date) : null;
   const bands = !showBands ? [] : pricing.rules
     .filter((r) => r.active !== false)
@@ -45,8 +48,8 @@ export function LiffPriceBands({
 
   const discount = pricing.discount && showDiscount
     ? pricing.discount.type === 'percent'
-      ? `จองรอบต่อเนื่อง ลด ${pricing.discount.value}% ต่อรอบ`
-      : `จองรอบต่อเนื่อง ลด ${pricing.discount.value.toLocaleString('th-TH')} บาท/รอบ`
+      ? t('discount_percent', undefined, { value: pricing.discount.value })
+      : t('discount_amount', undefined, { value: formatNumber(pricing.discount.value) })
     : '';
   if (bands.length === 0 && !discount) return null;
 
@@ -54,7 +57,11 @@ export function LiffPriceBands({
     <Alert severity="success" icon={false} sx={{ py: 0.5 }}>
       {bands.length > 0 ? (
         <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-          ราคาต่อรอบ: {bands.map((b) => `${hhmm(b.range[0])}–${hhmm(b.range[1])} ${Number(b.rule.price).toLocaleString('th-TH')} บาท`).join(' · ')}
+          {t('price_bands', undefined, {
+            bands: bands
+              .map((b) => t('price_band', undefined, { from: hhmm(b.range[0]), to: hhmm(b.range[1]), price: formatMoney(Number(b.rule.price), lang) }))
+              .join(' · '),
+          })}
         </Typography>
       ) : null}
       {discount ? <Typography variant="caption" color="text.secondary">{discount}</Typography> : null}

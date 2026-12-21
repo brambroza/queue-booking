@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -15,11 +17,12 @@ const BodySchema = z.object({
  * and is not stored.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = BodySchema.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? staffText(lang, 'invalid_payload') }, { status: 400 });
     }
 
     const { data: shop, error } = await supabase
@@ -28,7 +31,7 @@ export async function POST(req: Request) {
       .eq('id', profile.shop_id)
       .single();
     if (error) throw error;
-    if (!shop?.shop_key) return NextResponse.json({ error: 'ร้านนี้ยังไม่มี shop_key' }, { status: 400 });
+    if (!shop?.shop_key) return NextResponse.json({ error: staffText(lang, 'shop_key_missing') }, { status: 400 });
 
     const result = await provisionShopLiffApps({
       channelId: parsed.data.login_channel_id,

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -21,10 +23,11 @@ const BodySchema = z.object({
  * slip in review, package, cancelled, paid on another queue of the order).
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const parsed = BodySchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง กรุณาตรวจวิธีรับเงินและยอดเงิน' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'counter_invalid') }, { status: 400 });
     const body = parsed.data;
 
     // Tenant + branch check with the caller's own session before the service role writes.
@@ -34,7 +37,7 @@ export async function POST(req: Request) {
       .eq('id', body.booking_id)
       .eq('shop_id', profile.shop_id)
       .maybeSingle();
-    if (!booking) return NextResponse.json({ error: 'ไม่พบคิวนี้' }, { status: 404 });
+    if (!booking) return NextResponse.json({ error: staffText(lang, 'booking_not_found') }, { status: 404 });
     assertBranchAllowed(branchScope, booking.branch_id);
 
     const result = await recordCounterPayment(createAdminClient(), {
@@ -53,6 +56,6 @@ export async function POST(req: Request) {
   } catch (e) {
     const status = getErrorStatus(e);
     if (status !== 401 && status !== 403) console.error('[counter_payment] failed:', e);
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'ไม่มีสิทธิ์ทำรายการนี้' : 'บันทึกรับเงินไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status });
+    return NextResponse.json({ error: status === 401 || status === 403 ? staffText(lang, 'forbidden_action') : staffText(lang, 'counter_save_failed') }, { status });
   }
 }

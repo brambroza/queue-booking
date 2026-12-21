@@ -4,13 +4,21 @@ import { useEffect, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 import { FOLLOWUP_DELAY_PRESETS } from '@/lib/automation/followup-window';
+import { BoldText } from '@/components/line-settings/bold-text';
+import { localeTag } from '@/lib/i18n/format';
+import type { TranslateParams } from '@/lib/i18n/provider';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { formatBaht, type AutomationSummary } from './automation-types';
 
-/** Label for a follow-up delay preset. */
-function delayLabel(minutes: number): string {
-  if (minutes >= 1440) return 'วันถัดไป';
-  if (minutes >= 60) return `${minutes / 60} ชั่วโมงหลังเสร็จ`;
-  return `${minutes} นาทีหลังเสร็จ`;
+/**
+ * Label for a follow-up delay preset.
+ * @param minutes Delay after the queue is completed.
+ * @param t Translator of `portalSettings`.
+ */
+function delayLabel(minutes: number, t: (key: string, fallback?: string, params?: TranslateParams) => string): string {
+  if (minutes >= 1440) return t('auto.delay_next_day');
+  if (minutes >= 60) return t('auto.delay_hours', undefined, { n: minutes / 60 });
+  return t('auto.delay_minutes', undefined, { n: minutes });
 }
 
 /**
@@ -21,6 +29,8 @@ function delayLabel(minutes: number): string {
 export function AutomationSettingsCard() {
   const { push } = useToast();
   const { openPaywall, openUpgrade } = useUpgrade();
+  const { t, lang } = useTranslation('portalSettings');
+  const num = (value: number) => value.toLocaleString(localeTag(lang));
   const [summary, setSummary] = useState<AutomationSummary | null>(null);
   const [form, setForm] = useState<AutomationSummary['settings'] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,11 +68,11 @@ export function AutomationSettingsCard() {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
-      push('บันทึกข้อความอัตโนมัติแล้ว');
+      if (!res.ok) return push(json.error ?? t('save_failed'), 'error');
+      push(t('auto.saved'));
       void load();
     } catch {
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('network_error'), 'error');
     } finally {
       setSaving(false);
     }
@@ -71,9 +81,9 @@ export function AutomationSettingsCard() {
   if (loadError) {
     return (
       <section id="automation" className="mt-4 max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 shadow-sm">
-        โหลดการตั้งค่าข้อความอัตโนมัติไม่สำเร็จ{' '}
+        {t('auto.load_failed')}{' '}
         <button type="button" className="underline" onClick={() => void load()}>
-          ลองใหม่
+          {t('retry')}
         </button>
       </section>
     );
@@ -88,14 +98,14 @@ export function AutomationSettingsCard() {
   return (
     <section id="automation" className="mt-4 max-w-2xl scroll-mt-20 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="border-b border-slate-100 pb-3">
-        <h3 className="text-sm font-semibold text-slate-800">ข้อความอัตโนมัติถึงลูกค้า</h3>
+        <h3 className="text-sm font-semibold text-slate-800">{t('auto.title')}</h3>
         <p className="mt-1 text-xs text-slate-500">
-          ระบบส่ง LINE ให้เองตามพฤติกรรมลูกค้า ทุกข้อความใช้โควตาข้อความของ LINE OA ร้าน จึงมีเพดานต่อเดือนด้านล่าง
+          {t('auto.subtitle')}
         </p>
       </div>
 
       {!summary.migrated && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">ฟีเจอร์นี้ยังไม่พร้อมใช้งานบนระบบ กรุณาแจ้งผู้ดูแลระบบ</p>
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{t('auto.not_ready')}</p>
       )}
 
       <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
@@ -107,9 +117,9 @@ export function AutomationSettingsCard() {
             onChange={(e) => setForm((s) => (s ? { ...s, followup_enabled: e.target.checked } : s))}
           />
           <span>
-            ขอบคุณ + ขอรีวิว หลังใช้บริการ
+            {t('auto.followup_label')}
             <span className="mt-0.5 block text-xs text-slate-500">
-              เมื่อพนักงานกด &quot;เสร็จสิ้น&quot; ระบบส่งข้อความขอบคุณพร้อมปุ่มให้คะแนนร้านและปุ่มจองครั้งถัดไป ส่งครั้งเดียวต่อคิว
+              {t('auto.followup_help')}
             </span>
           </span>
         </label>
@@ -117,7 +127,7 @@ export function AutomationSettingsCard() {
           <div className="mt-3 space-y-2 pl-6">
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor="followup_delay" className="text-xs font-medium text-slate-600">
-                ส่งเมื่อ
+                {t('auto.send_when')}
               </label>
               <select
                 id="followup_delay"
@@ -127,14 +137,14 @@ export function AutomationSettingsCard() {
               >
                 {FOLLOWUP_DELAY_PRESETS.map((m) => (
                   <option key={m} value={m}>
-                    {delayLabel(m)}
+                    {delayLabel(m, t)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="space-y-1">
               <label htmlFor="google_review_url" className="text-xs font-medium text-slate-600">
-                ลิงก์รีวิวร้าน (Google Maps / Facebook) — ไม่ใส่ก็ได้
+                {t('auto.review_url')}
               </label>
               <input
                 id="google_review_url"
@@ -158,30 +168,28 @@ export function AutomationSettingsCard() {
             onChange={(e) => setForm((s) => (s ? { ...s, winback_enabled: e.target.checked } : s))}
           />
           <span>
-            ดึงลูกค้าประจำที่หายไปให้กลับมา {locked && <span className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[11px]">Professional</span>}
+            {t('auto.winback_label')} {locked && <span className="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[11px]">Professional</span>}
             <span className="mt-0.5 block text-xs text-slate-500">
-              ระบบเรียนรู้รอบการมาของลูกค้าแต่ละคน (เช่น ตัดผมทุก 4 สัปดาห์) ถ้าเลยรอบแล้วยังไม่จอง จะส่ง LINE ชวนกลับมาวันละครั้งตอน 10:00
-              ไม่ส่งซ้ำคนเดิมภายใน 30 วัน และไม่ส่งหาคนที่มีคิวรออยู่แล้ว
+              {t('auto.winback_help')}
             </span>
           </span>
         </label>
         {summary.preview.overdue > 0 && (
           <p className="mt-2 pl-6 text-xs text-slate-700">
-            ตอนนี้มีลูกค้าเลยรอบ <b>{summary.preview.overdue} คน</b> ทัก LINE ได้ {summary.preview.reachable} คน ≈{' '}
-            {formatBaht(summary.preview.estimatedBaht)}
+            <BoldText text={t('auto.preview', undefined, { overdue: summary.preview.overdue, reachable: summary.preview.reachable, baht: formatBaht(summary.preview.estimatedBaht) })} />
           </p>
         )}
         {locked ? (
           <div className="mt-2 pl-6">
             <button type="button" className="btn-outline" onClick={() => openUpgrade('automation')}>
-              ขอเปิดใช้แพ็กเกจ Professional
+              {t('auto.ask_pro')}
             </button>
           </div>
         ) : (
           form.winback_enabled && (
             <div className="mt-3 flex flex-wrap items-center gap-2 pl-6">
               <label htmlFor="winback_default_days" className="text-xs font-medium text-slate-600">
-                ลูกค้าที่เพิ่งมาครั้งเดียว ถือว่าหายไปเมื่อเกิน
+                {t('auto.default_days')}
               </label>
               <input
                 id="winback_default_days"
@@ -192,7 +200,7 @@ export function AutomationSettingsCard() {
                 value={form.winback_default_days}
                 onChange={(e) => setForm((s) => (s ? { ...s, winback_default_days: Number(e.target.value) } : s))}
               />
-              <span className="text-xs text-slate-600">วัน</span>
+              <span className="text-xs text-slate-600">{t('auto.days')}</span>
             </div>
           )
         )}
@@ -201,7 +209,7 @@ export function AutomationSettingsCard() {
       <div className="space-y-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="automation_monthly_cap" className="text-xs font-medium text-slate-600">
-            เพดานข้อความอัตโนมัติต่อเดือน
+            {t('auto.cap_label')}
           </label>
           <input
             id="automation_monthly_cap"
@@ -212,21 +220,21 @@ export function AutomationSettingsCard() {
             value={form.automation_monthly_cap}
             onChange={(e) => setForm((s) => (s ? { ...s, automation_monthly_cap: Number(e.target.value) } : s))}
           />
-          <span className="text-xs text-slate-600">ข้อความ</span>
+          <span className="text-xs text-slate-600">{t('auto.messages')}</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
           <div className={`h-full ${usedPct >= 90 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${usedPct}%` }} />
         </div>
         <p className="text-xs text-slate-500">
-          เดือนนี้ใช้ไป {summary.cap.used.toLocaleString('th-TH')}/{summary.cap.limit.toLocaleString('th-TH')} ข้อความ
-          {summary.cap.starter_ceiling && ' (แพ็กเกจ Starter ส่งได้สูงสุด 100 ข้อความ/เดือน)'}
+          {t('auto.cap_used', undefined, { used: num(summary.cap.used), limit: num(summary.cap.limit) })}
+          {summary.cap.starter_ceiling && ` ${t('auto.cap_starter')}`}
           {summary.roi.total.converted > 0 &&
-            ` · ลูกค้ากลับมาจอง ${summary.roi.total.converted} คิว ≈ ${formatBaht(summary.roi.total.revenue)}`}
+            ` · ${t('auto.cap_roi', undefined, { count: summary.roi.total.converted, baht: formatBaht(summary.roi.total.revenue) })}`}
         </p>
       </div>
 
       <button type="button" className="btn-primary" disabled={saving || !summary.migrated} onClick={() => void save()}>
-        {saving ? 'กำลังบันทึก...' : 'บันทึกข้อความอัตโนมัติ'}
+        {saving ? t('saving') : t('auto.save')}
       </button>
     </section>
   );

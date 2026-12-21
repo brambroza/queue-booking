@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -59,7 +61,7 @@ function platformWebhookUrl(): string {
   return `${base}/api/line/webhook/platform`;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await requireAuthContext({ roles: ['super_admin'] });
     const admin = createAdminClient();
@@ -133,17 +135,18 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = PostSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const { shop_id: shopId, action, link_id: linkId } = parsed.data;
 
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', `admin:${shopId}`))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', `admin:${shopId}`))) return tooManyRequests(lang);
 
     const token = platformLineToken();
-    if (!token) return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN ของ OA QueueBooking' }, { status: 400 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'platform_token_missing') }, { status: 400 });
 
     const { data: shop, error: shopError } = await admin
       .from('shops')
@@ -152,7 +155,7 @@ export async function POST(req: Request) {
       .eq('is_deleted', false)
       .maybeSingle();
     if (shopError) throw shopError;
-    if (!shop) return NextResponse.json({ error: 'ไม่พบร้านนี้' }, { status: 404 });
+    if (!shop) return NextResponse.json({ error: staffText(lang, 'shop_not_found') }, { status: 404 });
 
     if (action === 'test') {
       const result = await safePushOwnerLine(
@@ -163,10 +166,10 @@ export async function POST(req: Request) {
       );
       if (!result.sent) {
         const message = result.reason === 'not_linked'
-          ? 'ร้านนี้ยังไม่ได้เชื่อม LINE กับ OA QueueBooking'
+          ? staffText(lang, 'shop_line_not_linked')
           : result.reason === 'not_migrated'
-            ? 'ระบบยังไม่พร้อม (ยังไม่ได้รัน migration)'
-            : 'ส่งข้อความไม่สำเร็จ — เจ้าของร้านอาจบล็อกหรือลบเพื่อน OA QueueBooking';
+            ? staffText(lang, 'not_migrated')
+            : staffText(lang, 'shop_line_push_failed');
         return NextResponse.json({ error: message }, { status: 400 });
       }
       return NextResponse.json({ data: { sent: true } });
@@ -175,7 +178,7 @@ export async function POST(req: Request) {
     const existing = await loadShopPlatformLinks(admin, shopId);
     if (existing.available && !canAddLink(existing.links.length)) {
       return NextResponse.json(
-        { error: `ร้านนี้ผูกครบ ${MAX_PLATFORM_LINKS_PER_SHOP} คนแล้ว ยกเลิกการผูกของคนเดิมก่อน`, code: 'link_limit' },
+        { error: staffText(lang, 'shop_link_limit', { max: MAX_PLATFORM_LINKS_PER_SHOP }), code: 'link_limit' },
         { status: 409 },
       );
     }
@@ -188,7 +191,7 @@ export async function POST(req: Request) {
       .eq('id', shopId);
     if (error) {
       console.error('[admin/shop-line] create code failed:', error.message);
-      return NextResponse.json({ error: 'สร้างรหัสไม่สำเร็จ (ยังไม่ได้รัน migration?)' }, { status: 503 });
+      return NextResponse.json({ error: staffText(lang, 'link_code_failed') }, { status: 503 });
     }
 
     const message = ownerLinkMessage(code);
@@ -217,10 +220,11 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = DeleteSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const { shop_id: shopId, link_id: linkId } = parsed.data;
 
     const admin = createAdminClient();
@@ -235,7 +239,7 @@ export async function DELETE(req: Request) {
         .select('id,line_user_id,company_id')
         .maybeSingle();
       if (removed.error) throw removed.error;
-      if (!removed.data) return NextResponse.json({ error: 'ไม่พบรายการนี้' }, { status: 404 });
+      if (!removed.data) return NextResponse.json({ error: staffText(lang, 'item_not_found') }, { status: 404 });
       const row = removed.data as { id: string; line_user_id: string; company_id?: string | null };
       await admin
         .from('shops')
@@ -269,7 +273,7 @@ export async function DELETE(req: Request) {
       .select('id,company_id')
       .maybeSingle();
     if (error) throw error;
-    if (!shop) return NextResponse.json({ error: 'ไม่พบร้านนี้' }, { status: 404 });
+    if (!shop) return NextResponse.json({ error: staffText(lang, 'shop_not_found') }, { status: 404 });
 
     await writeAuditLog({
       companyId: shop.company_id,

@@ -11,15 +11,11 @@ const colorMap: Record<string, 'primary' | 'warning' | 'info' | 'secondary' | 'e
   request_approval: 'error',
 };
 
-const thaiModeLabel: Record<string, string> = {
-  fixed_slot: 'จองตามเวลาที่แน่นอน',
-  flexible_duration: 'เวลายืดหยุ่น',
-  capacity_based: 'รับจำนวนต่อรอบ',
-  walk_in: 'Walk-in',
-  request_approval: 'ต้องยืนยันก่อน',
-};
+/** Booking modes that have a text in the `portalShell` dictionary; anything else shows its raw code. */
+const KNOWN_MODES = new Set(['fixed_slot', 'flexible_duration', 'capacity_based', 'walk_in', 'request_approval']);
 
+/** Chip naming how a service is booked (`services.booking_mode`). */
 export function BookingModeChip({ mode }: { mode: string }) {
-  const { t } = useTranslation('booking_mode');
-  return <Chip size="small" label={t(mode, thaiModeLabel[mode] ?? mode)} color={colorMap[mode] ?? 'default'} variant="outlined" />;
+  const { t } = useTranslation('portalShell');
+  return <Chip size="small" label={KNOWN_MODES.has(mode) ? t(`mode_${mode}`) : mode} color={colorMap[mode] ?? 'default'} variant="outlined" />;
 }

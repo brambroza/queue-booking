@@ -22,6 +22,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { NICKNAME_MAX } from '@/lib/booking/customer-label';
 import { formatDateDMY, getTodayISOInBangkok } from '@/lib/utils/date-format';
+import { formatNumber } from '@/lib/i18n/format';
 import type { Branch, LineUser, Resource, Service } from './booking-types';
 import { LineUserPicker } from './line-user-picker';
 import { CounterPaymentFields, EMPTY_COUNTER_DRAFT, toCounterPaymentInput, type CounterPaymentDraft, type CounterPaymentInput } from './counter-payment-fields';
@@ -47,9 +48,9 @@ export type CreateDraft = {
 
 export type CreateResult = { queueNo: string; branch: string; service: string; date: string; time: string };
 
-/** "฿1,200" — Thai grouping, no decimals unless the price has them. */
+/** "฿1,200" — thousands grouping, no decimals unless the price has them. */
 function formatBaht(amount: number): string {
-  return `฿${amount.toLocaleString('th-TH', { maximumFractionDigits: 2 })}`;
+  return `฿${formatNumber(amount, 2)}`;
 }
 
 /**
@@ -99,6 +100,7 @@ export function BookingCreateDrawer({
   multiSlotEnabled?: boolean;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<CreateDraft>(EMPTY_CREATE_DRAFT);
   const [lineUser, setLineUser] = useState<LineUser | null>(null);
@@ -144,11 +146,11 @@ export function BookingCreateDrawer({
   const minDate = resolveMinBookingDate(today, selectedBranchWindow) ?? undefined;
   const dateHelper =
     minDate && maxDate
-      ? `${t('book_between', 'เปิดจองวันที่')} ${formatDateDMY(minDate)} – ${formatDateDMY(maxDate)}`
+      ? `${tb('book_between', 'เปิดจองวันที่')} ${formatDateDMY(minDate)} – ${formatDateDMY(maxDate)}`
       : minDate
-        ? `${t('book_from', 'เปิดจองตั้งแต่วันที่')} ${formatDateDMY(minDate)}`
+        ? `${tb('book_from', 'เปิดจองตั้งแต่วันที่')} ${formatDateDMY(minDate)}`
         : maxDate
-          ? `${t('book_until', 'จองล่วงหน้าได้ถึง')} ${formatDateDMY(maxDate)}`
+          ? `${tb('book_until', 'จองล่วงหน้าได้ถึง')} ${formatDateDMY(maxDate)}`
           : undefined;
 
   // Resources linked to specific services only show up for those services.
@@ -304,10 +306,10 @@ export function BookingCreateDrawer({
               ) : null}
             </Stack>
             {slotChoices.length > 1 && selectedService ? (
-              <TextField id="create-slot-count" select fullWidth size="small" label={t('slot_count', 'จำนวนรอบต่อเนื่อง')} value={draft.slot_count || '1'} onChange={set('slot_count')}>
+              <TextField id="create-slot-count" select fullWidth size="small" label={tb('slot_count', 'จำนวนรอบต่อเนื่อง')} value={draft.slot_count || '1'} onChange={set('slot_count')}>
                 {slotChoices.map((n) => (
                   <MenuItem key={n} value={String(n)}>
-                    {n} {t('round', 'รอบ')} ({n * slotUnitMinutes(selectedService)} {t('minutes', 'นาที')})
+                    {n} {tb('round', 'รอบ')} ({n * slotUnitMinutes(selectedService)} {tb('minutes', 'นาที')})
                   </MenuItem>
                 ))}
               </TextField>
@@ -315,8 +317,8 @@ export function BookingCreateDrawer({
             {totalPrice > 0 ? (
               <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ borderRadius: 2, bgcolor: 'action.hover', px: 2, py: 1.25 }}>
                 <Typography variant="body2" color="text.secondary">
-                  {t('price', 'ราคา')}
-                  {priceSummary ? ` (${priceSummary})` : slotCount > 1 ? ` (${formatBaht(totalPrice / slotCount)} × ${slotCount} ${t('round', 'รอบ')})` : ''}
+                  {tb('price', 'ราคา')}
+                  {priceSummary ? ` (${priceSummary})` : slotCount > 1 ? ` (${formatBaht(totalPrice / slotCount)} × ${slotCount} ${tb('round', 'รอบ')})` : ''}
                 </Typography>
                 <Typography variant="subtitle1" fontWeight={700}>{formatBaht(totalPrice)}</Typography>
               </Stack>
@@ -327,9 +329,9 @@ export function BookingCreateDrawer({
                   control={<Checkbox id="create-counter-paid" checked={counterOn} disabled={creating} onChange={(e) => setCounterOn(e.target.checked)} />}
                   label={
                     <Box>
-                      <Typography variant="body2" fontWeight={600}>{t('counter_toggle', 'รับเงินแล้ว ส่งใบเสร็จให้ลูกค้า')}</Typography>
+                      <Typography variant="body2" fontWeight={600}>{tb('counter_toggle', 'รับเงินแล้ว ส่งใบเสร็จให้ลูกค้า')}</Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {t('counter_toggle_hint', 'ลูกค้าจ่ายเงินสดหรือโอนให้ร้านแล้ว คิวเป็น "ชำระแล้ว" ทันที ไม่ส่ง QR ให้จ่ายอีก')}
+                        {tb('counter_toggle_hint', 'ลูกค้าจ่ายเงินสดหรือโอนให้ร้านแล้ว คิวเป็น "ชำระแล้ว" ทันที ไม่ส่ง QR ให้จ่ายอีก')}
                       </Typography>
                     </Box>
                   }
@@ -348,8 +350,8 @@ export function BookingCreateDrawer({
                     />
                     <Alert severity={lineUser ? 'info' : 'warning'}>
                       {lineUser
-                        ? t('counter_line_yes_new', 'ลูกค้าจะได้การ์ดจองคิวและใบเสร็จรับเงินทาง LINE พร้อมกัน')
-                        : t('counter_line_no_new', 'ยังไม่ได้เลือก LINE User ระบบบันทึกรับเงินอย่างเดียว ไม่มีใบเสร็จส่งให้ลูกค้า')}
+                        ? tb('counter_line_yes_new', 'ลูกค้าจะได้การ์ดจองคิวและใบเสร็จรับเงินทาง LINE พร้อมกัน')
+                        : tb('counter_line_no_new', 'ยังไม่ได้เลือก LINE User ระบบบันทึกรับเงินอย่างเดียว ไม่มีใบเสร็จส่งให้ลูกค้า')}
                     </Alert>
                   </Stack>
                 ) : null}

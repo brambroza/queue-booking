@@ -10,6 +10,8 @@
  * - `service_ids` empty / null = every service.
  * - `expires_on` is the last usable day (inclusive, Bangkok date).
  */
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 
 import { timeToMinutes } from '@/lib/booking/multi-slot';
 import { ruleRange, weekdayOf } from '@/lib/pricing/quote';
@@ -165,14 +167,19 @@ export function packageExpiryDate(start: string, validDays: number | null | unde
 }
 
 /**
- * "7 ชม. 30 นาที" / "45 นาที" / "10 ชม.".
+ * "7 ชม. 30 นาที" / "45 นาที" / "10 ชม." (English: "7 h 30 min" / "45 min" / "10 h").
  *
  * @param minutes - Minutes.
+ * @param lang - Display language (default Thai).
  */
-export function formatPackageMinutes(minutes: number): string {
+export function formatPackageMinutes(minutes: number, lang: Lang = 'th'): string {
   const total = Math.max(0, Math.round(minutes));
   const h = Math.floor(total / 60);
   const m = total % 60;
+  if (lang !== 'th') {
+    if (h === 0) return serverT(lang, 'liffPay.minutes_m', { m });
+    return m === 0 ? serverT(lang, 'liffPay.minutes_h', { h }) : serverT(lang, 'liffPay.minutes_hm', { h, m });
+  }
   if (h === 0) return `${m} นาที`;
   return m === 0 ? `${h} ชม.` : `${h} ชม. ${m} นาที`;
 }
@@ -188,15 +195,35 @@ export function packageNotCoveredMessage(time: string): string {
 }
 
 /**
- * Thai one-liner of the windows, e.g. "08:00–15:00 ×1 · 15:00–00:00 ×1.5";
+ * One-liner of the windows, e.g. "08:00–15:00 ×1 · 15:00–00:00 ×1.5";
  * "ใช้ได้ทุกช่วงเวลา" when there are none.
+ *
+ * @param windows - Usage windows of the package.
+ * @param lang - Display language (default Thai).
  */
-export function usageWindowsLabel(windows: readonly UsageWindow[]): string {
+export function usageWindowsLabel(windows: readonly UsageWindow[], lang: Lang = 'th'): string {
+  if (lang !== 'th') {
+    if (windows.length === 0) return serverT(lang, 'liffPay.windows_any');
+    return windows
+      .map((w) => `${w.weekday === null ? '' : `${serverT(lang, `liffPay.weekday_${w.weekday}`)} `}${w.time_from.slice(0, 5)}–${w.time_to.slice(0, 5)}${w.rate !== 1 ? ` ${serverT(lang, 'liffPay.windows_rate', { rate: w.rate })}` : ''}`)
+      .join(' · ');
+  }
   if (windows.length === 0) return 'ใช้ได้ทุกช่วงเวลา';
   const days = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   return windows
     .map((w) => `${w.weekday === null ? '' : `${days[w.weekday]} `}${w.time_from.slice(0, 5)}–${w.time_to.slice(0, 5)}${w.rate !== 1 ? ` (ตัด ×${w.rate})` : ''}`)
     .join(' · ');
+}
+
+/**
+ * Label of a package status in the display language.
+ *
+ * @param status - Package status (unknown values are returned as is).
+ * @param lang - Display language (default Thai).
+ */
+export function packageStatusLabel(status: string, lang: Lang = 'th'): string {
+  if (!(status in PACKAGE_STATUS_LABEL)) return status;
+  return lang === 'th' ? PACKAGE_STATUS_LABEL[status as PackageStatus] : serverT(lang, `liffPay.status_${status}`);
 }
 
 /** Thai label of a package status. */

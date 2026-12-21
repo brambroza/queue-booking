@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Card, CardContent, Divider, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
 import { FNB_OPTIONS_OFF, type FnbOptions } from '@/lib/fnb/options';
-import { BESTSELLER_DAYS_CHOICES, BESTSELLER_TOP, BESTSELLER_TOP_RANGE, BESTSELLER_WINDOW_DAYS, bestsellerRuleTh } from '@/lib/fnb/bestsellers';
+import { BESTSELLER_DAYS_CHOICES, BESTSELLER_MIN_QUANTITY, BESTSELLER_TOP, BESTSELLER_TOP_RANGE, BESTSELLER_WINDOW_DAYS, bestsellerRuleTh } from '@/lib/fnb/bestsellers';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type Settings = {
   enabled: boolean;
@@ -46,6 +47,7 @@ type Props = {
  * Each change is saved on the spot and reverted when the server refuses it.
  */
 export function FnbOptionsCard({ masterOn }: Props) {
+  const { t, lang } = useTranslation('portalOps');
   const { push } = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [services, setServices] = useState<ServiceOption[]>([]);
@@ -85,7 +87,7 @@ export function FnbOptionsCard({ masterOn }: Props) {
     });
     const json = await res.json().catch(() => ({}));
     setSaving(false);
-    if (!res.ok) push((json as { error?: string; message?: string }).error ?? (json as { message?: string }).message ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+    if (!res.ok) push((json as { error?: string; message?: string }).error ?? (json as { message?: string }).message ?? t('fnb_save_settings_failed'), 'error');
     await load();
   }
 
@@ -99,55 +101,55 @@ export function FnbOptionsCard({ masterOn }: Props) {
   return (
     <Card>
       <CardContent>
-        <Typography variant="subtitle1" fontWeight={600}>ตัวเลือกเสริม</Typography>
+        <Typography variant="subtitle1" fontWeight={600}>{t('fnbo_title')}</Typography>
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
-          ทุกข้อปิดไว้เป็นค่าเริ่มต้น ร้านทำงานแบบมาตรฐาน (ลูกค้าเช็คอินแล้วสั่ง จ่ายที่ร้าน) จนกว่าจะเปิดข้อใดข้อหนึ่ง
+          {t('fnbo_intro')}
         </Typography>
 
         <Stack spacing={1.5} divider={<Divider flexItem />}>
           <div>
             <FormControlLabel
               control={<Switch checked={o.photoMenu} disabled={saving} onChange={(e) => void save({ fnb_photo_menu_enabled: e.target.checked })} />}
-              label="แสดงเมนูแบบรูปภาพ"
+              label={t('fnbo_photo')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              ลูกค้าเห็นเมนูเป็นการ์ดรูปใหญ่ แตะรูปเพื่อดูรายละเอียด เหมาะเมื่อใส่รูปเมนูครบแล้ว เมนูที่ยังไม่มีรูปจะแสดงภาพแทน · ปิด = รายการแบบเดิม
+              {t('fnbo_photo_hint')}
             </Typography>
           </div>
 
           <div>
             <FormControlLabel
               control={<Switch checked={o.autoBestseller} disabled={saving} onChange={(e) => void save({ fnb_auto_bestseller_enabled: e.target.checked })} />}
-              label="ติดป้าย “ขายดี” อัตโนมัติจากยอดสั่งจริง"
+              label={t('fnbo_auto_best')}
             />
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.25 }}>
-              ระบบติดป้ายให้ {bestsellerRuleTh(bestsellerTop, bestsellerDays)} อัปเดตทุก 10 นาที · ป้ายขายดีที่ร้านเปิดเองในแต่ละเมนูยังแสดงเหมือนเดิม · ปิด = มีเฉพาะป้ายที่ร้านเปิดเอง
+              {t('fnbo_auto_best_hint', undefined, { rule: lang === 'th' ? bestsellerRuleTh(bestsellerTop, bestsellerDays) : t('fnbo_best_rule', undefined, { top: bestsellerTop, days: bestsellerDays, min: BESTSELLER_MIN_QUANTITY }) })}
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
               <TextField
                 select
                 size="small"
-                label="จำนวนเมนูขายดี"
+                label={t('fnbo_best_top')}
                 value={bestsellerTop}
                 disabled={saving}
                 onChange={(e) => void save({ fnb_bestseller_top: Number(e.target.value) })}
                 sx={{ minWidth: 180 }}
               >
                 {Array.from({ length: BESTSELLER_TOP_RANGE.max - BESTSELLER_TOP_RANGE.min + 1 }, (_, i) => BESTSELLER_TOP_RANGE.min + i).map((n) => (
-                  <MenuItem key={n} value={n}>{n} เมนู</MenuItem>
+                  <MenuItem key={n} value={n}>{t('fnbo_n_items', undefined, { n })}</MenuItem>
                 ))}
               </TextField>
               <TextField
                 select
                 size="small"
-                label="นับยอดสั่งย้อนหลัง"
+                label={t('fnbo_best_days')}
                 value={bestsellerDays}
                 disabled={saving}
                 onChange={(e) => void save({ fnb_bestseller_days: Number(e.target.value) })}
                 sx={{ minWidth: 180 }}
               >
                 {dayChoices.map((n) => (
-                  <MenuItem key={n} value={n}>{n} วัน</MenuItem>
+                  <MenuItem key={n} value={n}>{t('n_days', undefined, { n })}</MenuItem>
                 ))}
               </TextField>
             </Stack>
@@ -156,10 +158,10 @@ export function FnbOptionsCard({ masterOn }: Props) {
           <div>
             <FormControlLabel
               control={<Switch checked={o.preorderEnabled} disabled={saving} onChange={(e) => void save({ fnb_preorder_enabled: e.target.checked })} />}
-              label="ให้ลูกค้าที่จองโต๊ะสั่งอาหารล่วงหน้า"
+              label={t('fnbo_preorder')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              ลูกค้าที่คิวยืนยันแล้วสั่งได้ก่อนมาถึง ออเดอร์จะรอที่แท็บ “สั่งล่วงหน้า” และเข้าครัวเองเมื่อถึงเวลาหรือเมื่อลูกค้าเช็คอิน
+              {t('fnbo_preorder_hint')}
             </Typography>
           </div>
 
@@ -172,10 +174,10 @@ export function FnbOptionsCard({ masterOn }: Props) {
                   onChange={(e) => void save({ fnb_order_at_booking_enabled: e.target.checked })}
                 />
               }
-              label="ให้ลูกค้าเลือกอาหารและชำระเงินต่อทันทีในหน้าจอง"
+              label={t('fnbo_at_booking')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              เมื่อลูกค้ากดยืนยันจองแล้ว หน้าจองจะเปิดเมนูให้สั่งล่วงหน้าต่อเลย และแสดง QR ชำระค่าอาหารถ้าเปิด “ชำระค่าอาหารในระบบ” ไว้ ลูกค้าปิดเพื่อข้ามได้ คิวยังอยู่ · ปิด = ลูกค้ากด “สั่งอาหารล่วงหน้า” เองที่หน้าคิวของฉันแบบเดิม · ต้องเปิดสั่งล่วงหน้าหรือมารับเองก่อน
+              {t('fnbo_at_booking_hint')}
             </Typography>
           </div>
 
@@ -188,21 +190,21 @@ export function FnbOptionsCard({ masterOn }: Props) {
                   onChange={(e) => void save({ fnb_pickup_enabled: e.target.checked })}
                 />
               }
-              label="รับออเดอร์ล่วงหน้าแบบมารับเอง"
+              label={t('fnbo_pickup')}
             />
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-              เลือกบริการที่ลูกค้าใช้จองเวลารับ (เช่น “สั่งกลับบ้าน / มารับเอง”) คิวของบริการนี้จะสั่งอาหารได้ทันทีหลังจอง และขึ้นจอคิวเหมือนคิวอื่น
+              {t('fnbo_pickup_hint')}
             </Typography>
             <TextField
               select
               size="small"
               fullWidth
-              label="บริการสำหรับมารับเอง"
+              label={t('fnbo_pickup_service')}
               value={o.pickupServiceId ?? ''}
               disabled={saving}
               onChange={(e) => void save({ fnb_pickup_service_id: e.target.value || null })}
             >
-              <MenuItem value="">ยังไม่ได้เลือก</MenuItem>
+              <MenuItem value="">{t('not_selected')}</MenuItem>
               {services.map((s) => (
                 <MenuItem key={s.id} value={s.id}>{s.service_name}</MenuItem>
               ))}
@@ -218,13 +220,13 @@ export function FnbOptionsCard({ masterOn }: Props) {
                   onChange={(e) => void save({ fnb_pay_enabled: e.target.checked })}
                 />
               }
-              label="ให้ลูกค้าชำระค่าอาหารในระบบ (QR พร้อมเพย์ + ส่งสลิป)"
+              label={t('fnbo_pay')}
             />
             <Typography variant="caption" color="text.secondary" display="block">
-              เงินเข้าบัญชีพร้อมเพย์ของร้านโดยตรง พนักงานกดยืนยันสลิปที่หน้า “ออเดอร์อาหาร” ไม่กระทบการชำระค่าจองคิว
+              {t('fnbo_pay_hint')}
             </Typography>
             {!settings.promptpay_ready ? (
-              <Alert severity="info" sx={{ mt: 1 }}>ต้องตั้งค่าพร้อมเพย์ของร้านที่หน้า “ตั้งค่าการชำระเงิน” ก่อน จึงจะเปิดข้อนี้ได้</Alert>
+              <Alert severity="info" sx={{ mt: 1 }}>{t('fnbo_pay_need_promptpay')}</Alert>
             ) : null}
           </div>
 
@@ -237,23 +239,23 @@ export function FnbOptionsCard({ masterOn }: Props) {
                   onChange={(e) => void save({ fnb_preorder_require_prepay: e.target.checked })}
                 />
               }
-              label="ออเดอร์ล่วงหน้าต้องชำระก่อน ร้านจึงเริ่มทำ"
+              label={t('fnbo_prepay')}
             />
             <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
-              ปิด = ออเดอร์ที่ยังไม่ชำระจะเข้าครัวเมื่อลูกค้าเช็คอิน · เปิด = ต้องชำระก่อนเท่านั้น (กันลูกค้าไม่มาแล้วอาหารเสีย)
+              {t('fnbo_prepay_hint')}
             </Typography>
             <TextField
               select
               size="small"
-              label="ออเดอร์ที่ชำระแล้ว เริ่มทำก่อนเวลานัด"
+              label={t('fnbo_lead')}
               value={LEAD_CHOICES.includes(o.leadMinutes) ? o.leadMinutes : ''}
               disabled={saving}
               onChange={(e) => void save({ fnb_preorder_lead_minutes: Number(e.target.value) })}
               sx={{ minWidth: 260 }}
             >
-              {LEAD_CHOICES.includes(o.leadMinutes) ? null : <MenuItem value="">{o.leadMinutes} นาที</MenuItem>}
+              {LEAD_CHOICES.includes(o.leadMinutes) ? null : <MenuItem value="">{t('n_minutes', undefined, { n: o.leadMinutes })}</MenuItem>}
               {LEAD_CHOICES.map((n) => (
-                <MenuItem key={n} value={n}>{n} นาที</MenuItem>
+                <MenuItem key={n} value={n}>{t('n_minutes', undefined, { n })}</MenuItem>
               ))}
             </TextField>
           </div>

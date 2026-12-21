@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { BoldText } from '@/components/line-settings/bold-text';
+import { localeTag } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type QuotaState = {
   available: boolean;
@@ -11,8 +15,8 @@ type QuotaState = {
 };
 
 /** "11 พ.ย. 14:05" in Bangkok time. */
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function formatTime(iso: string, lang: Lang): string {
+  return new Date(iso).toLocaleString(localeTag(lang), { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 /**
@@ -21,6 +25,8 @@ function formatTime(iso: string): string {
  * explains which messages are free (replies) and which spend the cap (pushes).
  */
 export function LineQuotaCard() {
+  const { t, lang } = useTranslation('portalSettings');
+  const num = (value: number) => value.toLocaleString(localeTag(lang));
   const [state, setState] = useState<QuotaState | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,16 +55,16 @@ export function LineQuotaCard() {
   if (loadError) {
     return (
       <section id="line-quota" className={`${shell} text-sm text-slate-600`}>
-        โหลดโควตาข้อความ LINE ไม่สำเร็จ{' '}
-        <button type="button" className="underline" onClick={() => void load()}>ลองใหม่</button>
+        {t('quota.load_failed')}{' '}
+        <button type="button" className="underline" onClick={() => void load()}>{t('retry')}</button>
       </section>
     );
   }
-  if (!state) return <section id="line-quota" className={`${shell} text-sm text-slate-500`}>กำลังโหลด…</section>;
+  if (!state) return <section id="line-quota" className={`${shell} text-sm text-slate-500`}>{t('loading')}</section>;
   if (!state.available) {
     return (
       <section id="line-quota" className={`${shell} text-sm text-slate-600`}>
-        ตัวนับโควตาข้อความ LINE ยังไม่พร้อมใช้งาน (รอผู้ดูแลระบบอัปเดตฐานข้อมูล)
+        {t('quota.not_ready')}
       </section>
     );
   }
@@ -71,25 +77,23 @@ export function LineQuotaCard() {
   return (
     <section id="line-quota" className={`${shell} space-y-3`}>
       <div className="border-b border-slate-100 pb-3">
-        <h3 className="text-sm font-semibold text-slate-800">โควตาข้อความ LINE ของร้าน (เดือนนี้)</h3>
+        <h3 className="text-sm font-semibold text-slate-800">{t('quota.title')}</h3>
         <p className="mt-1 text-xs text-slate-500">
-          LINE OA ทุกแพ็กเกจส่งข้อความหาลูกค้าได้จำกัดต่อเดือน ข้อความที่ระบบ<strong>ส่งเอง</strong>ถึงลูกค้า (เรียกคิว เตือนคิว
-          ใบเสร็จ ร้านยืนยัน/ยกเลิกคิว) นับโควตา ส่วนข้อความที่<strong>ตอบกลับ</strong>สิ่งที่ลูกค้าส่งมา (การ์ดยืนยัน+QR หลังจอง
-          &quot;ได้รับสลิปแล้ว&quot; &quot;เช็คคิวของฉัน&quot;) ไม่นับ
+          <BoldText text={t('quota.subtitle')} />
         </p>
       </div>
 
       {!q ? (
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          ยังอ่านโควตาจาก LINE ไม่ได้ — ตรวจ Channel Access Token ด้านบน แล้วกด &quot;อ่านค่าใหม่&quot;
+          {t('quota.unreadable')}
         </p>
       ) : q.type === 'none' ? (
-        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">แพ็กเกจนี้ไม่จำกัดจำนวนข้อความ · ใช้ไปแล้ว {q.used.toLocaleString('th-TH')} ข้อความ</p>
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{t('quota.unlimited', undefined, { used: num(q.used) })}</p>
       ) : (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between text-sm">
             <span className="font-medium text-slate-800">
-              ใช้ไป {q.used.toLocaleString('th-TH')} / {(q.limit ?? 0).toLocaleString('th-TH')} ข้อความ
+              {t('quota.used', undefined, { used: num(q.used), limit: num(q.limit ?? 0) })}
             </span>
             <span className={`text-xs ${tone === 'rose' ? 'text-rose-700' : tone === 'amber' ? 'text-amber-700' : 'text-slate-500'}`}>{pct}%</span>
           </div>
@@ -101,23 +105,22 @@ export function LineQuotaCard() {
 
       {state.paused && (
         <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-          <p className="font-medium">โควตาหมดแล้ว — ร้านส่งข้อความหาลูกค้าทาง LINE ไม่ได้จนกว่าจะขึ้นเดือนใหม่หรือเพิ่มแพ็กเกจ</p>
+          <p className="font-medium">{t('quota.paused')}</p>
           <p className="mt-1 text-xs">
-            ลูกค้ายังจอง ดู QR และอัปโหลดสลิปในหน้า LIFF ได้ตามปกติ และยังได้รับการ์ดยืนยัน+QR หลังจองจาก LINE
-            (ส่งเป็นการตอบกลับ ไม่ใช้โควตา) แต่จะไม่ได้ใบเสร็จ การเรียกคิว หรือการเตือนคิวทางแชท
-            {state.exhausted_at ? ` · ตรวจพบเมื่อ ${formatTime(state.exhausted_at)}` : ''}
+            {t('quota.paused_detail')}
+            {state.exhausted_at ? ` · ${t('quota.found_at', undefined, { time: formatTime(state.exhausted_at, lang) })}` : ''}
           </p>
         </div>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn-outline" disabled={busy} onClick={() => void load(true)}>
-          {busy ? 'กำลังอ่าน…' : 'อ่านค่าใหม่จาก LINE'}
+          {busy ? t('quota.reading') : t('quota.refresh')}
         </button>
         <a className="btn-outline" href="https://manager.line.biz/" target="_blank" rel="noreferrer">
-          เพิ่มแพ็กเกจที่ LINE Official Account Manager
+          {t('quota.upgrade_line')}
         </a>
-        {state.checked_at ? <span className="text-xs text-slate-500">อ่านล่าสุด {formatTime(state.checked_at)}</span> : null}
+        {state.checked_at ? <span className="text-xs text-slate-500">{t('quota.checked_at', undefined, { time: formatTime(state.checked_at, lang) })}</span> : null}
       </div>
     </section>
   );

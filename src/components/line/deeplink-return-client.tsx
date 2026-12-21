@@ -6,6 +6,7 @@ import { alpha, darken } from '@mui/material/styles';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { LiffSection, LiffShell, brandSoft } from '@/components/line/liff-ui';
 import { lineGreen } from '@/theme/tokens';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface ReturnState {
   queue_number: string;
@@ -23,6 +24,15 @@ const MAX_POLLS = 40; // 2 minutes
 
 function formatTHB(amount: number) {
   return amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Amount with two decimals and the baht label of the display language.
+ * @param amount Baht.
+ * @param t Translate function of the `liffPay` namespace.
+ */
+function moneyLabel(amount: number, t: (key: string, fallback?: string, params?: Record<string, string | number>) => string) {
+  return t('money', undefined, { amount: formatTHB(amount) });
 }
 
 function normalizeLiffId(input?: string | null): string {
@@ -43,6 +53,7 @@ function buildLineReturnUrl(state: ReturnState | null, shopKey: string) {
 }
 
 export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: string; bookingId: string; token: string }) {
+  const { t } = useTranslation('liffPay');
   const [state, setState] = useState<ReturnState | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -50,7 +61,7 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
 
   const load = useCallback(async () => {
     if (!bookingId || !token) {
-      setError('ลิงก์ไม่ถูกต้อง');
+      setError(t('bad_link'));
       setLoading(false);
       return;
     }
@@ -58,15 +69,15 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
       const qs = new URLSearchParams({ booking_id: bookingId, t: token });
       const res = await fetch(`/api/public/shop/${encodeURIComponent(shopKey)}/payment/deeplink-return?${qs.toString()}`, { cache: 'no-store' });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error === 'Not found' ? 'ไม่พบข้อมูลการชำระเงิน' : 'ตรวจสอบสถานะไม่สำเร็จ');
+      if (!res.ok) throw new Error(json.error === 'Not found' ? t('not_found') : t('check_failed'));
       setState(json.data as ReturnState);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'ตรวจสอบสถานะไม่สำเร็จ');
+      setError(e instanceof Error ? e.message : t('check_failed'));
     } finally {
       setLoading(false);
     }
-  }, [shopKey, bookingId, token]);
+  }, [shopKey, bookingId, token, t]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -85,9 +96,9 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
   const amount = Number(state?.payment_amount ?? 0);
 
   return (
-    <LiffShell shopName={state?.shop.name} title="สถานะการชำระเงิน">
+    <LiffShell shopName={state?.shop.name} title={t('status_title')}>
       {loading && (
-        <Alert severity="info" icon={<CircularProgress size={16} color="inherit" />}>กำลังตรวจสอบกับธนาคาร...</Alert>
+        <Alert severity="info" icon={<CircularProgress size={16} color="inherit" />}>{t('checking_bank')}</Alert>
       )}
 
       {!loading && error && <Alert severity="error">{error}</Alert>}
@@ -100,25 +111,25 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
             >
               <CheckRoundedIcon sx={{ fontSize: 30 }} />
             </Box>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>ชำระเงินสำเร็จ</Typography>
-            <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>คิว {state.queue_number} · {formatTHB(amount)} บาท</Typography>
-            <Typography variant="caption" color="text.secondary">ใบเสร็จถูกส่งไปที่ LINE ของคุณแล้ว</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('paid_title')}</Typography>
+            <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{t('queue_amount', undefined, { queue: state.queue_number, amount: moneyLabel(amount, t) })}</Typography>
+            <Typography variant="caption" color="text.secondary">{t('receipt_sent')}</Typography>
           </Stack>
         </Card>
       )}
 
       {!loading && state && status === 'pending_payment' && (
-        <LiffSection title="รอธนาคารยืนยัน">
-          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>คิว {state.queue_number} · ยอด {formatTHB(amount)} บาท</Typography>
+        <LiffSection title={t('wait_bank_title')}>
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{t('queue_amount_due', undefined, { queue: state.queue_number, amount: moneyLabel(amount, t) })}</Typography>
           <Typography variant="caption" color="text.secondary">
             {pollCount < MAX_POLLS
-              ? 'ระบบตรวจสอบอัตโนมัติทุก 3 วินาที หากชำระแล้วสถานะจะเปลี่ยนเอง'
-              : 'หยุดตรวจสอบอัตโนมัติแล้ว กดปุ่มด้านล่างเพื่อเช็คใหม่'}
+              ? t('auto_3s')
+              : t('auto_stopped_below')}
           </Typography>
-          <Button variant="outlined" fullWidth onClick={() => { setPollCount(0); void load(); }}>ตรวจสอบอีกครั้ง</Button>
+          <Button variant="outlined" fullWidth onClick={() => { setPollCount(0); void load(); }}>{t('check_again')}</Button>
           {state.deeplink_url && (
             <Button variant="contained" fullWidth href={state.deeplink_url}>
-              เปิดแอป {state.provider_name ?? 'ธนาคาร'} อีกครั้ง
+              {t('open_app_again', undefined, { bank: state.provider_name ?? t('bank_default') })}
             </Button>
           )}
         </LiffSection>
@@ -126,8 +137,8 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
 
       {!loading && state && status !== 'paid' && status !== 'pending_payment' && (
         <Alert severity="error">
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>การชำระเงินไม่สำเร็จ</Typography>
-          <Typography variant="caption">คิว {state.queue_number} — กลับไปที่ LINE เพื่อออกลิงก์ชำระเงินใหม่</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('pay_failed_title')}</Typography>
+          <Typography variant="caption">{t('failed_back', undefined, { queue: state.queue_number })}</Typography>
         </Alert>
       )}
 
@@ -139,12 +150,12 @@ export function DeeplinkReturnClient({ shopKey, bookingId, token }: { shopKey: s
           href={lineUrl}
           sx={{ bgcolor: lineGreen, boxShadow: `0 8px 24px ${alpha(lineGreen, 0.28)}`, '&:hover': { bgcolor: darken(lineGreen, 0.12) } }}
         >
-          กลับไป LINE
+          {t('back_to_line')}
         </Button>
       )}
       {!lineUrl && !loading && (
         <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
-          ปิดหน้านี้แล้วกลับไปที่ LINE เพื่อดูคิวของคุณ
+          {t('close_hint')}
         </Typography>
       )}
     </LiffShell>

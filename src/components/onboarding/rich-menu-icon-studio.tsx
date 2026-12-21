@@ -24,6 +24,7 @@ import Link from 'next/link';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import { lineGreen, neutral } from '@/theme/tokens';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { downloadCanvas, loadSvgImage, resolveFontStack } from '@/lib/line/rich-menu/canvas';
 import { COLOR_PRESETS, mixWithWhite } from '@/lib/line/rich-menu/colors';
 import { buildIconSvg, type IconKey } from '@/lib/line/rich-menu/icons';
@@ -35,16 +36,15 @@ type TileColors = { glyph: string; knockout: string; bg: string | null; label: s
 
 const SIZE_OPTIONS = [300, 512, 1024];
 
-const VARIANT_OPTIONS: { value: IconVariant; label: string }[] = [
-  { value: 'plain', label: 'พื้นหลังโปร่งใส' },
-  { value: 'white', label: 'พื้นหลังขาว' },
-  { value: 'tint', label: 'พื้นหลังสีอ่อน' },
-  { value: 'solid', label: 'พื้นหลังสีเข้ม' },
-];
+/** Background variants in select order; the text is `studio.variant_<value>`. */
+const VARIANT_OPTIONS: IconVariant[] = ['plain', 'white', 'tint', 'solid'];
 
 type IconDef = { key: IconKey; defaultLabel: string };
 
-/** The 8 classic studio icons + default Thai labels (glyphs live in src/lib/line/rich-menu/icons.ts). */
+/**
+ * The 8 classic studio icons + default labels (glyphs live in src/lib/line/rich-menu/icons.ts).
+ * The labels are drawn into the image customers see, so they stay Thai in either portal language; the owner can retype them.
+ */
 const STUDIO_ICONS: IconDef[] = [
   { key: 'booking', defaultLabel: 'จองคิว' },
   { key: 'member', defaultLabel: 'ข้อมูลสมาชิก' },
@@ -131,6 +131,7 @@ type PreviewTileProps = {
 
 /** การ์ดพรีวิว 1 ไอคอน + ปุ่มดาวน์โหลด + แก้ข้อความ */
 function PreviewTile({ def, label, options, onLabelChange, onDownload }: PreviewTileProps) {
+  const { t } = useTranslation('portalSettings');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -169,12 +170,12 @@ function PreviewTile({ def, label, options, onLabelChange, onDownload }: Preview
           </Box>
           <TextField
             size="small"
-            label="ข้อความใต้ไอคอน"
+            label={t('studio.label')}
             value={label}
             onChange={(e) => onLabelChange(e.target.value)}
           />
           <Button size="small" variant="outlined" startIcon={<DownloadRoundedIcon />} onClick={onDownload}>
-            ดาวน์โหลด PNG
+            {t('ex.download')}
           </Button>
         </Stack>
       </CardContent>
@@ -189,6 +190,7 @@ function PreviewTile({ def, label, options, onLabelChange, onDownload }: Preview
  */
 export function RichMenuIconStudio() {
   const { push } = useToast();
+  const { t } = useTranslation('portalSettings');
   const [color, setColor] = useState<string>(lineGreen);
   const [variant, setVariant] = useState<IconVariant>('white');
   const [size, setSize] = useState<number>(512);
@@ -221,13 +223,13 @@ export function RichMenuIconStudio() {
         // eslint-disable-next-line no-await-in-loop
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
-      push('ดาวน์โหลดไอคอนทั้งหมดแล้ว');
+      push(t('studio.all_done'));
     } catch {
-      push('ดาวน์โหลดไม่สำเร็จ', 'error');
+      push(t('studio.failed'), 'error');
     } finally {
       setBusy(false);
     }
-  }, [downloadIcon, push]);
+  }, [downloadIcon, push, t]);
 
   const resetLabels = useCallback(() => {
     setLabels(Object.fromEntries(STUDIO_ICONS.map((icon) => [icon.key, icon.defaultLabel])));
@@ -238,9 +240,9 @@ export function RichMenuIconStudio() {
       <CardContent>
         <Stack spacing={2}>
           <Box>
-            <Typography variant="subtitle1" fontWeight={700}>Step 5: ไอคอน Rich Menu รายชิ้น (เลือกสี + ดาวน์โหลด)</Typography>
+            <Typography variant="subtitle1" fontWeight={700}>{t('studio.title')}</Typography>
             <Typography variant="body2" color="text.secondary">
-              เลือกสีให้ตรงกับแบรนด์ร้าน แก้ข้อความใต้ไอคอนได้ แล้วดาวน์โหลดเป็น PNG ไปใช้ใน LINE OA Manager
+              {t('studio.subtitle')}
             </Typography>
           </Box>
 
@@ -273,7 +275,7 @@ export function RichMenuIconStudio() {
                 fullWidth
                 size="small"
                 type="color"
-                label="สีที่กำหนดเอง"
+                label={t('sp.custom')}
                 value={color}
                 onChange={(e) => setColor(e.target.value)}
               />
@@ -283,12 +285,12 @@ export function RichMenuIconStudio() {
                 fullWidth
                 select
                 size="small"
-                label="รูปแบบพื้นหลัง"
+                label={t('studio.variant')}
                 value={variant}
                 onChange={(e) => setVariant(e.target.value as IconVariant)}
               >
                 {VARIANT_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+                  <MenuItem key={opt} value={opt}>{t(`studio.variant_${opt}`)}</MenuItem>
                 ))}
               </TextField>
             </Grid>
@@ -297,7 +299,7 @@ export function RichMenuIconStudio() {
                 fullWidth
                 select
                 size="small"
-                label="ขนาดไฟล์ (px)"
+                label={t('studio.size')}
                 value={size}
                 onChange={(e) => setSize(Number(e.target.value))}
               >
@@ -310,10 +312,10 @@ export function RichMenuIconStudio() {
               <Stack direction="row" spacing={1} alignItems="center" height="100%">
                 <FormControlLabel
                   control={<Checkbox checked={showLabel} onChange={(e) => setShowLabel(e.target.checked)} />}
-                  label="ใส่ข้อความใต้ไอคอน"
+                  label={t('studio.show_label')}
                 />
-                <Tooltip title="คืนค่าข้อความเริ่มต้น">
-                  <Button size="small" onClick={resetLabels} startIcon={<RestartAltRoundedIcon />}>รีเซ็ต</Button>
+                <Tooltip title={t('studio.reset_tip')}>
+                  <Button size="small" onClick={resetLabels} startIcon={<RestartAltRoundedIcon />}>{t('studio.reset')}</Button>
                 </Tooltip>
               </Stack>
             </Grid>
@@ -342,15 +344,15 @@ export function RichMenuIconStudio() {
               startIcon={<DownloadingRoundedIcon />}
               onClick={() => void downloadAll()}
             >
-              ดาวน์โหลดไอคอนทั้งหมด ({STUDIO_ICONS.length} ไฟล์)
+              {t('studio.download_all', undefined, { n: STUDIO_ICONS.length })}
             </Button>
             <Button component={Link} href="/portal/rich-menu" variant="outlined" startIcon={<AutoAwesomeMosaicRoundedIcon />}>
-              สร้างภาพ Rich Menu เต็มขนาดตามธุรกิจ
+              {t('studio.full_menu')}
             </Button>
           </Stack>
 
           <Typography variant="caption" color="text.secondary">
-            ต้องการภาพ Rich Menu เต็มขนาด (2500 × 1686 / 2500 × 843) ที่จัดเลย์เอาต์ตามธุรกิจให้อัตโนมัติ ใช้เมนู &quot;สร้าง Rich Menu&quot;
+            {t('studio.footnote')}
           </Typography>
         </Stack>
       </CardContent>

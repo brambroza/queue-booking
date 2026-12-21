@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
@@ -29,26 +31,27 @@ const MAX_INPUT_PIXELS = 60_000_000;
  * guarantees the stored bytes really are the JPEG the extension claims.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
-    if (!profile.shop_id) return NextResponse.json({ error: 'ยังไม่ได้เลือกร้าน' }, { status: 400 });
+    if (!profile.shop_id) return NextResponse.json({ error: staffText(lang, 'no_shop_selected') }, { status: 400 });
 
     const form = await req.formData();
     const kind = KindSchema.safeParse(form.get('kind'));
-    if (!kind.success) return NextResponse.json({ error: 'kind ไม่ถูกต้อง' }, { status: 400 });
+    if (!kind.success) return NextResponse.json({ error: staffText(lang, 'kind_invalid') }, { status: 400 });
 
     const image = form.get('image');
     if (!(image instanceof File) || image.size === 0) {
-      return NextResponse.json({ error: 'ไม่พบไฟล์รูป' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_file_missing') }, { status: 400 });
     }
     if (image.size > SHOP_IMAGE_MAX_BYTES) {
-      return NextResponse.json({ error: 'ไฟล์ใหญ่เกิน 5 MB' }, { status: 413 });
+      return NextResponse.json({ error: staffText(lang, 'file_over_5mb') }, { status: 413 });
     }
 
     const bytes = new Uint8Array(await image.arrayBuffer());
     // The declared type and the filename are client-controlled; trust the bytes only.
     if (!sniffImageMime(bytes)) {
-      return NextResponse.json({ error: 'รองรับเฉพาะไฟล์ JPEG, PNG หรือ WebP' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'jpeg_png_webp_only') }, { status: 400 });
     }
 
     let encoded: Buffer;
@@ -60,7 +63,7 @@ export async function POST(req: Request) {
         .jpeg({ quality: 82, mozjpeg: true })
         .toBuffer();
     } catch {
-      return NextResponse.json({ error: 'อ่านไฟล์รูปไม่ได้ กรุณาลองรูปอื่น' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_unreadable') }, { status: 400 });
     }
 
     const admin = createAdminClient();

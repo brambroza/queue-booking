@@ -16,9 +16,10 @@ import { isPaymentExpiredCancel } from '@/lib/booking/restore';
 import { END_OF_DAY_MINUTES, effectiveEndMinutes, isExtendableStatus, minutesToTime } from '@/lib/booking/multi-slot';
 import { StatusChip } from '@/components/shared/status-chip';
 import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatNumber } from '@/lib/i18n/format';
 import { formatDateDMY, formatDateTimeDMY, getTodayISOInBangkok } from '@/lib/utils/date-format';
 import { AckChip, PaymentChip } from './bookings-table';
-import { CANCELLABLE, MOVABLE, NEXT_STATUSES, RESTORABLE, changeAckState, customerName, customerPhone, hhmm, paymentMethodLabel, type BookingRow } from './booking-types';
+import { CANCELLABLE, MOVABLE, NEXT_STATUSES, RESTORABLE, nextStatusLabel, changeAckState, customerName, customerPhone, hhmm, paymentMethodLabel, type BookingRow } from './booking-types';
 
 /**
  * One titled block of the drawer. `flexShrink: 0` matters: the drawer body is a
@@ -98,6 +99,7 @@ export function BookingEditDrawer({
   onCounterPaid?: () => void;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [counterTarget, setCounterTarget] = useState<BookingRow | null>(null);
   const confirm = useConfirm();
@@ -107,13 +109,13 @@ export function BookingEditDrawer({
   async function resendReceipt(target: BookingRow) {
     const ok = await confirm({
       tone: 'primary',
-      title: t('receipt_resend_title', 'ส่งใบเสร็จให้ลูกค้าอีกครั้ง?'),
-      description: t('receipt_resend_desc', 'ลูกค้าจะได้ใบเสร็จรับเงินใบเดิมทาง LINE เลขที่และยอดเดิม ใช้โควต้าข้อความ LINE ของร้าน 1 ข้อความ'),
+      title: tb('receipt_resend_title', 'ส่งใบเสร็จให้ลูกค้าอีกครั้ง?'),
+      description: tb('receipt_resend_desc', 'ลูกค้าจะได้ใบเสร็จรับเงินใบเดิมทาง LINE เลขที่และยอดเดิม ใช้โควต้าข้อความ LINE ของร้าน 1 ข้อความ'),
       context: {
         primary: `${t('queue_unit', 'คิว')} ${target.queue_number}`,
-        secondary: `${Number(target.payment_amount ?? 0).toLocaleString('th-TH')} ${t('baht', 'บาท')}`,
+        secondary: `${formatNumber(Number(target.payment_amount ?? 0))} ${t('baht', 'บาท')}`,
       },
-      confirmLabel: t('receipt_resend_confirm', 'ส่งใบเสร็จ'),
+      confirmLabel: tb('receipt_resend_confirm', 'ส่งใบเสร็จ'),
       onConfirm: async () => {
         const res = await fetch('/api/bookings/receipt-resend', {
           method: 'POST',
@@ -121,10 +123,10 @@ export function BookingEditDrawer({
           body: JSON.stringify({ booking_id: target.id }),
         });
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!res.ok) throw new Error(json.error ?? t('receipt_resend_failed', 'ส่งใบเสร็จไม่สำเร็จ ลองใหม่อีกครั้ง'));
+        if (!res.ok) throw new Error(json.error ?? tb('receipt_resend_failed', 'ส่งใบเสร็จไม่สำเร็จ ลองใหม่อีกครั้ง'));
       },
     });
-    if (ok) push(t('receipt_resend_ok', 'ส่งใบเสร็จทาง LINE อีกครั้งแล้ว'));
+    if (ok) push(tb('receipt_resend_ok', 'ส่งใบเสร็จทาง LINE อีกครั้งแล้ว'));
   }
 
   useEffect(() => { setConfirmCancel(false); setCounterTarget(null); }, [booking?.id]);
@@ -163,7 +165,7 @@ export function BookingEditDrawer({
           <Stack spacing={2} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 3, py: 2.5, '& > *': { flexShrink: 0 } }}>
             <Box sx={{ borderRadius: 2.5, bgcolor: 'action.hover', p: 2 }}>
               <Box sx={{ display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', columnGap: 2, rowGap: 0.75, alignItems: 'baseline' }}>
-                <InfoRow label={t('datetime', 'วันเวลา')}>
+                <InfoRow label={tb('datetime', 'วันเวลา')}>
                   <b>{formatDateDMY(b.booking_date)}</b> · {hhmm(b.start_time)}{b.end_time ? ` – ${hhmm(b.end_time)}` : ''}
                 </InfoRow>
                 <InfoRow label={t('service', 'บริการ')}>{b.services?.service_name ?? '-'}</InfoRow>
@@ -192,13 +194,13 @@ export function BookingEditDrawer({
                 <Stack spacing={0.75}>
                   {b.payment_method ? (
                     <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={2}>
-                      <Typography variant="body2" sx={{ minWidth: 0 }}>{paymentMethodLabel(b.payment_method)}</Typography>
+                      <Typography variant="body2" sx={{ minWidth: 0 }}>{paymentMethodLabel(b.payment_method, lang)}</Typography>
                       <Typography variant="subtitle1" fontWeight={700} sx={{ whiteSpace: 'nowrap' }}>
-                        {Number(b.payment_amount ?? 0).toLocaleString('th-TH')} {t('baht', 'บาท')}
+                        {formatNumber(Number(b.payment_amount ?? 0))} {t('baht', 'บาท')}
                       </Typography>
                     </Stack>
                   ) : (
-                    <Typography variant="body2" color="text.secondary">{t('counter_unpaid', 'ยังไม่ได้บันทึกการชำระเงิน')}</Typography>
+                    <Typography variant="body2" color="text.secondary">{tb('counter_unpaid', 'ยังไม่ได้บันทึกการชำระเงิน')}</Typography>
                   )}
                   {b.payment_reject_reason ? <Typography variant="caption" color="error.main">{t('reject_reason', 'เหตุผลที่ปฏิเสธ')}: {b.payment_reject_reason}</Typography> : null}
                   {canCounterPay ? (
@@ -210,7 +212,7 @@ export function BookingEditDrawer({
                       onClick={() => setCounterTarget(b)}
                       sx={{ alignSelf: 'flex-start', mt: 0.5 }}
                     >
-                      {t('counter_title', 'รับเงินแล้ว ส่งใบเสร็จ')}
+                      {tb('counter_title', 'รับเงินแล้ว ส่งใบเสร็จ')}
                     </Button>
                   ) : null}
                   {resendBlock === null ? (
@@ -222,11 +224,11 @@ export function BookingEditDrawer({
                       onClick={() => void resendReceipt(b)}
                       sx={{ alignSelf: 'flex-start', mt: 0.5 }}
                     >
-                      {t('receipt_resend', 'ส่งใบเสร็จอีกครั้ง')}
+                      {tb('receipt_resend', 'ส่งใบเสร็จอีกครั้ง')}
                     </Button>
                   ) : resendBlock === 'no_line' ? (
                     <Typography variant="caption" color="text.secondary">
-                      {t('receipt_resend_no_line', 'คิวนี้ไม่ได้ผูก LINE ของลูกค้า จึงส่งใบเสร็จไม่ได้')}
+                      {tb('receipt_resend_no_line', 'คิวนี้ไม่ได้ผูก LINE ของลูกค้า จึงส่งใบเสร็จไม่ได้')}
                     </Typography>
                   ) : null}
                   {b.payment_method === 'bank_transfer' || isCounterPaymentMethod(b.payment_method) ? (
@@ -239,10 +241,10 @@ export function BookingEditDrawer({
             ) : null}
 
             {canExtend ? (
-              <Section title={t('extend_time', 'ต่อเวลา')}>
+              <Section title={tb('extend_time', 'ต่อเวลา')}>
                 <Stack spacing={1}>
                   <Typography variant="caption" color="text.secondary">
-                    {t('extend_hint', 'ระบบตรวจว่าว่างในช่วงที่ต่อก่อนบันทึก')} ({resourceLabel})
+                    {tb('extend_hint', 'ระบบตรวจว่าว่างในช่วงที่ต่อก่อนบันทึก')} ({resourceLabel})
                   </Typography>
                   <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 1 }}>
                     {extendSteps.map((m) => {
@@ -256,7 +258,7 @@ export function BookingEditDrawer({
                           onClick={() => newEnd && onExtend?.(b, newEnd)}
                           sx={{ whiteSpace: 'nowrap' }}
                         >
-                          +{m === Number(slotMinutes) && m !== 30 ? `1 ${t('round', 'รอบ')} (${m} ${t('minutes', 'นาที')})` : `${m} ${t('minutes', 'นาที')}`}
+                          +{m === Number(slotMinutes) && m !== 30 ? `1 ${tb('round', 'รอบ')} (${m} ${tb('minutes', 'นาที')})` : `${m} ${tb('minutes', 'นาที')}`}
                           {newEnd ? ` → ${hhmm(newEnd)}` : ''}
                         </Button>
                       );
@@ -267,17 +269,17 @@ export function BookingEditDrawer({
             ) : null}
 
             {canRestore ? (
-              <Section title={t('restore_section', 'กู้คิวกลับ')}>
+              <Section title={tb('restore_section', 'กู้คิวกลับ')}>
                 <Stack spacing={1.5}>
                   {isPaymentExpiredCancel(b.note) ? (
                     <Alert severity={b.payment_status === 'paid' ? 'warning' : 'info'}>
                       {b.payment_status === 'paid'
-                        ? t('restore_hint_paid_late', 'ระบบยกเลิกคิวนี้เพราะเลยเวลาชำระ แต่ลูกค้าชำระเงินแล้ว — กู้คิวกลับ หรือคืนเงินลูกค้า')
-                        : t('restore_hint_expired', 'ระบบยกเลิกคิวนี้อัตโนมัติเพราะเลยเวลาชำระเงิน ถ้าลูกค้าโอนมาแล้ว / จ่ายหน้าร้าน กู้คิวกลับได้')}
+                        ? tb('restore_hint_paid_late', 'ระบบยกเลิกคิวนี้เพราะเลยเวลาชำระ แต่ลูกค้าชำระเงินแล้ว — กู้คิวกลับ หรือคืนเงินลูกค้า')
+                        : tb('restore_hint_expired', 'ระบบยกเลิกคิวนี้อัตโนมัติเพราะเลยเวลาชำระเงิน ถ้าลูกค้าโอนมาแล้ว / จ่ายหน้าร้าน กู้คิวกลับได้')}
                     </Alert>
                   ) : (
                     <Typography variant="caption" color="text.secondary">
-                      {t('restore_hint', 'เปลี่ยนคิวที่ยกเลิกแล้วกลับเป็น "ยืนยันแล้ว" ระบบตรวจว่ารอบ / ผู้ให้บริการยังว่างก่อนบันทึก')}
+                      {tb('restore_hint', 'เปลี่ยนคิวที่ยกเลิกแล้วกลับเป็น "ยืนยันแล้ว" ระบบตรวจว่ารอบ / ผู้ให้บริการยังว่างก่อนบันทึก')}
                     </Typography>
                   )}
                   <Button
@@ -288,11 +290,11 @@ export function BookingEditDrawer({
                     disabled={saving || restorePast}
                     onClick={() => onRestore?.(b)}
                   >
-                    {t('restore_this', 'กู้คิวกลับ (ยืนยันคิว)')}
+                    {tb('restore_this', 'กู้คิวกลับ (ยืนยันคิว)')}
                   </Button>
                   {restorePast ? (
                     <Typography variant="caption" color="text.secondary">
-                      {t('restore_past', 'วันที่ของคิวนี้ผ่านไปแล้ว กู้กลับไม่ได้ กรุณาสร้างคิวใหม่')}
+                      {tb('restore_past', 'วันที่ของคิวนี้ผ่านไปแล้ว กู้กลับไม่ได้ กรุณาสร้างคิวใหม่')}
                     </Typography>
                   ) : null}
                 </Stack>
@@ -334,7 +336,7 @@ export function BookingEditDrawer({
                 <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 1 }}>
                   {next.map((o) => (
                     <Button key={o.status} variant={o.primary ? 'contained' : 'outlined'} color={o.primary ? 'primary' : 'inherit'} disabled={saving} onClick={() => onStatus(b, o.status)} sx={{ whiteSpace: 'nowrap' }}>
-                      {o.label}
+                      {nextStatusLabel(o, lang)}
                     </Button>
                   ))}
                 </Box>

@@ -12,6 +12,8 @@ import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutl
 import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineRounded';
 import ChatBubbleOutlineRoundedIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatNumber } from '@/lib/i18n/format';
 import {
   conversationMatches,
   formatChatDayLabel,
@@ -98,18 +100,19 @@ function Avatar({ user, size }: { user: LineUser; size: number }) {
 
 /** Body of one message: sticker, media or text. */
 function MessageBody({ m, outbound }: { m: ChatMsg; outbound: boolean }) {
+  const { t: tr } = useTranslation('portalBookings');
   const media = m.payload?.media_url;
   if (m.message_type === 'sticker' && m.payload?.sticker_id) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={stickerImageUrl(m.payload.sticker_id)} alt="สติกเกอร์" className="h-28 w-28 object-contain" loading="lazy" />
+      <img src={stickerImageUrl(m.payload.sticker_id)} alt={tr('chat_sticker')} className="h-28 w-28 object-contain" loading="lazy" />
     );
   }
   if (m.message_type === 'image' && media) {
     return (
       <a href={media} target="_blank" rel="noreferrer">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={media} alt={m.payload?.media_name || 'รูปภาพ'} className="max-h-72 max-w-[260px] rounded-2xl border border-line object-cover" loading="lazy" />
+        <img src={media} alt={m.payload?.media_name || tr('chat_image')} className="max-h-72 max-w-[260px] rounded-2xl border border-line object-cover" loading="lazy" />
       </a>
     );
   }
@@ -121,7 +124,7 @@ function MessageBody({ m, outbound }: { m: ChatMsg; outbound: boolean }) {
     return (
       <a href={media} target="_blank" rel="noreferrer" className={`flex max-w-[280px] items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm ${bubble}`}>
         <Icon fontSize="small" />
-        <span className="truncate underline-offset-2 hover:underline">{m.payload?.media_name || (m.message_type === 'video' ? 'วิดีโอ' : 'ไฟล์')}</span>
+        <span className="truncate underline-offset-2 hover:underline">{m.payload?.media_name || (m.message_type === 'video' ? tr('chat_video') : tr('chat_file'))}</span>
       </a>
     );
   }
@@ -153,6 +156,11 @@ export function ChatInboxClient() {
   const [showStickerPanel, setShowStickerPanel] = useState(false);
   const [sticker, setSticker] = useState<StickerPreset | null>(null);
 
+  const { t: tr, lang } = useTranslation('portalBookings');
+  // Read through a ref inside callbacks: the translator changes when texts reload and must not re-run the loaders.
+  const trRef = useRef(tr);
+  trRef.current = tr;
+
   const selectedIdRef = useRef<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -173,7 +181,7 @@ export function ChatInboxClient() {
     if (!res.ok) {
       if (!opts.silent) {
         setUsersState('error');
-        push(json.error ?? 'โหลดรายการแชทไม่สำเร็จ', 'error');
+        push(json.error ?? trRef.current('chat_load_list_failed'), 'error');
       }
       return;
     }
@@ -196,7 +204,7 @@ export function ChatInboxClient() {
     if (!res.ok) {
       if (!silent) {
         setMessagesState('error');
-        push(json.error ?? 'โหลดข้อความไม่สำเร็จ', 'error');
+        push(json.error ?? trRef.current('chat_load_messages_failed'), 'error');
       }
       return;
     }
@@ -276,7 +284,7 @@ export function ChatInboxClient() {
       const res = await fetch('/api/chat-inbox', { method: 'POST', body: form });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        push(json.error ?? 'ส่งข้อความไม่สำเร็จ', 'error');
+        push(json.error ?? tr('chat_send_failed'), 'error');
         return;
       }
       setText('');
@@ -286,7 +294,7 @@ export function ChatInboxClient() {
       void loadUsers({ page: 1, q: debouncedQuery, silent: true });
       textareaRef.current?.focus();
     } catch {
-      push('ส่งข้อความไม่สำเร็จ', 'error');
+      push(tr('chat_send_failed'), 'error');
     } finally {
       setSending(false);
     }
@@ -312,8 +320,8 @@ export function ChatInboxClient() {
       <aside className={`min-h-0 flex-col border-line md:flex md:border-r ${selected ? 'hidden' : 'flex'}`}>
         <div className="space-y-3 border-b border-line p-3">
           <div className="flex items-center justify-between px-1">
-            <p className="text-sm font-semibold text-content">ทั้งหมด</p>
-            <span className="text-xs text-muted">{total.toLocaleString('th-TH')} แชท</span>
+            <p className="text-sm font-semibold text-content">{tr('chat_all')}</p>
+            <span className="text-xs text-muted">{tr('chat_count', undefined, { count: formatNumber(total) })}</span>
           </div>
           <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-surface-soft px-3 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
             <SearchRoundedIcon fontSize="small" className="text-muted" />
@@ -321,12 +329,12 @@ export function ChatInboxClient() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นหาชื่อลูกค้า"
-              aria-label="ค้นหาแชท"
+              placeholder={tr('chat_search_placeholder')}
+              aria-label={tr('chat_search')}
               className="h-full min-w-0 flex-1 bg-transparent text-sm text-content outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
             />
             {query ? (
-              <button type="button" aria-label="ล้างคำค้นหา" className="text-muted hover:text-content" onClick={() => setQuery('')}>
+              <button type="button" aria-label={tr('chat_clear_search')} className="text-muted hover:text-content" onClick={() => setQuery('')}>
                 <CloseRoundedIcon fontSize="small" />
               </button>
             ) : null}
@@ -335,7 +343,7 @@ export function ChatInboxClient() {
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {usersState === 'loading' && users.length === 0 ? (
-            <ul className="space-y-1 p-2" aria-label="กำลังโหลด">
+            <ul className="space-y-1 p-2" aria-label={tr('chat_loading')}>
               {Array.from({ length: 6 }).map((_, i) => (
                 <li key={i} className="flex animate-pulse items-center gap-3 px-3 py-3">
                   <div className="h-12 w-12 rounded-full bg-line" />
@@ -348,18 +356,18 @@ export function ChatInboxClient() {
             </ul>
           ) : usersState === 'error' && users.length === 0 ? (
             <div className="space-y-3 p-6 text-center text-sm text-muted">
-              <p>โหลดรายการแชทไม่สำเร็จ</p>
-              <button type="button" className="btn-outline" onClick={() => void loadUsers({ page: 1, q: debouncedQuery })}>ลองใหม่</button>
+              <p>{tr('chat_load_list_failed')}</p>
+              <button type="button" className="btn-outline" onClick={() => void loadUsers({ page: 1, q: debouncedQuery })}>{tr('chat_retry')}</button>
             </div>
           ) : visibleUsers.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted">
-              {query.trim() ? `ไม่พบแชทที่ตรงกับ “${query.trim()}”` : 'ยังไม่มีแชทจากลูกค้า'}
+              {query.trim() ? tr('chat_no_match', undefined, { query: query.trim() }) : tr('chat_empty')}
             </div>
           ) : (
             <ul>
               {visibleUsers.map((u) => {
                 const active = selected?.id === u.id;
-                const preview = messagePreview(u.last_message);
+                const preview = messagePreview(u.last_message, lang);
                 return (
                   <li key={u.id}>
                     <button
@@ -373,10 +381,10 @@ export function ChatInboxClient() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="truncate text-[15px] font-medium text-content">{displayName(u)}</span>
-                          <span className="shrink-0 text-xs text-muted">{formatChatListTime(u.last_message?.created_at)}</span>
+                          <span className="shrink-0 text-xs text-muted">{formatChatListTime(u.last_message?.created_at, undefined, lang)}</span>
                         </div>
                         <p className="mt-0.5 truncate text-[13px] text-muted">
-                          {preview || (u.nickname && u.display_name ? u.display_name : 'ยังไม่มีข้อความ')}
+                          {preview || (u.nickname && u.display_name ? u.display_name : tr('chat_no_messages'))}
                         </p>
                       </div>
                     </button>
@@ -395,7 +403,7 @@ export function ChatInboxClient() {
                       void loadUsers({ page: next, q: debouncedQuery });
                     }}
                   >
-                    {usersState === 'loading' ? 'กำลังโหลด…' : 'โหลดเพิ่ม'}
+                    {usersState === 'loading' ? tr('chat_loading_more') : tr('chat_load_more')}
                   </button>
                 </li>
               ) : null}
@@ -409,12 +417,12 @@ export function ChatInboxClient() {
         {!selected ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
             <ChatBubbleOutlineRoundedIcon sx={{ fontSize: 48 }} />
-            <p className="text-sm">เลือกแชททางซ้ายเพื่อเริ่มตอบลูกค้า</p>
+            <p className="text-sm">{tr('chat_pick_hint')}</p>
           </div>
         ) : (
           <>
             <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-3 md:px-4">
-              <button type="button" className={`${iconButton} md:hidden`} aria-label="กลับไปรายการแชท" onClick={closeConversation}>
+              <button type="button" className={`${iconButton} md:hidden`} aria-label={tr('chat_back')} onClick={closeConversation}>
                 <ArrowBackRoundedIcon fontSize="small" />
               </button>
               <Avatar user={selected} size={40} />
@@ -424,15 +432,15 @@ export function ChatInboxClient() {
                   <p className="truncate text-xs text-muted">LINE: {selected.display_name}</p>
                 ) : null}
               </div>
-              <button type="button" className={iconButton} aria-label="รีเฟรชข้อความ" title="รีเฟรช" onClick={() => void loadMessages(selected.id)}>
+              <button type="button" className={iconButton} aria-label={tr('chat_refresh_messages')} title={tr('chat_refresh')} onClick={() => void loadMessages(selected.id)}>
                 <RefreshRoundedIcon fontSize="small" />
               </button>
               <button
                 type="button"
                 className={`${iconButton} hidden xl:inline-flex ${showProfile ? '!bg-surface-soft !text-content' : ''}`}
-                aria-label="ข้อมูลลูกค้า"
+                aria-label={tr('chat_customer_info')}
                 aria-pressed={showProfile}
-                title="ข้อมูลลูกค้า"
+                title={tr('chat_customer_info')}
                 onClick={() => setShowProfile((v) => !v)}
               >
                 <InfoOutlinedIcon fontSize="small" />
@@ -441,20 +449,20 @@ export function ChatInboxClient() {
 
             <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto bg-surface-soft px-3 py-4 md:px-6">
               {messagesState === 'loading' && messages.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted">กำลังโหลดข้อความ…</p>
+                <p className="py-10 text-center text-sm text-muted">{tr('chat_loading_messages')}</p>
               ) : messagesState === 'error' && messages.length === 0 ? (
                 <div className="space-y-3 py-10 text-center text-sm text-muted">
-                  <p>โหลดข้อความไม่สำเร็จ</p>
-                  <button type="button" className="btn-outline" onClick={() => void loadMessages(selected.id)}>ลองใหม่</button>
+                  <p>{tr('chat_load_messages_failed')}</p>
+                  <button type="button" className="btn-outline" onClick={() => void loadMessages(selected.id)}>{tr('chat_retry')}</button>
                 </div>
               ) : messages.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted">ยังไม่มีข้อความ</p>
+                <p className="py-10 text-center text-sm text-muted">{tr('chat_no_messages')}</p>
               ) : (
                 dayGroups.map((group) => (
                   <div key={group.day} className="space-y-1.5">
                     <div className="sticky top-0 z-10 flex justify-center py-2">
                       <span className="rounded-full bg-slate-500/60 px-3 py-0.5 text-xs text-white backdrop-blur dark:bg-white/15">
-                        {formatChatDayLabel(group.day)}
+                        {formatChatDayLabel(group.day, undefined, lang)}
                       </span>
                     </div>
                     {group.items.map((m, i) => {
@@ -469,7 +477,7 @@ export function ChatInboxClient() {
                           <div className="max-w-[75%]">
                             <MessageBody m={m} outbound={outbound} />
                           </div>
-                          <span className="shrink-0 pb-0.5 text-[11px] text-muted">{formatChatTime(m.created_at)}</span>
+                          <span className="shrink-0 pb-0.5 text-[11px] text-muted">{formatChatTime(m.created_at, lang)}</span>
                         </div>
                       );
                     })}
@@ -505,7 +513,7 @@ export function ChatInboxClient() {
                     <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-soft px-3 py-1 text-xs text-content">
                       <AttachFileRoundedIcon sx={{ fontSize: 14 }} />
                       <span className="truncate">{file.name}</span>
-                      <button type="button" aria-label="เอาไฟล์ออก" className="text-muted hover:text-content" onClick={() => setFile(null)}>
+                      <button type="button" aria-label={tr('chat_remove_file')} className="text-muted hover:text-content" onClick={() => setFile(null)}>
                         <CloseRoundedIcon sx={{ fontSize: 14 }} />
                       </button>
                     </span>
@@ -514,8 +522,8 @@ export function ChatInboxClient() {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2 py-1 text-xs text-brand-700 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-300">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={stickerImageUrl(sticker.stickerId)} alt="" className="h-5 w-5 object-contain" />
-                      สติกเกอร์ {sticker.label}
-                      <button type="button" aria-label="เอาสติกเกอร์ออก" onClick={() => setSticker(null)}>
+                      {tr('chat_sticker')} {sticker.label}
+                      <button type="button" aria-label={tr('chat_remove_sticker')} onClick={() => setSticker(null)}>
                         <CloseRoundedIcon sx={{ fontSize: 14 }} />
                       </button>
                     </span>
@@ -529,21 +537,21 @@ export function ChatInboxClient() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onComposerKeyDown}
-                placeholder="Enter: ส่ง, Shift + Enter: ขึ้นบรรทัดใหม่"
-                aria-label="พิมพ์ข้อความ"
+                placeholder={tr('chat_input_placeholder')}
+                aria-label={tr('chat_type_message')}
                 className="block w-full resize-none bg-transparent px-4 pt-3 text-sm text-content outline-none placeholder:text-muted"
               />
               <div className="flex items-center gap-1 px-2 pb-2">
                 <button
                   type="button"
                   className={`${iconButton} ${showStickerPanel ? '!bg-surface-soft !text-content' : ''}`}
-                  aria-label="สติกเกอร์"
-                  title="สติกเกอร์"
+                  aria-label={tr('chat_sticker')}
+                  title={tr('chat_sticker')}
                   onClick={() => setShowStickerPanel((v) => !v)}
                 >
                   <EmojiEmotionsOutlinedIcon fontSize="small" />
                 </button>
-                <button type="button" className={iconButton} aria-label="แนบไฟล์" title="แนบรูป / วิดีโอ / PDF" onClick={() => fileInputRef.current?.click()}>
+                <button type="button" className={iconButton} aria-label={tr('chat_attach')} title={tr('chat_attach_title')} onClick={() => fileInputRef.current?.click()}>
                   <AttachFileRoundedIcon fontSize="small" />
                 </button>
                 <input
@@ -561,7 +569,7 @@ export function ChatInboxClient() {
                   disabled={!canSend}
                   className="ml-auto inline-flex h-9 min-w-[64px] items-center justify-center rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-line disabled:text-muted"
                 >
-                  {sending ? 'กำลังส่ง…' : 'ส่ง'}
+                  {sending ? tr('chat_sending') : tr('chat_send')}
                 </button>
               </div>
             </form>
@@ -577,18 +585,18 @@ export function ChatInboxClient() {
             <div className="min-w-0">
               <p className="break-words text-lg font-semibold text-content">{displayName(selected)}</p>
               {selected.nickname && selected.display_name ? (
-                <p className="text-sm text-muted">ชื่อ LINE: {selected.display_name}</p>
+                <p className="text-sm text-muted">{tr('chat_line_name', undefined, { name: selected.display_name })}</p>
               ) : null}
             </div>
           </div>
           {selected.status_message ? (
             <div className="mt-5 rounded-xl bg-surface-soft p-3 text-sm text-muted">
-              <p className="mb-1 text-xs font-semibold text-content">ข้อความสถานะ</p>
+              <p className="mb-1 text-xs font-semibold text-content">{tr('chat_status_message')}</p>
               <p className="whitespace-pre-wrap break-words">{selected.status_message}</p>
             </div>
           ) : null}
           <div className="mt-5 rounded-xl border border-dashed border-line p-3 text-xs leading-relaxed text-muted">
-            ข้อความที่ส่งจากหน้านี้จะไปถึงลูกค้าทาง LINE OA ของร้านทันที ส่งได้เฉพาะลูกค้าที่เคยแชทหรือเพิ่มเพื่อนกับร้านแล้ว
+            {tr('chat_footer_note')}
           </div>
         </aside>
       ) : null}

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -40,7 +42,7 @@ async function loadOwnerRow(admin: ReturnType<typeof createAdminClient>, shopId:
   return (data as OwnerLineRow | null) ?? {};
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const admin = createAdminClient();
@@ -66,25 +68,26 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = PostSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
 
     const shopId = profile.shop_id as string;
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', shopId))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', shopId))) return tooManyRequests(lang);
 
     const row = await loadOwnerRow(admin, shopId);
-    if (!row) return NextResponse.json({ error: 'ระบบยังไม่พร้อม (ยังไม่ได้รัน migration)' }, { status: 503 });
+    if (!row) return NextResponse.json({ error: staffText(lang, 'not_migrated') }, { status: 503 });
     if (!row.line_channel_access_token) {
-      return NextResponse.json({ error: 'ร้านยังไม่ได้เชื่อม LINE OA — ตั้งค่า Channel Access Token ก่อน' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'shop_oa_not_connected') }, { status: 400 });
     }
 
     if (parsed.data.action === 'test') {
       const result = await safePushOwnerLine(admin, shopId, 'ทดสอบการแจ้งเตือนเจ้าของร้าน ✅\nต่อไปนี้ระบบจะแจ้งเรื่องสำคัญของร้านมาที่แชทนี้', { only: 'shop' });
       if (!result.sent) {
-        const message = result.reason === 'not_linked' ? 'ยังไม่ได้เชื่อม LINE เจ้าของร้าน' : 'ส่งข้อความไม่สำเร็จ — ตรวจว่ายังเป็นเพื่อนกับ LINE OA ของร้านอยู่';
+        const message = result.reason === 'not_linked' ? staffText(lang, 'owner_line_not_linked') : staffText(lang, 'owner_line_push_failed');
         return NextResponse.json({ error: message }, { status: 400 });
       }
       return NextResponse.json({ data: { sent: true } });
@@ -116,7 +119,7 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const shopId = profile.shop_id as string;

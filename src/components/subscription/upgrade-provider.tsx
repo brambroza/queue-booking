@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { track } from '@/lib/analytics/track';
 
 export type PaywallDetail = {
@@ -28,20 +29,20 @@ const PLAN_OPTIONS = [
   {
     code: 'professional',
     name: 'Professional',
-    price: '990 บาท/เดือน',
-    items: ['5 สาขา', 'ไม่จำกัดบริการ', '2,000 คิว/เดือน', 'LINE Auto Reply'],
+    priceKey: 'upgrade.price_professional',
+    itemKeys: ['upgrade.pro_1', 'upgrade.pro_2', 'upgrade.pro_3', 'upgrade.pro_4'],
   },
   {
     code: 'business',
     name: 'Business',
-    price: '2,490 บาท/เดือน',
-    items: ['หลายร้าน / หลายสาขา', '10,000 คิว/เดือน', 'Chat Inbox', 'Advanced Reports'],
+    priceKey: 'upgrade.price_business',
+    itemKeys: ['upgrade.biz_1', 'upgrade.biz_2', 'upgrade.biz_3', 'upgrade.biz_4'],
   },
   {
     code: 'enterprise',
     name: 'Enterprise',
-    price: 'ติดต่อฝ่ายขาย',
-    items: ['ปรับแต่งตามองค์กร', 'Dedicated support', 'SLA'],
+    priceKey: 'upgrade.price_enterprise',
+    itemKeys: ['upgrade.ent_1', 'upgrade.ent_2', 'upgrade.ent_3'],
   },
 ] as const;
 
@@ -62,6 +63,7 @@ export function readPaywallDetail(res: Response, body: unknown): PaywallDetail |
 
 export function UpgradeProvider({ children }: { children: React.ReactNode }) {
   const { push } = useToast();
+  const { t } = useTranslation('portalAdmin');
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<PaywallDetail | null>(null);
   const [source, setSource] = useState<UpgradeSource>('portal');
@@ -107,23 +109,24 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({
           requested_plan_code: selected,
           source,
+          // Read by the sales team, so this note stays Thai.
           note: note.trim() || (detail?.feature_label ? `ชนลิมิต${detail.feature_label}` : undefined),
         }),
       });
       const body = (await res.json()) as { error?: string; message?: string };
       if (!res.ok) {
-        push(body.error ?? 'ส่งคำขอไม่สำเร็จ', 'error');
+        push(body.error ?? t('upgrade.send_failed'), 'error');
         return;
       }
       track('upgrade_requested', { plan: selected, source });
       setDone(true);
-      push(body.message ?? 'ส่งคำขอเรียบร้อย', 'success');
+      push(body.message ?? t('upgrade.sent'), 'success');
     } catch {
-      push('เชื่อมต่อไม่ได้ กรุณาลองใหม่', 'error');
+      push(t('upgrade.network'), 'error');
     } finally {
       setSubmitting(false);
     }
-  }, [detail, note, push, selected, source]);
+  }, [detail, note, push, selected, source, t]);
 
   const value = useMemo(() => ({ openPaywall, openUpgrade }), [openPaywall, openUpgrade]);
 
@@ -136,23 +139,23 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
           <div className="portal-panel max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl p-5 shadow-xl sm:rounded-2xl">
             {done ? (
               <div className="space-y-4 py-6 text-center">
-                <p className="text-lg font-semibold" style={{ color: 'var(--text)' }}>ได้รับคำขอแล้ว</p>
+                <p className="text-lg font-semibold" style={{ color: 'var(--text)' }}>{t('upgrade.done_title')}</p>
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  ทีมงานจะติดต่อกลับภายใน 1 วันทำการ เพื่อยืนยันแพ็กเกจและวิธีชำระเงิน
+                  {t('upgrade.done_body')}
                 </p>
                 <button className="btn-primary" onClick={close}>
-                  ปิด
+                  {t('upgrade.close')}
                 </button>
               </div>
             ) : (
               <>
                 <div className="mb-4">
                   <p className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                    {detail ? 'ถึงลิมิตของแพ็กเกจปัจจุบันแล้ว' : 'อัปเกรดแพ็กเกจ'}
+                    {detail ? t('upgrade.title_limit') : t('upgrade.title')}
                   </p>
                   <p className="mt-1 text-sm" style={{ color: 'var(--muted)' }}>
                     {detail?.message ??
-                      'เลือกแพ็กเกจที่ต้องการ ทีมงานจะติดต่อกลับเพื่อยืนยันและแจ้งวิธีชำระเงิน'}
+                      t('upgrade.intro')}
                   </p>
                 </div>
 
@@ -169,10 +172,10 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
                         }`}
                       >
                         <p className="font-semibold" style={{ color: 'var(--text)' }}>{plan.name}</p>
-                        <p className="mt-0.5 text-sm text-emerald-700">{plan.price}</p>
+                        <p className="mt-0.5 text-sm text-emerald-700">{t(plan.priceKey)}</p>
                         <ul className="mt-2 space-y-1 text-xs" style={{ color: 'var(--muted)' }}>
-                          {plan.items.map((i) => (
-                            <li key={i}>• {i}</li>
+                          {plan.itemKeys.map((i) => (
+                            <li key={i}>• {t(i)}</li>
                           ))}
                         </ul>
                       </button>
@@ -181,21 +184,21 @@ export function UpgradeProvider({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <label className="mt-4 block text-sm">
-                  <span className="mb-1 block" style={{ color: 'var(--muted)' }}>ข้อความถึงทีมงาน (ไม่บังคับ)</span>
+                  <span className="mb-1 block" style={{ color: 'var(--muted)' }}>{t('upgrade.note_label')}</span>
                   <textarea
                     className="input min-h-20"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="เช่น ต้องการเปิดใช้ 3 สาขา ภายในเดือนนี้"
+                    placeholder={t('upgrade.note_placeholder')}
                   />
                 </label>
 
                 <div className="mt-5 flex justify-end gap-2">
                   <button className="btn-outline" onClick={close} disabled={submitting}>
-                    ยกเลิก
+                    {t('upgrade.cancel')}
                   </button>
                   <button className="btn-primary" onClick={() => void submit()} disabled={submitting}>
-                    {submitting ? 'กำลังส่ง...' : 'ส่งคำขออัปเกรด'}
+                    {submitting ? t('upgrade.sending') : t('upgrade.submit')}
                   </button>
                 </div>
               </>

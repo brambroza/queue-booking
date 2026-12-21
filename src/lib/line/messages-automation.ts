@@ -3,6 +3,19 @@
  * Kept apart from `messages.ts`, which holds the transactional booking cards.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
+/**
+ * Text of an automation card in the customer's language.
+ * @param lang Language of the card.
+ * @param key Key inside the `linePay` namespace.
+ * @param params Values for `{name}` placeholders.
+ */
+function tx(lang: Lang, key: string, params?: Record<string, string | number>): string {
+  return serverT(lang, `linePay.${key}`, params);
+}
+
 type FlexButton = Record<string, unknown>;
 
 /** Cuts a label LINE would reject (button labels max 40 chars; we keep it shorter). */
@@ -22,8 +35,13 @@ export function followupThanksFlex(payload: {
   customerName?: string | null;
   reviewUrl?: string | null;
   bookUrl?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const greeting = payload.customerName ? `ขอบคุณคุณ${clip(payload.customerName, 30)}` : 'ขอบคุณที่มาใช้บริการ';
+  const lang = payload.lang ?? 'th';
+  const greeting = payload.customerName
+    ? tx(lang, 'followup_greeting_name', { name: clip(payload.customerName, 30) })
+    : tx(lang, 'followup_greeting');
   const buttons: FlexButton[] = [];
   if (payload.reviewUrl) {
     buttons.push({
@@ -31,7 +49,7 @@ export function followupThanksFlex(payload: {
       style: 'primary',
       color: '#12a862',
       height: 'sm',
-      action: { type: 'uri', label: 'ให้คะแนนร้าน', uri: payload.reviewUrl },
+      action: { type: 'uri', label: tx(lang, 'followup_review'), uri: payload.reviewUrl },
     });
   }
   if (payload.bookUrl) {
@@ -40,7 +58,7 @@ export function followupThanksFlex(payload: {
       style: payload.reviewUrl ? 'secondary' : 'primary',
       ...(payload.reviewUrl ? {} : { color: '#12a862' }),
       height: 'sm',
-      action: { type: 'uri', label: 'จองครั้งถัดไป', uri: payload.bookUrl },
+      action: { type: 'uri', label: tx(lang, 'followup_book_next'), uri: payload.bookUrl },
     });
   }
 
@@ -65,12 +83,12 @@ export function followupThanksFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
+          { type: 'text', text: tx(lang, 'service_row', { service: payload.service }), size: 'sm', color: '#374151', wrap: true },
           {
             type: 'text',
             text: payload.reviewUrl
-              ? 'หวังว่าจะประทับใจนะคะ ช่วยให้คะแนนร้านสักนิด เป็นกำลังใจให้ร้านได้มากเลยค่ะ'
-              : 'หวังว่าจะประทับใจนะคะ แล้วพบกันใหม่ค่ะ',
+              ? tx(lang, 'followup_body_review')
+              : tx(lang, 'followup_body'),
             size: 'sm',
             color: '#111827',
             wrap: true,
@@ -95,16 +113,21 @@ export function winbackFlex(payload: {
   lastService?: string | null;
   daysSince: number;
   bookUrl?: string | null;
+  /** Language of the card; Thai when omitted. */
+  lang?: Lang;
 }) {
-  const who = payload.customerName ? `คุณ${clip(payload.customerName, 30)}` : 'คุณลูกค้า';
-  const since = payload.daysSince >= 60 ? `${Math.round(payload.daysSince / 30)} เดือน` : `${payload.daysSince} วัน`;
+  const lang = payload.lang ?? 'th';
+  const who = payload.customerName ? tx(lang, 'winback_who_name', { name: clip(payload.customerName, 30) }) : tx(lang, 'winback_who');
+  const since = payload.daysSince >= 60
+    ? tx(lang, 'winback_months', { n: Math.round(payload.daysSince / 30) })
+    : tx(lang, 'winback_days', { n: payload.daysSince });
   const hook = payload.lastService
-    ? `ครั้งล่าสุดคุณมาใช้บริการ "${clip(payload.lastService, 40)}" เมื่อ ${since} ก่อน ถึงเวลาดูแลตัวเองอีกครั้งแล้วหรือยังคะ`
-    : `ไม่ได้เจอกัน ${since} แล้ว ถึงเวลาแวะมาอีกครั้งหรือยังคะ`;
+    ? tx(lang, 'winback_hook_service', { service: clip(payload.lastService, 40), since })
+    : tx(lang, 'winback_hook', { since });
 
   return {
     type: 'flex',
-    altText: `${payload.shopName} คิดถึง${who} — จองคิวได้เลย`,
+    altText: tx(lang, 'winback_alt', { shop: payload.shopName, who }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -115,7 +138,7 @@ export function winbackFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: `คิดถึง${who}`, color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
+          { type: 'text', text: tx(lang, 'winback_title', { who }), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
         ],
       },
       body: {
@@ -136,7 +159,7 @@ export function winbackFlex(payload: {
                   style: 'primary',
                   color: '#12a862',
                   height: 'sm',
-                  action: { type: 'uri', label: 'จองคิวเลย', uri: payload.bookUrl },
+                  action: { type: 'uri', label: tx(lang, 'winback_book'), uri: payload.bookUrl },
                 },
               ],
             },

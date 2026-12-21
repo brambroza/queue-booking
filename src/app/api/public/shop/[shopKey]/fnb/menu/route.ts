@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
@@ -14,12 +16,13 @@ const MENU_COLUMNS = 'id,category,item_name,description,price,image_url,is_avail
  * sold at that branch (plus shop-wide items).
  */
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'fnbRead', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'fnbRead', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const access = await getFnbAccessWithOptions(admin, shop.id);
   if (!access.enabled) return NextResponse.json({ data: { enabled: false, items: [] } });

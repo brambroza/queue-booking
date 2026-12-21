@@ -1,3 +1,4 @@
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import QRCode from 'qrcode';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
@@ -13,13 +14,14 @@ import { clientIp, hitRateLimit, tooManyRequests } from '@/lib/security/rate-lim
  * HMAC token is the access check. Every failure is the same 404.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const { searchParams } = new URL(req.url);
   const id = searchParams.get('id') ?? '';
   if (!/^[0-9a-f-]{36}$/i.test(id) || !verifyFnbPaymentToken(id, searchParams.get('t'))) return new Response('Not found', { status: 404 });
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests(lang);
   const shop = await resolveShopByKeyOrId(admin, shopKey);
   if (!shop) return new Response('Not found', { status: 404 });
 

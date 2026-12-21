@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -16,7 +18,7 @@ const PatchSchema = z
   .refine((b) => b.business_type !== undefined || b.config !== undefined, { message: 'ไม่มีข้อมูลให้บันทึก' });
 
 /** Builder state for the current shop (token never returned). */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const shopId = profile.shop_id as string;
@@ -29,6 +31,7 @@ export async function GET() {
 
 /** Save business type and/or rich menu config. */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = PatchSchema.parse(await req.json());
@@ -61,7 +64,7 @@ export async function PATCH(req: Request) {
     const shop = await loadRichMenuShop(supabase, shopId);
     return NextResponse.json({ data: toRichMenuState(shop, fnb) });
   } catch (e) {
-    const paywall = subscriptionErrorResponse(e);
+    const paywall = subscriptionErrorResponse(e, lang);
     if (paywall) return paywall;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

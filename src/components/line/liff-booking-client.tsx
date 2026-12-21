@@ -32,6 +32,10 @@ import PersonRoundedIcon from '@mui/icons-material/PersonRounded';
 import PhoneRoundedIcon from '@mui/icons-material/PhoneRounded';
 import TagFacesRoundedIcon from '@mui/icons-material/TagFacesRounded';
 import { useToast } from '@/components/ui/toast';
+import { formatMoney } from '@/lib/i18n/format';
+import type { TranslateParams } from '@/lib/i18n/provider';
+import type { Lang } from '@/lib/i18n/types';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { StatusChip } from '@/components/shared/status-chip';
 import { formatDateDMY, getTodayISOInBangkok } from '@/lib/utils/date-format';
 import { isPersonResourceType, resourceTypeIcon, resourceTypeLabel } from '@/lib/booking/resource-types';
@@ -142,6 +146,9 @@ type Slot = {
 };
 type SlotMeta = {
   reason: 'ok' | 'holiday' | 'closed' | 'full' | 'beyond_window' | 'before_window';
+  /** Why a `full` day has nothing to book; the page words it in the customer's language. */
+  reason_detail?: string;
+  /** Thai text from the server (the answer is CDN-shared, so it is not localized there). */
   hint?: string;
   /** First bookable date of the branch when later than today; floors the date picker. */
   min_date?: string | null;
@@ -291,6 +298,9 @@ type LiffApi = {
   sendMessages?: (messages: object[]) => Promise<void>;
   getProfile: () => Promise<LiffProfile>;
   getIDToken?: () => string | null;
+  /** Language of the LINE app (LIFF 2.24+); falls back to `getLanguage` (the browser's). */
+  getAppLanguage?: () => string;
+  getLanguage?: () => string;
 };
 
 function normalizeLiffId(input?: string | null): string {
@@ -325,9 +335,13 @@ function buildLiffOpenUrl(liffId: string, shopKey: string, tab: LiffEntry, booki
   return `https://liff.line.me/${encodeURIComponent(liffId)}?${params.toString()}`;
 }
 
-function formatPrice(value?: number | null) {
+/** Translator of the `liff` namespace, passed to the helpers that live outside the component. */
+type Translate = (key: string, fallback?: string, params?: TranslateParams) => string;
+
+/** Price tag of a card, or '' when the item is free. */
+function formatPrice(value: number | null | undefined, lang: Lang) {
   const n = Number(value ?? 0);
-  return n > 0 ? `${n.toLocaleString('th-TH')} บาท` : '';
+  return n > 0 ? formatMoney(n, lang) : '';
 }
 
 function getLiffCandidates(shopLiffId?: string | null, shopLoginLiffId?: string | null, initialTab: LiffEntry = 'booking') {
@@ -391,11 +405,11 @@ function paymentOptionIcon(option: PaymentOption): React.ReactNode {
 }
 
 /** Second line of a payment option, describing how it gets confirmed. */
-function paymentOptionSubtitle(option: PaymentOption) {
-  if (option.method === 'bank_deeplink') return 'เปิดแอปธนาคาร ยืนยันอัตโนมัติ';
-  if (option.method === 'omise_mobile_banking') return 'เลือกธนาคาร เปิดแอป ยอดล็อกไว้ ยืนยันอัตโนมัติ';
-  if (option.method === 'bank_transfer') return 'สแกน QR แล้วอัปโหลดสลิป';
-  return 'ชำระผ่าน QR ยืนยันอัตโนมัติ';
+function paymentOptionSubtitle(option: PaymentOption, tr: Translate) {
+  if (option.method === 'bank_deeplink') return tr('pay_sub_deeplink');
+  if (option.method === 'omise_mobile_banking') return tr('pay_sub_mobile');
+  if (option.method === 'bank_transfer') return tr('pay_sub_transfer');
+  return tr('pay_sub_qr');
 }
 
 function detectServiceKind(serviceName?: string): ServiceKind {
@@ -408,14 +422,15 @@ function detectServiceKind(serviceName?: string): ServiceKind {
   return 'default';
 }
 
-function serviceMeta(s: Service): ServiceCardMeta {
+/** Icon and second line of a service card, guessed from the service name. */
+function serviceMeta(s: Service, tr: Translate): ServiceCardMeta {
   const kind = detectServiceKind(s.service_name);
-  if (kind === 'barber') return { icon: '💈', subtitle: 'จองตามเวลาที่เลือกเอง' };
-  if (kind === 'nail') return { icon: '💅', subtitle: 'เวลาบริการยืดหยุ่น' };
-  if (kind === 'clinic') return { icon: '🩺', subtitle: 'จองตามเวลาที่นัดหมาย' };
-  if (kind === 'buffet') return { icon: '🍽️', subtitle: s.service_name.toLowerCase().includes('walk') ? 'Walk-in' : 'รับจำนวนตามรอบ' };
-  if (kind === 'meeting') return { icon: '🏢', subtitle: 'จองรายชั่วโมง/ครึ่งวัน' };
-  return { icon: '📌', subtitle: 'เลือกบริการที่ต้องการ' };
+  if (kind === 'barber') return { icon: '💈', subtitle: tr('svc_sub_barber') };
+  if (kind === 'nail') return { icon: '💅', subtitle: tr('svc_sub_nail') };
+  if (kind === 'clinic') return { icon: '🩺', subtitle: tr('svc_sub_clinic') };
+  if (kind === 'buffet') return { icon: '🍽️', subtitle: s.service_name.toLowerCase().includes('walk') ? 'Walk-in' : tr('svc_sub_buffet') };
+  if (kind === 'meeting') return { icon: '🏢', subtitle: tr('svc_sub_meeting') };
+  return { icon: '📌', subtitle: tr('svc_sub_default') };
 }
 
 /**
@@ -424,22 +439,41 @@ function serviceMeta(s: Service): ServiceCardMeta {
  * shops that never set a meaningful type.
  */
 /** "ชั้น 2 • โซน Outdoor" — where the resource is, or '' when the shop left both blank. */
-function resourceLocationText(r: Pick<Resource, 'floor' | 'zone'>): string {
-  return [r.floor ? `ชั้น ${r.floor}` : '', r.zone ? `โซน ${r.zone}` : ''].filter(Boolean).join(' • ');
+function resourceLocationText(r: Pick<Resource, 'floor' | 'zone'>, tr: Translate): string {
+  return [r.floor ? tr('floor', undefined, { v: r.floor }) : '', r.zone ? tr('zone', undefined, { v: r.zone }) : ''].filter(Boolean).join(' • ');
 }
 
-function resourcePickerLabel(resourceType?: string | null, serviceName?: string) {
-  if (resourceType) return `เลือก${resourceTypeLabel(resourceType)}`;
+/**
+ * Heading of the resource picker.
+ * @param typeWord Resource type as a word in the display language, '' when the resources have no type.
+ * @param serviceName Fallback hint when there is no type.
+ * @param tr Translator of the `liff` namespace.
+ */
+function resourcePickerLabel(typeWord: string, serviceName: string | undefined, tr: Translate) {
+  if (typeWord) return tr('pick_type', undefined, { type: typeWord });
   const kind = detectServiceKind(serviceName);
-  if (kind === 'barber' || kind === 'nail') return 'เลือกช่าง';
-  if (kind === 'meeting') return 'เลือกห้อง';
-  if (kind === 'buffet') return 'เลือกโต๊ะ';
-  return 'เลือกผู้ให้บริการ';
+  if (kind === 'barber' || kind === 'nail') return tr('pick_stylist');
+  if (kind === 'meeting') return tr('pick_room');
+  if (kind === 'buffet') return tr('pick_table');
+  return tr('pick_provider');
 }
 
 export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey: string; initialTab?: LiffEntry }) {
   const { push } = useToast();
   const theme = useTheme();
+  const { t: tr, lang, applyDeviceLang } = useTranslation('liff');
+  // Effects and async flows read the translator through refs: putting `tr` in
+  // their dependency lists would re-run LIFF init each time the texts reload.
+  const trRef = useRef(tr);
+  trRef.current = tr;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  /** Baht amount in the display language. */
+  const money = (amount: number) => formatMoney(amount, lang);
+  /** Resource type label in the display language ("สนาม" / "Court"). */
+  const typeLabel = (type?: string | null) => resourceTypeLabel(type, lang);
+  /** The same label as a word inside a sentence (lower case in English). */
+  const typeWord = (type?: string | null) => (lang === 'en' ? typeLabel(type).toLowerCase() : typeLabel(type));
 
   const [shop, setShop] = useState<ShopMeta | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -596,11 +630,11 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     memberStatus === 'checking' || memberStatus === 'error'
       ? ''
       : memberStatus !== 'ready'
-        ? 'กำลังตรวจสอบสมาชิกของร้าน กรุณารอสักครู่'
+        ? tr('member_checking_wait')
         : !customerName.trim()
-          ? 'กรุณากรอกชื่อผู้จอง'
+          ? tr('need_name')
           : !isCompleteThaiPhone(customerPhone)
-            ? 'กรุณากรอกเบอร์โทร 10 หลัก'
+            ? tr('need_phone')
             : '';
   const nextBlocked = memberStatus !== 'ready' || Boolean(nextBlockedReason);
 
@@ -641,13 +675,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         // Sent only on save: '' means the customer cleared it on purpose.
         nickname: opts?.mode === 'update' ? customerNickname : undefined,
         mode: opts?.mode ?? 'view',
+        // Language this customer reads: LINE cards from the shop follow it.
+        language: langRef.current,
       }),
     });
     const json = await res.json().catch(() => ({}));
     setAccountLoading(false);
     if (!res.ok) {
-      meErrorRef.current = `${json.error ?? 'โหลดข้อมูลสมาชิกไม่สำเร็จ'} (รหัส ${res.status})`;
-      push(json.error ?? 'โหลดข้อมูลสมาชิกไม่สำเร็จ', 'error');
+      const message = json.error ?? trRef.current('member_load_failed');
+      meErrorRef.current = trRef.current('error_with_status', undefined, { message, status: res.status });
+      push(message, 'error');
       return null;
     }
     meErrorRef.current = '';
@@ -680,7 +717,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         const res = await fetch(`/api/public/shop/${encodeURIComponent(shopKey)}/meta`, { cache: 'no-store' });
         const json = await res.json();
         if (!res.ok) {
-          const msg = json.error ?? 'โหลดข้อมูลร้านไม่สำเร็จ';
+          const msg = json.error ?? trRef.current('shop_load_failed');
           setShopMetaError(msg);
           return push(msg, 'error');
         }
@@ -696,7 +733,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Network error';
         setShopMetaError(msg);
-        push(`โหลดข้อมูลร้านไม่สำเร็จ: ${msg}`, 'error');
+        push(trRef.current('shop_load_failed_reason', undefined, { reason: msg }), 'error');
       }
     })();
   }, [shopKey, push]);
@@ -711,17 +748,17 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         const liffCandidates = getLiffCandidates(shop.liff_id, shop.liff_id_login_shop, initialTab);
         setResolvedLiffId(liffCandidates[0] ?? '');
         if (!liffCandidates.length) {
-          push('LIFF ID ไม่ถูกต้องหรือยังไม่ได้ตั้งค่าในร้าน/ENV', 'error');
+          push(trRef.current('liff_id_invalid'), 'error');
           setMemberStatus('error');
-          setMemberError('LIFF ID ไม่ถูกต้องหรือยังไม่ได้ตั้งค่าในร้าน/ENV');
+          setMemberError(trRef.current('liff_id_invalid'));
           return;
         }
 
         const liff = await ensureLiffLoaded();
         if (!liff) {
-          push('โหลด LIFF SDK ไม่สำเร็จ', 'error');
+          push(trRef.current('liff_sdk_failed'), 'error');
           setMemberStatus('error');
-          setMemberError('โหลด LIFF SDK ไม่สำเร็จ');
+          setMemberError(trRef.current('liff_sdk_failed'));
           return;
         }
 
@@ -743,11 +780,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         }
         if (!activeLiffId) throw (lastInitError ?? new Error('invalid liff id'));
 
+        // Follow the LINE app's language unless the customer picked one here before.
+        try {
+          applyDeviceLang([liff.getAppLanguage?.(), liff.getLanguage?.()]);
+        } catch { /* older LIFF SDK: keep the language the server chose */ }
+
         if (!liff.isLoggedIn()) {
           const openUrl = buildLiffOpenUrl(activeLiffId, shopKey, initialTab, readLinkedBookingId(window.location.search));
           setLiffOpenUrl(openUrl);
           setMemberStatus('error');
-          setMemberError('กรุณาเปิดหน้านี้ผ่าน LINE LIFF');
+          setMemberError(trRef.current('open_in_line_required'));
           if (typeof window !== 'undefined' && liff.isInClient?.()) {
             liff.login();
           } else if (typeof window !== 'undefined') {
@@ -777,7 +819,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         const me = await loadMe({ profile });
         if (!me) {
           setMemberStatus('error');
-          setMemberError(meErrorRef.current ? `ตรวจสอบสมาชิกไม่สำเร็จ: ${meErrorRef.current}` : 'ตรวจสอบสมาชิกไม่สำเร็จ');
+          setMemberError(meErrorRef.current ? trRef.current('member_failed_reason', undefined, { reason: meErrorRef.current }) : trRef.current('member_failed'));
           return;
         }
 
@@ -785,7 +827,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         // wins, then the name they saved with the shop, then the LINE name.
         // Phone and nickname are prefilled by loadMe under the same rule.
         setCustomerName((prev) => (prev.trim() ? prev : me.customer?.full_name || profile.displayName));
-        if (me.was_registered) push('สมัครสมาชิกกับร้านสำเร็จแล้ว กรุณายืนยันข้อมูลก่อนจองคิว', 'success');
+        if (me.was_registered) push(trRef.current('member_registered'), 'success');
 
         // Arrived from a payment Flex button ("อัปโหลดสลิป"): open that queue's
         // payment panel straight away — only when it is the caller's own queue
@@ -847,11 +889,11 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     try {
       // Busy (429/503) waits and retries here — a page refresh would cost more.
       const { res, json } = await fetchJsonWithBusyRetry(url, undefined, {
-        onWait: (seconds) => setSlotHint(`มีผู้ใช้งานจำนวนมาก กำลังลองใหม่ใน ${seconds} วินาที ไม่ต้องรีเฟรช`),
+        onWait: (seconds) => setSlotHint(tr('slots_busy_retry', undefined, { seconds })),
       });
       setLoading(false);
       if (!res.ok) {
-        const msg = typeof json.error === 'string' ? json.error : 'โหลดคิวว่างไม่สำเร็จ';
+        const msg = typeof json.error === 'string' ? json.error : tr('slots_load_failed');
         // Opened a moment early (device clock ahead): the countdown takes over.
         if (json.code === NOT_RELEASED_CODE) {
           setSlots([]);
@@ -870,12 +912,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       // A day where every slot is full still renders the grid (all greyed);
       // the "คิวเต็ม" alert from slotMeta carries the message, not a hint.
       if (nextSlots.length === 0 && nextMeta.reason === 'ok') {
-        setSlotHint(nextMeta.hint || 'ไม่พบเวลาว่างในวันที่เลือก');
+        setSlotHint(tr('slots_none'));
       }
     } catch {
       setLoading(false);
       setSlots([]);
-      setSlotHint('โหลดคิวว่างไม่สำเร็จ กรุณาลองใหม่');
+      setSlotHint(tr('slots_load_failed_retry'));
       setSlotMeta({ reason: 'full' });
     }
   }
@@ -1072,7 +1114,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   /** Money still to pay after credit, used to decide whether to show the method picker. */
   const effectivePrice = Math.max(0, Math.round((orderPrice - creditApplied) * 100) / 100);
   /** "08:00 500 · 09:00 450 (ต่อเนื่อง −50)" when a rule or discount changed the price. */
-  const priceSummary = quoteSummaryLabel(priceQuote);
+  const priceSummary = quoteSummaryLabel(priceQuote, tr('consecutive'));
 
   /** Bank apps behind the Omise Mobile Banking card; the first is the default when the card is chosen. */
   const mobileBanks = useMemo(() => shopPayment?.mobile_banking_banks ?? [], [shopPayment]);
@@ -1090,19 +1132,19 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       if (m === 'bank_deeplink') {
         if (!isMobileLike) continue;
         for (const bank of shopPayment?.deeplink_banks ?? []) {
-          options.push({ key: `deeplink:${bank.provider}`, method: m, bank: bank.provider, label: `จ่ายผ่านแอป ${bank.display_name}` });
+          options.push({ key: `deeplink:${bank.provider}`, method: m, bank: bank.provider, label: tr('pay_bank_app_named', undefined, { bank: bank.display_name }) });
         }
       } else if (m === 'omise_mobile_banking') {
         if (!isMobileLike || mobileBanks.length === 0 || !isMobileBankingAmountOk(effectivePrice)) continue;
-        options.push({ key: m, method: m, label: 'จ่ายผ่านแอปธนาคาร' });
+        options.push({ key: m, method: m, label: tr('pay_bank_app') });
       } else if (m === 'bank_transfer') {
-        options.push({ key: m, method: m, label: 'โอนเงิน + แนบสลิป' });
+        options.push({ key: m, method: m, label: tr('pay_transfer') });
       } else {
-        options.push({ key: m, method: m, label: 'สแกน QR ชำระอัตโนมัติ' });
+        options.push({ key: m, method: m, label: tr('pay_qr') });
       }
     }
     return options;
-  }, [shopPayment, isMobileLike, mobileBanks, effectivePrice]);
+  }, [shopPayment, isMobileLike, mobileBanks, effectivePrice, tr]);
   const showMethodPicker = effectivePrice > 0 && paymentOptions.length > 1;
   /**
    * Cancellation terms for the order being built — only when the shop has a
@@ -1119,6 +1161,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       nowMs: Date.now(),
       kind,
       multi: pickedTimes.length > 1,
+      lang,
     });
   })();
   const chosenOptionKey = chosenMethod === 'bank_deeplink' ? `deeplink:${chosenBank}` : chosenMethod;
@@ -1198,12 +1241,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       }, {
         // `busy` 409 = this same press is still being saved (an earlier retry).
         retryCodes: ['busy'],
-        onWait: (seconds) => push(`มีผู้จองพร้อมกันจำนวนมาก กำลังลองใหม่ใน ${seconds} วินาที ไม่ต้องรีเฟรช`, 'info'),
+        onWait: (seconds) => push(tr('book_busy_retry', undefined, { seconds }), 'info'),
       }));
     } catch {
       setLoading(false);
       setSubmitting(false);
-      return push('เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+      return push(tr('connection_failed'), 'error');
     }
     setLoading(false);
     setSubmitting(false);
@@ -1234,16 +1277,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       }
       // Credit was spent on another device meanwhile — refresh the balance.
       if (typeof json.code === 'string' && json.code.startsWith('credit_')) void loadMe();
-      return push(json.error ?? 'จองคิวไม่สำเร็จ', 'error');
+      return push(json.error ?? tr('book_failed'), 'error');
     }
     if (json.data?.credit) {
       const used = Number(json.data.credit.used ?? 0);
       const left = Math.max(0, Number(json.data.credit.balance ?? 0));
-      push(`ใช้เครดิต ${used.toLocaleString('th-TH')} บาท เหลือ ${left.toLocaleString('th-TH')} บาท`, 'success');
+      push(tr('credit_used', undefined, { used: money(used), left: money(left) }), 'success');
       setCreditBalance(left);
     }
     if (json.data?.package) {
-      push(`ตัดแพ็กเกจ ${formatPackageMinutes(Number(json.data.package.minutes))} เหลือ ${formatPackageMinutes(Number(json.data.package.remaining_minutes ?? 0))}`, 'success');
+      push(tr('package_used', undefined, { used: formatPackageMinutes(Number(json.data.package.minutes), lang), left: formatPackageMinutes(Number(json.data.package.remaining_minutes ?? 0), lang) }), 'success');
       setPackageId('');
       void packages.reload();
     }
@@ -1257,8 +1300,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     if (chosenMethod && !paymentMethod && effectivePrice > 0) {
       push(
         chosenMethod === 'omise_mobile_banking'
-          ? 'จองคิวแล้ว แต่เปิดชำระผ่านธนาคารนี้ไม่สำเร็จ ดูคิวของฉันเพื่อเลือกธนาคารอื่น'
-          : 'จองคิวแล้ว แต่ตั้งค่าการชำระเงินไม่สำเร็จ กรุณาติดต่อร้าน',
+          ? tr('booked_bank_failed')
+          : tr('booked_payment_failed'),
         'error',
       );
     }
@@ -1319,7 +1362,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           service: json.data?.service_name ?? selectedService?.service_name ?? '',
           dateLabel: formatDateDMY(json.data?.booking_date ?? date),
           time: json.data?.booking_time ?? selectedTime,
-        });
+        }, langRef.current);
         await echoLiff.sendMessages!([{ type: 'text', text }]);
         echoSent = true;
       } catch {
@@ -1336,7 +1379,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       });
     }
 
-    push(result.awaiting_payment ? 'จองคิวแล้ว กรุณาชำระเงินเพื่อยืนยันคิว' : result.status === 'pending_approval' ? 'ส่งคำขอจองแล้ว รอร้านยืนยัน' : 'จองคิวสำเร็จ');
+    push(result.awaiting_payment ? tr('toast_booked_pay') : result.status === 'pending_approval' ? tr('toast_requested') : tr('toast_booked'));
     void loadMe();
     // Never auto-close while a payment panel is on screen — it would close the
     // only place the customer can upload their slip or reopen the bank app.
@@ -1362,16 +1405,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       {waitingForRelease ? (
         <Stack spacing={0.5}>
           <Typography variant="subtitle2" fontWeight={700}>
-            เปิดให้จอง {formatDateDMY(isoToBangkokLocalDate(releaseAt))} เวลา {bangkokTimeOf(releaseAt)} น.
+            {tr('release_at', undefined, { date: formatDateDMY(isoToBangkokLocalDate(releaseAt)), time: bangkokTimeOf(releaseAt) })}
           </Typography>
           <Typography variant="h5" fontWeight={800} sx={{ fontVariantNumeric: 'tabular-nums' }}>
-            {countdown.days > 0 ? `${countdown.days} วัน ` : ''}
+            {countdown.days > 0 ? tr('release_days', undefined, { n: countdown.days }) : ''}
             {String(countdown.hours).padStart(2, '0')}:{String(countdown.minutes).padStart(2, '0')}:{String(countdown.seconds).padStart(2, '0')}
           </Typography>
-          <Typography variant="caption">ไม่ต้องกดรีเฟรช เมื่อถึงเวลาหน้านี้จะเปิดให้เลือกคิวเอง</Typography>
+          <Typography variant="caption">{tr('release_no_refresh')}</Typography>
         </Stack>
       ) : (
-        'กำลังเปิดให้จอง…'
+        tr('release_opening')
       )}
     </Alert>
   ) : null;
@@ -1394,7 +1437,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       return;
     }
     const next = toggleSlotPick(pickedTimes, time, MAX_SLOTS_PER_ORDER);
-    if (next.limitHit) push(`เลือกได้สูงสุด ${MAX_SLOTS_PER_ORDER} ช่องต่อการจอง`, 'error');
+    if (next.limitHit) push(tr('multi_limit', undefined, { max: MAX_SLOTS_PER_ORDER }), 'error');
     setSelectedTime(next.picks[0] ?? '');
     setExtraTimes(next.picks.slice(1));
   }
@@ -1420,22 +1463,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     [filteredResources, galleryResourceId],
   );
   const resourceType = selectedResource?.resource_type || filteredResources[0]?.resource_type;
-  const pickerLabel = useMemo(
-    () => resourcePickerLabel(resourceType, selectedService?.service_name),
-    [resourceType, selectedService?.service_name],
-  );
+  const pickerLabel = resourcePickerLabel(resourceType ? typeWord(resourceType) : '', selectedService?.service_name, tr);
   /** Label for a booking's assigned resource, resolved from the shop's resource list. */
   const bookingResourceLabel = (bookingResourceId?: string | null) =>
-    resourceTypeLabel(resources.find((r) => r.id === bookingResourceId)?.resource_type);
+    typeLabel(resources.find((r) => r.id === bookingResourceId)?.resource_type);
   // Shop switch: no "ไม่ระบุ" option, the customer must pick one. Only when
   // this service has something to pick — otherwise the step is not shown.
   const resourceChoiceRequired = Boolean(shop?.require_resource_choice) && filteredResources.length > 0;
   const resourceMissingReason =
-    resourceChoiceRequired && !selectedResource ? resourceRequiredMessage(resourceTypeLabel(resourceType)) : '';
-  const skipResourceLabel = useMemo(
-    () => (resourceType ? `ไม่ระบุ${resourceTypeLabel(resourceType)}` : 'ไม่ระบุผู้ให้บริการ'),
-    [resourceType],
-  );
+    resourceChoiceRequired && !selectedResource ? resourceRequiredMessage(typeWord(resourceType), lang) : '';
+  const skipResourceLabel = resourceType ? tr('skip_type', undefined, { type: typeWord(resourceType) }) : tr('skip_provider');
 
   // Picking a resource is optional — never auto-select one, or a customer who
   // just wants a time slot silently books a specific trainer.
@@ -1455,8 +1492,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     const policyHours = shop?.cancel_policy ? shop.cancel_policy.cutoff_hours : null;
     const ok = window.confirm(
       policyHours === null
-        ? 'ยืนยันยกเลิกคิวนี้?'
-        : `ยืนยันยกเลิกคิวนี้?\n\nคิวที่จ่ายแล้ว: ยกเลิกก่อนถึงคิว ${policyHours} ชม. ได้เครดิตหรือนาทีแพ็กเกจคืน ช้ากว่านั้นไม่ได้คืน`,
+        ? tr('cancel_confirm')
+        : tr('cancel_confirm_policy', undefined, { hours: policyHours }),
     );
     if (!ok) return;
     const send = (acceptForfeit: boolean) =>
@@ -1476,30 +1513,30 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       res = await send(false);
       json = await res.json();
       if (res.status === 409 && json.code === CANCEL_LATE_CODE) {
-        const warning = typeof json.error === 'string' ? json.error : 'เลยเวลายกเลิกแล้ว ยกเลิกตอนนี้จะไม่ได้คืน';
-        if (!window.confirm(`${warning}\n\nยังต้องการยกเลิกคิวนี้?`)) return;
+        const warning = typeof json.error === 'string' ? json.error : tr('cancel_late_default');
+        if (!window.confirm(tr('cancel_late_confirm', undefined, { warning }))) return;
         res = await send(true);
         json = await res.json();
       }
     } catch {
-      return push('เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+      return push(tr('connection_failed'), 'error');
     }
-    if (!res.ok) return push(typeof json.error === 'string' ? json.error : 'ยกเลิกคิวไม่สำเร็จ', 'error');
+    if (!res.ok) return push(typeof json.error === 'string' ? json.error : tr('cancel_failed'), 'error');
     const payment = (json as { payment?: { queue_number?: string; amount?: number } | null }).payment;
     const cancel = (json as { cancel?: { outcome?: string; credit_granted?: number; credit_pending?: number; minutes_refunded?: number } }).cancel;
-    const gave = cancel?.credit_granted
-      ? ` · ได้เครดิต ${Number(cancel.credit_granted).toLocaleString('th-TH')} บาท`
+    const cancelledText = cancel?.credit_granted
+      ? tr('cancelled_credit', undefined, { amount: money(Number(cancel.credit_granted)) })
       : cancel?.credit_pending
-        ? ` · เครดิต ${Number(cancel.credit_pending).toLocaleString('th-TH')} บาท จะเข้าเมื่อร้านตรวจสลิปผ่าน`
+        ? tr('cancelled_credit_pending', undefined, { amount: money(Number(cancel.credit_pending)) })
         : cancel?.minutes_refunded
-          ? ` · คืน ${formatPackageMinutes(Number(cancel.minutes_refunded))} เข้าแพ็กเกจ`
+          ? tr('cancelled_minutes', undefined, { minutes: formatPackageMinutes(Number(cancel.minutes_refunded), lang) })
           : cancel?.outcome === 'forfeit'
-            ? ' · ไม่มีเครดิตหรือนาทีคืน'
-            : '';
+            ? tr('cancelled_forfeit')
+            : tr('cancelled');
     push(
       payment?.amount
-        ? `ยกเลิกคิวแล้ว · ยอดชำระคิว ${payment.queue_number ?? ''} เปลี่ยนเป็น ${Number(payment.amount).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท`
-        : `ยกเลิกคิวแล้ว${gave}`,
+        ? tr('cancelled_repriced', undefined, { queue: payment.queue_number ?? '', amount: money(Number(payment.amount)) })
+        : cancelledText,
     );
     if (cancel?.minutes_refunded) void packages.reload();
     void loadMe();
@@ -1513,8 +1550,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       body: JSON.stringify({ line_user_id: lineUserId, id_token: currentIdToken() || undefined, booking_id: bookingId }),
     });
     const json = await res.json();
-    if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
-    push('รับทราบแล้ว ขอบคุณค่ะ');
+    if (!res.ok) return push(json.error ?? tr('save_failed'), 'error');
+    push(tr('acknowledged'));
     void loadMe();
   }
 
@@ -1529,8 +1566,8 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         body: JSON.stringify({ line_user_id: lineUserId, id_token: currentIdToken() || undefined, booking_id: bookingId }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return push(json.error ?? 'เช็คอินไม่สำเร็จ', 'error');
-      push(json.data?.already ? 'เช็คอินไว้แล้วค่ะ' : 'เช็คอินแล้ว ร้านจะเรียกคิวคุณเร็ว ๆ นี้');
+      if (!res.ok) return push(json.error ?? tr('checkin_failed'), 'error');
+      push(json.data?.already ? tr('checkin_already') : tr('checkin_done'));
       void loadMe();
     } finally {
       setCheckingIn('');
@@ -1554,7 +1591,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     setTab('account');
   }
 
-  const shellProps = { shopName: shop?.name, branchName: selectedBranch?.branch_name };
+  const shellProps = { shopName: shop?.name, branchName: selectedBranch?.branch_name, langSwitch: true };
   // Full slots are excluded so a day with one open slot left still compares
   // against the open ones, not against zero.
   const maxSlotCapacity = slots.reduce((max, s) => (!s.is_past && s.remaining_capacity > 0 ? Math.max(max, s.remaining_capacity) : max), 0);
@@ -1563,21 +1600,26 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     const awaitingApproval = bookingResult?.status === 'pending_approval';
     const awaitingPayment = bookingResult?.awaiting_payment === true;
     const summaryRows = [
-      { label: 'บริการ', value: selectedService?.service_name ?? '-' },
-      { label: 'วันที่', value: formatDateDMY(date) },
-      { label: 'เวลา', value: pickedTimes.length > 1 ? `${pickedTimes.join(', ')} น. (${pickedTimes.length} คิว)` : `${selectedTime} น.` },
-      { label: 'สาขา', value: selectedBranch?.branch_name ?? '-' },
+      { label: tr('service'), value: selectedService?.service_name ?? '-' },
+      { label: tr('date'), value: formatDateDMY(date) },
+      {
+        label: tr('time'),
+        value: pickedTimes.length > 1
+          ? tr('time_values_queues', undefined, { times: pickedTimes.join(', '), n: pickedTimes.length })
+          : tr('time_value', undefined, { time: selectedTime }),
+      },
+      { label: tr('branch'), value: selectedBranch?.branch_name ?? '-' },
       ...(filteredResources.length > 0
         ? [{
-            label: resourceTypeLabel(resourceType),
+            label: typeLabel(resourceType),
             value: selectedResource
               ? resourceDisplayName(selectedResource)
-              : 'ทางร้านจัดให้ตามคิว',
+              : tr('shop_assigns'),
           }]
         : []),
     ];
     return (
-      <LiffShell {...shellProps} title={awaitingPayment ? 'รอชำระเงิน' : awaitingApproval ? 'รอร้านยืนยัน' : 'จองคิวสำเร็จ'}>
+      <LiffShell {...shellProps} title={awaitingPayment ? tr('title_await_payment') : awaitingApproval ? tr('title_await_approval') : tr('title_success')}>
         <Card>
           <Stack alignItems="center" sx={{ px: 2, pt: 2.75, pb: 2.25, textAlign: 'center' }}>
             <Box
@@ -1595,7 +1637,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               {awaitingApproval ? <HourglassTopRoundedIcon sx={{ fontSize: 30 }} /> : <CheckRoundedIcon sx={{ fontSize: 30 }} />}
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, letterSpacing: '0.02em' }}>
-              เลขคิวของคุณ
+              {tr('your_queue_number')}
             </Typography>
             <Typography
               variant="h3"
@@ -1603,24 +1645,24 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             >
               {queueNo}
             </Typography>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{awaitingPayment ? 'จองคิวแล้ว รอชำระเงิน' : awaitingApproval ? 'ส่งคำขอจองแล้ว' : 'จองคิวสำเร็จ'}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{awaitingPayment ? tr('head_await_payment') : awaitingApproval ? tr('head_requested') : tr('title_success')}</Typography>
           </Stack>
           <Divider />
           <Stack spacing={1.25} sx={{ p: 1.75 }}>
             <KeyValueList rows={summaryRows} />
             {shop?.line_delivery_paused ? (
-              <Alert severity="info">ร้านส่งข้อความ LINE ไม่ได้ชั่วคราว — ดูสถานะคิวและชำระเงินที่หน้านี้ หรือกด &quot;เช็คคิว&quot; ในเมนูได้ตลอด</Alert>
+              <Alert severity="info">{tr('line_paused_success')}</Alert>
             ) : null}
             {awaitingPayment ? (
-              <Alert severity="warning">คิวจะได้รับการยืนยันเมื่อชำระเงินเรียบร้อย หากไม่ชำระภายในเวลาที่กำหนด ระบบจะยกเลิกคิวให้อัตโนมัติ</Alert>
+              <Alert severity="warning">{tr('note_await_payment')}</Alert>
             ) : awaitingApproval ? (
-              <Alert severity="warning">คิวนี้รอร้านตรวจสอบและยืนยัน ร้านจะแจ้งผลผ่าน LINE อีกครั้ง</Alert>
+              <Alert severity="warning">{tr('note_await_approval')}</Alert>
             ) : (
-              <Typography variant="caption" color="text.secondary">กรุณามาก่อนเวลาประมาณ 10 นาที</Typography>
+              <Typography variant="caption" color="text.secondary">{tr('note_come_early')}</Typography>
             )}
             {bookingResult?.cancel_notice ? (
               <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
-                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>การยกเลิก</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>{tr('cancellation')}</Typography>
                 <Typography variant="caption">{bookingResult.cancel_notice}</Typography>
               </Alert>
             ) : null}
@@ -1640,12 +1682,12 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         <Stack spacing={1}>
           {orderAtBooking.canOrder ? (
             <Button variant="contained" color="warning" size="large" fullWidth onClick={() => setOrderAtBooking({ canOrder: true, open: true })}>
-              {fnbOptions.payEnabled ? 'สั่งอาหารล่วงหน้าและชำระเงิน' : 'สั่งอาหารล่วงหน้า'}
+              {fnbOptions.payEnabled ? tr('preorder_pay') : tr('preorder')}
             </Button>
           ) : null}
-          <Button variant={orderAtBooking.canOrder ? 'outlined' : 'contained'} size="large" fullWidth onClick={goToMyQueues}>ดูคิวของฉัน</Button>
-          <Button variant="outlined" size="large" fullWidth onClick={() => { setQueueNo(''); setBookingResult(null); setOrderAtBooking({ canOrder: false, open: false }); }}>จองคิวอีกครั้ง</Button>
-          <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={() => void closeLiffOrBack()}>ปิดหน้าต่าง</Button>
+          <Button variant={orderAtBooking.canOrder ? 'outlined' : 'contained'} size="large" fullWidth onClick={goToMyQueues}>{tr('view_my_queues')}</Button>
+          <Button variant="outlined" size="large" fullWidth onClick={() => { setQueueNo(''); setBookingResult(null); setOrderAtBooking({ canOrder: false, open: false }); }}>{tr('book_again')}</Button>
+          <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={() => void closeLiffOrBack()}>{tr('close_window')}</Button>
         </Stack>
         {orderAtBooking.canOrder && orderAtBooking.open && bookingResult?.booking_id && lineUserId ? (
           <LiffFnbOrderSheet
@@ -1653,7 +1695,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             onClose={() => setOrderAtBooking({ canOrder: true, open: false })}
             shopKey={shopKey}
             bookingId={bookingResult.booking_id}
-            placeLabel={selectedResource ? resourceDisplayName(selectedResource) : bookingResult.queue_number || 'ที่นั่งของคุณ'}
+            placeLabel={selectedResource ? resourceDisplayName(selectedResource) : bookingResult.queue_number || tr('your_seat')}
             lineUserId={lineUserId}
             getIdToken={currentIdToken}
             photoMenu={fnbOptions.photoMenu}
@@ -1673,10 +1715,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   // Reload landed here with an unfinished transfer — reopen the payment panel.
   if (resumeBooking && lineUserId) {
     return (
-      <LiffShell {...shellProps} title="ชำระเงินต่อ">
+      <LiffShell {...shellProps} title={tr('title_resume_payment')}>
         <Alert severity="warning">
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>ยังชำระเงินไม่เสร็จ</Typography>
-          <Typography variant="caption">เลขคิว {resumeBooking.queue_number}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{tr('payment_unfinished')}</Typography>
+          <Typography variant="caption">{tr('queue_number_is', undefined, { n: resumeBooking.queue_number })}</Typography>
         </Alert>
         <LiffPaymentPanel
           shopKey={shopKey}
@@ -1685,7 +1727,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           idToken={liffIdToken}
           onPaid={clearPendingPayment}
         />
-        <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={clearPendingPayment}>ข้ามไปก่อน</Button>
+        <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={clearPendingPayment}>{tr('skip_for_now')}</Button>
       </LiffShell>
     );
   }
@@ -1693,18 +1735,18 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   const memberBlock =
     memberStatus === 'checking' ? (
       <Alert severity="info" icon={<CircularProgress size={16} color="inherit" />}>
-        กำลังตรวจสอบสมาชิกของร้าน...
+        {tr('member_checking')}
       </Alert>
     ) : memberStatus === 'error' ? (
       <Alert severity="error">
         <Stack spacing={1} alignItems="flex-start">
-          <span>{memberError || 'ตรวจสอบสมาชิกไม่สำเร็จ'}</span>
+          <span>{memberError || tr('member_failed')}</span>
           {resolvedLiffId ? (
             <Typography variant="caption" sx={{ fontFamily: 'ui-monospace, monospace' }}>LIFF ID: {resolvedLiffId}</Typography>
           ) : null}
           <Stack direction="row" spacing={1}>
-            {liffOpenUrl ? <Button size="small" variant="outlined" color="inherit" href={liffOpenUrl}>เปิดผ่าน LINE</Button> : null}
-            <Button size="small" variant="contained" color="error" onClick={retryMemberCheck}>ลองใหม่</Button>
+            {liffOpenUrl ? <Button size="small" variant="outlined" color="inherit" href={liffOpenUrl}>{tr('open_in_line')}</Button> : null}
+            <Button size="small" variant="contained" color="error" onClick={retryMemberCheck}>{tr('retry')}</Button>
           </Stack>
         </Stack>
       </Alert>
@@ -1722,16 +1764,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     const checkInToday = upcoming.filter(
       (b) => Boolean(todayIso) && checkInEligibility({ status: b.status, booking_date: b.booking_date }, todayIso).ok,
     );
-    const placeOf = (b: MyBooking) => b.resource_name || b.queue_number || 'ที่นั่งของคุณ';
+    const placeOf = (b: MyBooking) => b.resource_name || b.queue_number || tr('your_seat');
     const myQueuesButton = (
       <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} href={`/liff/${encodeURIComponent(shopKey)}/member`}>
-        ดูคิวของฉัน
+        {tr('view_my_queues')}
       </Button>
     );
 
     return (
-      <LiffShell {...shellProps} title={isMenuPage && !active ? 'เมนูอาหาร' : 'สั่งอาหาร / เครื่องดื่ม'}>
-        {shopMetaError ? <Alert severity="error">โหลดข้อมูลร้านไม่สำเร็จ: {shopMetaError}</Alert> : null}
+      <LiffShell {...shellProps} title={isMenuPage && !active ? tr('title_menu') : tr('title_order')}>
+        {shopMetaError ? <Alert severity="error">{tr('shop_load_failed_reason', undefined, { reason: shopMetaError })}</Alert> : null}
         {isMenuPage && !shop && !shopMetaError ? (
           <LiffSkeleton rows={4} />
         ) : isMenuPage && fnbOn && !(memberStatus === 'ready' && (active || entry.kind === 'choose')) ? (
@@ -1739,7 +1781,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           // member check is still running) — the menu is shown to look at.
           <Stack spacing={1.5} sx={{ pb: 11 }}>
             {memberStatus === 'ready' && upcoming.length > 0 ? (
-              <Alert severity="info">{orderEntryMessage(entry)}</Alert>
+              <Alert severity="info">{orderEntryMessage(entry, lang)}</Alert>
             ) : null}
             {memberStatus === 'ready'
               ? checkInToday.map((b) => (
@@ -1753,7 +1795,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     onClick={() => void checkIn(b.id)}
                     sx={{ minHeight: 52 }}
                   >
-                    {checkingIn === b.id ? 'กำลังเช็คอิน…' : `ฉันมาถึงแล้ว · คิว ${b.queue_number}`}
+                    {checkingIn === b.id ? tr('checking_in') : tr('arrived_queue', undefined, { n: b.queue_number })}
                   </Button>
                 ))
               : null}
@@ -1774,13 +1816,13 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             >
               {memberStatus === 'ready' && upcoming.length > 0 ? (
                 <Button variant="contained" size="large" fullWidth href={`/liff/${encodeURIComponent(shopKey)}/member`} sx={{ minHeight: 52 }}>
-                  ดูคิวของฉัน
+                  {tr('view_my_queues')}
                 </Button>
               ) : (
                 <Button variant="contained" size="large" fullWidth href={`/liff/${encodeURIComponent(shopKey)}`} sx={{ minHeight: 52, flexDirection: 'column', lineHeight: 1.25 }}>
-                  <span>จองโต๊ะเพื่อสั่งอาหาร</span>
+                  <span>{tr('book_table_to_order')}</span>
                   <Typography component="span" variant="caption">
-                    {fnbOptions.preorderEnabled ? 'จองแล้วสั่งล่วงหน้าได้ทันที' : 'จองแล้วสั่งได้เมื่อเช็คอินที่ร้าน'}
+                    {fnbOptions.preorderEnabled ? tr('order_after_booking') : tr('order_after_checkin')}
                   </Typography>
                 </Button>
               )}
@@ -1792,7 +1834,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           <Stack spacing={1}>
             {orderable.length > 1 ? (
               <Button variant="text" size="small" sx={{ alignSelf: 'flex-start' }} onClick={() => setOrderingFor('')}>
-                เปลี่ยนคิว ({active.queue_number})
+                {tr('change_queue', undefined, { n: active.queue_number })}
               </Button>
             ) : null}
             <LiffFnbOrderSheet
@@ -1810,7 +1852,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           </Stack>
         ) : entry.kind === 'choose' ? (
           <Stack spacing={1.25}>
-            <Alert severity="info">คุณมีหลายคิวที่ร้าน เลือกคิวที่ต้องการสั่งอาหาร</Alert>
+            <Alert severity="info">{tr('choose_queue_to_order')}</Alert>
             {orderable.map((b) => (
               <Button
                 key={b.id}
@@ -1827,7 +1869,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           </Stack>
         ) : (
           <Stack spacing={1.25}>
-            <Alert severity={entry.kind === 'disabled' ? 'info' : 'warning'}>{orderEntryMessage(entry)}</Alert>
+            <Alert severity={entry.kind === 'disabled' ? 'info' : 'warning'}>{orderEntryMessage(entry, lang)}</Alert>
             {entry.kind === 'none'
               ? checkInToday.map((b) => (
                   <Button
@@ -1840,7 +1882,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     onClick={() => void checkIn(b.id)}
                     sx={{ minHeight: 52 }}
                   >
-                    {checkingIn === b.id ? 'กำลังเช็คอิน…' : `ฉันมาถึงแล้ว · คิว ${b.queue_number}`}
+                    {checkingIn === b.id ? tr('checking_in') : tr('arrived_queue', undefined, { n: b.queue_number })}
                   </Button>
                 ))
               : null}
@@ -1853,7 +1895,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
   const nameField = (
     <TextField
-      label="ชื่อผู้จอง"
+      label={tr('field_name')}
       value={customerName}
       onChange={(e) => setCustomerName(e.target.value)}
       autoComplete="name"
@@ -1865,7 +1907,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   );
   const phoneField = (
     <TextField
-      label="เบอร์โทร"
+      label={tr('field_phone')}
       value={formatThaiPhone(customerPhone)}
       onChange={(e) => setCustomerPhone(normalizeThaiPhoneDigits(e.target.value))}
       placeholder="xxx-xxx-xxxxx"
@@ -1880,11 +1922,11 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
   const nicknameField = (
     <TextField
-      label="ชื่อเล่น (ไม่บังคับ)"
+      label={tr('field_nickname')}
       value={customerNickname}
       onChange={(e) => setCustomerNickname(e.target.value)}
       autoComplete="nickname"
-      helperText="ใช้เรียกคิวและแสดงบนจอคิว"
+      helperText={tr('field_nickname_help')}
       fullWidth
       slotProps={{
         htmlInput: { maxLength: NICKNAME_MAX },
@@ -1900,9 +1942,9 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
   const renderBookingCard = (b: MyBooking, opts: { active: boolean }) => {
     const resourceImage = bookingResourceImage(b.resource_id);
     const rows = [
-      { label: 'เวลา', value: `${formatDateDMY(b.booking_date)} • ${String(b.start_time).slice(0, 5)}` },
-      { label: 'สาขา', value: b.branches?.branch_name ?? '-' },
-      { label: 'บริการ', value: b.services?.service_name ?? '-' },
+      { label: tr('time'), value: `${formatDateDMY(b.booking_date)} • ${String(b.start_time).slice(0, 5)}` },
+      { label: tr('branch'), value: b.branches?.branch_name ?? '-' },
+      { label: tr('service'), value: b.services?.service_name ?? '-' },
       ...(b.resource_name ? [{ label: bookingResourceLabel(b.resource_id), value: b.resource_name }] : []),
     ];
     if (!opts.active) {
@@ -1935,7 +1977,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             fullWidth
             onClick={() => setResumeBooking({ booking_id: b.id, queue_number: b.queue_number, payment_method: 'bank_transfer' })}
           >
-            โอนเงินแล้ว? ส่งสลิปเพื่อขอคืนคิว
+            {tr('late_slip')}
           </Button>
         </Stack>
       );
@@ -1979,36 +2021,36 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         <KeyValueList rows={rows} dense />
         {isCalled ? (
           <Alert severity="info" icon={<CampaignRoundedIcon fontSize="inherit" />} sx={{ mt: 1.25 }}>
-            ถึงคิวของคุณแล้ว กรุณามาที่จุดบริการ{b.resource_name ? ` (${b.resource_name})` : ''}
+            {tr('called_now')}{b.resource_name ? ` (${b.resource_name})` : ''}
           </Alert>
         ) : null}
         {isAwaitingPayment(b.status, b.payment_status) ? (
-          <Alert severity="warning" sx={{ mt: 1.25 }}>รอชำระเงิน — คิวจะยืนยันเมื่อชำระเรียบร้อย หากเลยเวลาชำระ คิวอาจถูกยกเลิก</Alert>
+          <Alert severity="warning" sx={{ mt: 1.25 }}>{tr('card_await_payment')}</Alert>
         ) : b.status === 'pending_approval' ? (
-          <Alert severity="warning" sx={{ mt: 1.25 }}>รอร้านตรวจสอบและยืนยันคิว — ร้านจะแจ้งผลผ่าน LINE</Alert>
+          <Alert severity="warning" sx={{ mt: 1.25 }}>{tr('card_await_approval')}</Alert>
         ) : null}
         {b.status === 'checked_in' ? (
           <Alert severity="success" icon={<HowToRegRoundedIcon fontSize="inherit" />} sx={{ mt: 1.25 }}>
-            เช็คอินแล้ว รอร้านเรียกคิว — จะมีข้อความ LINE แจ้งเมื่อถึงคิวคุณ
+            {tr('card_checked_in')}
           </Alert>
         ) : null}
         {isChangeAckPending(b) ? (
           <Alert
             severity="warning"
             sx={{ mt: 1.25 }}
-            action={<Button color="inherit" size="small" onClick={() => void acknowledgeChange(b.id)}>รับทราบ</Button>}
+            action={<Button color="inherit" size="small" onClick={() => void acknowledgeChange(b.id)}>{tr('acknowledge')}</Button>}
           >
-            ร้านเปลี่ยนแปลงคิวของคุณ กรุณาตรวจสอบวัน เวลา และผู้ให้บริการใหม่
+            {tr('card_changed')}
           </Alert>
         ) : null}
         {b.payment_method === 'bank_transfer' && b.payment_status === 'awaiting_verification' ? (
-          <Alert severity="warning" sx={{ mt: 1.25 }}>รอร้านตรวจสอบสลิป — ร้านจะแจ้งผลผ่าน LINE</Alert>
+          <Alert severity="warning" sx={{ mt: 1.25 }}>{tr('card_slip_review')}</Alert>
         ) : null}
         {canResumeSlip || canResumeDeeplink || canCancel || canCheckIn || canOrderFood ? (
           <Stack spacing={1} sx={{ mt: 1.25 }}>
             {canOrderFood ? (
               <Button variant="contained" color="warning" fullWidth onClick={() => setOrderingFor(b.id)}>
-                {fnbMode === 'preorder' ? 'สั่งอาหารล่วงหน้า' : 'สั่งอาหาร / เครื่องดื่ม'}
+                {fnbMode === 'preorder' ? tr('preorder') : tr('order_food')}
               </Button>
             ) : null}
             {canCheckIn ? (
@@ -2019,7 +2061,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                 disabled={checkingIn === b.id}
                 onClick={() => void checkIn(b.id)}
               >
-                {checkingIn === b.id ? 'กำลังเช็คอิน…' : 'ฉันมาถึงแล้ว'}
+                {checkingIn === b.id ? tr('checking_in') : tr('arrived')}
               </Button>
             ) : null}
             {canResumeSlip ? (
@@ -2028,7 +2070,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                 fullWidth
                 onClick={() => setResumeBooking({ booking_id: b.id, queue_number: b.queue_number, payment_method: 'bank_transfer' })}
               >
-                {b.payment_status === 'rejected' ? 'อัปโหลดสลิปใหม่' : 'ชำระเงิน / อัปโหลดสลิป'}
+                {b.payment_status === 'rejected' ? tr('upload_slip_again') : tr('pay_or_upload')}
               </Button>
             ) : null}
             {canResumeDeeplink ? (
@@ -2037,11 +2079,11 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                 fullWidth
                 onClick={() => setResumeBooking({ booking_id: b.id, queue_number: b.queue_number, payment_method: b.payment_method ?? 'bank_deeplink' })}
               >
-                {b.payment_status === 'failed' ? 'ชำระเงินใหม่ผ่านแอปธนาคาร' : 'ชำระเงินผ่านแอปธนาคาร'}
+                {b.payment_status === 'failed' ? tr('pay_bank_app_again') : tr('pay_via_bank_app')}
               </Button>
             ) : null}
             {canCancel ? (
-              <Button variant="outlined" color="inherit" fullWidth onClick={() => void cancelBooking(b.id)}>ยกเลิกคิว</Button>
+              <Button variant="outlined" color="inherit" fullWidth onClick={() => void cancelBooking(b.id)}>{tr('cancel_queue')}</Button>
             ) : null}
           </Stack>
         ) : null}
@@ -2049,33 +2091,56 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
     );
   };
 
+  // /slots is shared through the CDN, so its `hint` is Thai only: word the
+  // reason here in the customer's language.
+  const windowHint =
+    minBookingDate && maxBookingDate
+      ? tr('window_range', undefined, { from: formatDateDMY(minBookingDate), to: formatDateDMY(maxBookingDate) })
+      : minBookingDate
+        ? tr('window_from', undefined, { from: formatDateDMY(minBookingDate) })
+        : maxBookingDate
+          ? tr('window_until', undefined, { to: formatDateDMY(maxBookingDate) })
+          : '';
+  const fullHint =
+    slotMeta.reason_detail === 'date_past'
+      ? tr('reason_date_past')
+      : slotMeta.reason_detail === 'day_over'
+        ? tr('reason_day_over')
+        : slotMeta.reason_detail === 'no_rounds'
+          ? tr('reason_no_rounds')
+          : slotMeta.reason_detail === 'all_full'
+            ? tr('reason_all_full')
+            : lang === 'th'
+              ? slotMeta.hint || tr('reason_full')
+              : tr('reason_full');
+
   const slotAlert = sameDayBooking ? (
     <Alert
       severity="warning"
       icon={<EventBusyRoundedIcon fontSize="inherit" />}
       action={
         <Button color="inherit" size="small" onClick={() => setTab('account')}>
-          ดูคิว
+          {tr('view_queue')}
         </Button>
       }
     >
-      {dailyLimitMessage(date)}
+      {dailyLimitMessage(date, lang)}
     </Alert>
   ) : slotMeta.reason === 'holiday' ? (
-      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>วันหยุด</Alert>
+      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{tr('reason_holiday')}</Alert>
     ) : slotMeta.reason === 'closed' ? (
-      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>ปิดทำการ</Alert>
+      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{tr('reason_closed')}</Alert>
     ) : slotMeta.reason === 'beyond_window' ? (
-      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{slotMeta.hint || 'ยังไม่เปิดจองวันที่เลือก'}</Alert>
+      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{windowHint || tr('reason_not_open')}</Alert>
     ) : slotMeta.reason === 'before_window' ? (
-      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{slotMeta.hint || 'ยังไม่เปิดจองวันที่เลือก'}</Alert>
+      <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{windowHint || tr('reason_not_open')}</Alert>
     ) : slotMeta.reason === 'full' ? (
-      <Alert severity="warning">{slotMeta.hint || 'คิวเต็ม'}</Alert>
+      <Alert severity="warning">{fullHint}</Alert>
     ) : null;
 
   return (
-    <LiffShell {...shellProps} title={tab === 'booking' ? 'จองคิว' : 'คิวของฉัน'}>
-      {shopMetaError ? <Alert severity="error">โหลดข้อมูลร้านไม่สำเร็จ: {shopMetaError}</Alert> : null}
+    <LiffShell {...shellProps} title={tab === 'booking' ? tr('title_booking') : tr('title_my_queues')}>
+      {shopMetaError ? <Alert severity="error">{tr('shop_load_failed_reason', undefined, { reason: shopMetaError })}</Alert> : null}
 
       {tab === 'booking' ? (
         <>
@@ -2084,26 +2149,26 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             <>
               {memberBlock}
 
-              <LiffSection title="ข้อมูลผู้จอง">
+              <LiffSection title={tr('section_customer')}>
                 {nameField}
                 {phoneField}
                 {nicknameField}
               </LiffSection>
 
               <Stack spacing={1}>
-                <LiffLabel>เลือกบริการที่ต้องการ</LiffLabel>
+                <LiffLabel>{tr('choose_service')}</LiffLabel>
                 {!shop && !shopMetaError ? <LiffSkeleton rows={3} /> : null}
-                {shop && services.length === 0 ? <LiffEmpty icon={<EventBusyRoundedIcon />} text="ร้านยังไม่ได้เปิดบริการให้จอง" /> : null}
+                {shop && services.length === 0 ? <LiffEmpty icon={<EventBusyRoundedIcon />} text={tr('no_services')} /> : null}
                 {services.map((s) => {
-                  const meta = serviceMeta(s);
+                  const meta = serviceMeta(s, tr);
                   return (
                     <OptionCard
                       key={`preset-${s.id}`}
                       icon={meta.icon}
                       imageUrl={s.image_url}
                       title={s.service_name}
-                      subtitle={[showDuration ? `${s.duration_minutes} นาที` : '', meta.subtitle].filter(Boolean).join(' • ')}
-                      trailing={formatPrice(s.price) || undefined}
+                      subtitle={[showDuration ? tr('minutes', undefined, { n: s.duration_minutes }) : '', meta.subtitle].filter(Boolean).join(' • ')}
+                      trailing={formatPrice(s.price, lang) || undefined}
                       selected={serviceId === s.id}
                       onClick={() => setServiceId(s.id)}
                     />
@@ -2114,10 +2179,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               {filteredResources.length > 0 ? (
                 <Stack spacing={1}>
                   <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                    <LiffLabel hint={resourceChoiceRequired ? '(ต้องเลือก)' : '(เลือกหรือไม่เลือกก็ได้)'}>{pickerLabel}</LiffLabel>
+                    <LiffLabel hint={resourceChoiceRequired ? tr('pick_required') : tr('pick_optional')}>{pickerLabel}</LiffLabel>
                     {selectedBranch?.layout_image_url ? (
                       <Button size="small" variant="text" startIcon={<MapRoundedIcon />} onClick={() => setLayoutOpen(true)}>
-                        ดูผัง
+                        {tr('view_map')}
                       </Button>
                     ) : null}
                   </Stack>
@@ -2128,17 +2193,17 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                         key={`resource-${r.id}`}
                         icon={resourceTypeIcon(r.resource_type)}
                         imageUrl={r.image_urls?.[0]}
-                        badge={resourceHistoryBadge(r.id, resourceHistory)}
+                        badge={resourceHistoryBadge(r.id, resourceHistory, lang)}
                         onPreview={() => setGalleryResourceId(r.id)}
                         title={resourceDisplayName(r)}
                         subtitle={[
-                          resourceTypeLabel(r.resource_type),
-                          showResourceCapacity && !isPerson && r.capacity ? `${r.capacity} ที่นั่ง` : '',
-                          resourceLocationText(r),
+                          typeLabel(r.resource_type),
+                          showResourceCapacity && !isPerson && r.capacity ? tr('seats', undefined, { n: r.capacity }) : '',
+                          resourceLocationText(r, tr),
                         ]
                           .filter(Boolean)
                           .join(' • ')}
-                        trailing={formatPrice(r.unit_price) || undefined}
+                        trailing={formatPrice(r.unit_price, lang) || undefined}
                         selected={selectedResourceId === r.id}
                         onClick={() => setSelectedResourceId(r.id)}
                       />
@@ -2148,7 +2213,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     <OptionCard
                       icon="🙋"
                       title={skipResourceLabel}
-                      subtitle="ทางร้านจัดให้ตามคิว"
+                      subtitle={tr('shop_assigns')}
                       selected={selectedResourceId === ''}
                       onClick={() => setSelectedResourceId('')}
                     />
@@ -2165,14 +2230,14 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   disabled={nextBlocked || Boolean(resourceMissingReason)}
                   onClick={() => setStep(2)}
                 >
-                  ถัดไป: เลือกคิว
+                  {tr('next_pick_time')}
                 </Button>
                 {nextBlockedReason || resourceMissingReason ? (
                   <Typography variant="caption" sx={{ color: 'warning.dark', textAlign: 'center' }}>{nextBlockedReason || resourceMissingReason}</Typography>
                 ) : null}
                 {releaseNotice}
                 <Button variant="text" color="inherit" size="large" fullWidth sx={{ color: 'text.secondary' }} onClick={() => void closeLiffOrBack()}>
-                  ยกเลิก
+                  {tr('cancel')}
                 </Button>
               </Stack>
             </>
@@ -2203,7 +2268,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
                     ) : selectedService ? (
-                      serviceMeta(selectedService).icon
+                      serviceMeta(selectedService, tr).icon
                     ) : (
                       '📌'
                     )}
@@ -2212,10 +2277,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{selectedService?.service_name ?? '-'}</Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                       {[
-                        `สาขา ${selectedBranch?.branch_name ?? '-'}`,
-                        showDuration ? `ระยะเวลา ${selectedService?.duration_minutes ?? '-'} นาที` : '',
+                        tr('branch_named', undefined, { name: selectedBranch?.branch_name ?? '-' }),
+                        showDuration ? tr('duration', undefined, { n: selectedService?.duration_minutes ?? '-' }) : '',
                         selectedResource
-                          ? `${resourceTypeLabel(selectedResource.resource_type)} ${resourceDisplayName(selectedResource)}`
+                          ? `${typeLabel(selectedResource.resource_type)} ${resourceDisplayName(selectedResource)}`
                           : filteredResources.length > 0
                             ? skipResourceLabel
                             : '',
@@ -2224,7 +2289,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   </Box>
                   {orderPrice > 0 ? (
                     <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-                      {orderPrice.toLocaleString('th-TH')} บาท
+                      {money(orderPrice)}
                     </Typography>
                   ) : null}
                 </Stack>
@@ -2236,13 +2301,13 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               </LiffSection>
 
               <LiffSection>
-                <TextField select label="สาขา" value={branchId} onChange={(e) => setBranchId(e.target.value)} fullWidth>
+                <TextField select label={tr('branch')} value={branchId} onChange={(e) => setBranchId(e.target.value)} fullWidth>
                   {branches.map((b) => <MenuItem key={b.id} value={b.id}>{b.branch_name}</MenuItem>)}
                 </TextField>
-                <TextField select label="บริการ" value={serviceId} onChange={(e) => setServiceId(e.target.value)} fullWidth>
+                <TextField select label={tr('service')} value={serviceId} onChange={(e) => setServiceId(e.target.value)} fullWidth>
                   {services.map((s) => (
                     <MenuItem key={s.id} value={s.id}>
-                      {s.service_name}{showDuration ? ` (${s.duration_minutes} นาที)` : ''}
+                      {s.service_name}{showDuration ? tr('service_with_minutes', undefined, { n: s.duration_minutes }) : ''}
                     </MenuItem>
                   ))}
                 </TextField>
@@ -2250,7 +2315,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   // Calendar rules unavailable — fall back to the device's own
                   // picker so the customer can still book; the server checks the day.
                   <TextField
-                    label="วันที่"
+                    label={tr('date')}
                     type="date"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
@@ -2264,33 +2329,33 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                 ) : !dayRules ? (
                   <LiffSkeleton rows={3} />
                 ) : firstBookableDay(dayRules) === null ? (
-                  <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>สาขานี้ยังไม่เปิดให้จองในขณะนี้</Alert>
+                  <Alert severity="info" icon={<EventBusyRoundedIcon fontSize="inherit" />}>{tr('branch_not_open')}</Alert>
                 ) : (
                   <Stack spacing={0.5}>
-                    <LiffLabel>เลือกวันที่</LiffLabel>
+                    <LiffLabel>{tr('choose_date')}</LiffLabel>
                     <LiffDateCalendar value={date} rules={dayRules} onChange={setDate} />
                     {minBookingDate && maxBookingDate ? (
                       <Typography variant="caption" color="text.secondary">
-                        เปิดจองวันที่ {formatDateDMY(minBookingDate)} ถึง {formatDateDMY(maxBookingDate)}
+                        {tr('window_range', undefined, { from: formatDateDMY(minBookingDate), to: formatDateDMY(maxBookingDate) })}
                       </Typography>
                     ) : minBookingDate ? (
                       <Typography variant="caption" color="text.secondary">
-                        เปิดจองตั้งแต่วันที่ {formatDateDMY(minBookingDate)}
+                        {tr('window_from', undefined, { from: formatDateDMY(minBookingDate) })}
                       </Typography>
                     ) : maxBookingDate ? (
                       <Typography variant="caption" color="text.secondary">
-                        จองล่วงหน้าได้ถึง {formatDateDMY(maxBookingDate)}
+                        {tr('window_until', undefined, { to: formatDateDMY(maxBookingDate) })}
                       </Typography>
                     ) : null}
                   </Stack>
                 )}
                 <Button variant="outlined" size="large" fullWidth onClick={() => void loadSlots()} disabled={!canLoadSlots || loading}>
-                  {loading ? 'กำลังโหลด...' : 'ดูเวลาว่าง'}
+                  {loading ? tr('loading') : tr('view_slots')}
                 </Button>
               </LiffSection>
 
               <Stack spacing={1}>
-                <LiffLabel>{date ? `เวลาว่าง · ${formatDateDMY(date)}` : 'เวลาว่าง'}</LiffLabel>
+                <LiffLabel>{date ? tr('slots_title_date', undefined, { date: formatDateDMY(date) }) : tr('slots_title')}</LiffLabel>
                 {releaseNotice}
                 {slotAlert}
                 {slotHint ? <Typography variant="caption" sx={{ color: 'warning.dark' }}>{slotHint}</Typography> : null}
@@ -2334,18 +2399,18 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
                     {pickedTimes.length > 0 ? (
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        เลือกแล้ว {pickedTimes.length} ช่อง: {pickedTimes.join(', ')} น.
+                        {tr('multi_picked', undefined, { n: pickedTimes.length, times: pickedTimes.join(', ') })}
                       </Typography>
                     ) : null}
                     {showMultiPickHint ? (
                       <Typography variant="caption" color="text.secondary">
-                        แตะเลือกได้หลายช่อง สูงสุด {MAX_SLOTS_PER_ORDER} ช่อง (ได้ 1 คิวต่อช่อง) · แตะช่องที่เลือกแล้วเพื่อเอาออก
+                        {tr('multi_hint', undefined, { max: MAX_SLOTS_PER_ORDER })}
                       </Typography>
                     ) : null}
                   </Alert>
                 ) : null}
                 {bookingGateOpen && !loading && slots.length === 0 && !slotHint && slotMeta.reason === 'ok' ? (
-                  <LiffEmpty icon={<CalendarMonthRoundedIcon />} text="กดดูเวลาว่างเพื่อเลือกคิว" />
+                  <LiffEmpty icon={<CalendarMonthRoundedIcon />} text={tr('slots_tap_to_load')} />
                 ) : null}
               </Stack>
 
@@ -2355,10 +2420,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
               {lineUserId && creditBalance > 0 && orderPrice > 0 && pickedTimes.length > 0 ? (
                 <LiffSection
-                  title="เครดิตของคุณ"
+                  title={tr('credit_yours')}
                   action={
                     <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {creditBalance.toLocaleString('th-TH')} บาท
+                      {money(creditBalance)}
                     </Typography>
                   }
                 >
@@ -2368,14 +2433,14 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     label={
                       <Box sx={{ pt: 0.75 }}>
                         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                          {useCredit ? `ใช้เครดิต ${creditApplied.toLocaleString('th-TH')} บาท` : 'ใช้เครดิตจ่ายคิวนี้'}
+                          {useCredit ? tr('credit_use', undefined, { amount: money(creditApplied) }) : tr('credit_use_off')}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           {useCredit
                             ? effectivePrice > 0
-                              ? `ต้องชำระเพิ่ม ${effectivePrice.toLocaleString('th-TH')} บาท`
-                              : 'เครดิตพอจ่ายทั้งหมด ไม่ต้องชำระเพิ่ม'
-                            : `ราคา ${orderPrice.toLocaleString('th-TH')} บาท`}
+                              ? tr('credit_pay_more', undefined, { amount: money(effectivePrice) })
+                              : tr('credit_covers')
+                            : tr('price_is', undefined, { amount: money(orderPrice) })}
                         </Typography>
                       </Box>
                     }
@@ -2385,10 +2450,10 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
               {showMethodPicker && (
                 <LiffSection
-                  title="วิธีชำระเงิน"
+                  title={tr('pay_method')}
                   action={
                     <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                      {effectivePrice.toLocaleString('th-TH')} บาท
+                      {money(effectivePrice)}
                     </Typography>
                   }
                 >
@@ -2397,16 +2462,16 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                       <OptionCard
                         icon={paymentOptionIcon(option)}
                         title={option.label}
-                        subtitle={paymentOptionSubtitle(option)}
+                        subtitle={paymentOptionSubtitle(option, tr)}
                         selected={chosenOptionKey === option.key}
                         onClick={() => chooseOption(option)}
                       />
                       {option.method === 'omise_mobile_banking' && chosenMethod === 'omise_mobile_banking' ? (
                         <Box sx={{ pl: 0.5 }}>
-                          <LiffLabel>เลือกธนาคาร</LiffLabel>
+                          <LiffLabel>{tr('choose_bank')}</LiffLabel>
                           <BankGrid banks={mobileBanks} value={chosenBank} onChange={setChosenBank} />
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-                            ยอดเงินและผู้รับถูกตั้งไว้ในแอปธนาคาร ผู้รับจะแสดงเป็นชื่อร้านผ่าน Omise
+                            {tr('bank_note')}
                           </Typography>
                         </Box>
                       ) : null}
@@ -2417,13 +2482,13 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
 
               {orderCancelNotice ? (
                 <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>การยกเลิก</Typography>
+                  <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>{tr('cancellation')}</Typography>
                   <Typography variant="caption">{orderCancelNotice}</Typography>
                 </Alert>
               ) : null}
 
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
-                <Button variant="outlined" size="large" onClick={() => setStep(1)}>ย้อนกลับ</Button>
+                <Button variant="outlined" size="large" onClick={() => setStep(1)}>{tr('back')}</Button>
                 <Button
                   variant="contained"
                   size="large"
@@ -2431,7 +2496,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   disabled={!canBook || loading || (showMethodPicker && !chosenMethod)}
                   startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
                 >
-                  {submitting ? 'กำลังบันทึก...' : 'ยืนยันจองคิว'}
+                  {submitting ? tr('saving') : tr('confirm_booking')}
                 </Button>
               </Box>
             </>
@@ -2458,7 +2523,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.3 }} noWrap>{displayName || customerName || 'LINE User'}</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {customerNickname.trim() ? `ชื่อเล่น ${customerNickname.trim()} · ` : ''}สมาชิก LINE
+                  {customerNickname.trim() ? tr('nickname_is', undefined, { name: customerNickname.trim() }) : ''}{tr('line_member')}
                 </Typography>
               </Box>
             </Stack>
@@ -2469,21 +2534,21 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
             </Box>
             {nicknameField}
             <Button variant="outlined" fullWidth disabled={accountLoading} onClick={() => void loadMe({ mode: 'update' })}>
-              {accountLoading ? 'กำลังบันทึก...' : 'บันทึกข้อมูลส่วนตัว'}
+              {accountLoading ? tr('saving') : tr('save_profile')}
             </Button>
           </LiffSection>
 
           {creditBalance > 0 ? (
               <LiffSection
-                title="เครดิตของฉัน"
+                title={tr('credit_mine')}
                 action={
                   <Typography variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-                    {creditBalance.toLocaleString('th-TH')} บาท
+                    {money(creditBalance)}
                   </Typography>
                 }
               >
                 <Typography variant="caption" color="text.secondary">
-                  ได้จากคิวที่ยกเลิกทันเวลา ใช้จ่ายตอนจองคิวครั้งถัดไปที่ร้านนี้
+                  {tr('credit_explain')}
                 </Typography>
               </LiffSection>
           ) : null}
@@ -2493,24 +2558,24 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           ) : null}
 
           <LiffSection
-            title="คิวที่จองอยู่"
-            action={upcoming.length > 0 ? <Chip size="small" variant="outlined" label={`${upcoming.length} คิว`} /> : undefined}
+            title={tr('upcoming_title')}
+            action={upcoming.length > 0 ? <Chip size="small" variant="outlined" label={tr('queues_count', undefined, { n: upcoming.length })} /> : undefined}
           >
             {shop?.line_delivery_paused ? (
-              <Alert severity="info" sx={{ mb: 1 }}>ร้านส่งข้อความ LINE ไม่ได้ชั่วคราว — สถานะคิว การชำระเงิน และสลิปดูได้ที่หน้านี้</Alert>
+              <Alert severity="info" sx={{ mb: 1 }}>{tr('line_paused_account')}</Alert>
             ) : null}
             {accountLoading && upcoming.length === 0 ? <LiffSkeleton rows={1} /> : null}
             {!accountLoading && upcoming.length === 0 ? (
               <>
-                <LiffEmpty icon={<CalendarMonthRoundedIcon />} text="ไม่มีคิวที่กำลังใช้งาน" />
-                <Button variant="contained" fullWidth onClick={() => setTab('booking')}>จองคิวใหม่</Button>
+                <LiffEmpty icon={<CalendarMonthRoundedIcon />} text={tr('no_active_queue')} />
+                <Button variant="contained" fullWidth onClick={() => setTab('booking')}>{tr('book_new')}</Button>
               </>
             ) : null}
             {upcoming.map((b) => renderBookingCard(b, { active: true }))}
           </LiffSection>
 
-          <LiffSection title="ประวัติการจอง">
-            {history.length === 0 ? <LiffEmpty icon={<EventBusyRoundedIcon />} text="ยังไม่มีประวัติ" /> : null}
+          <LiffSection title={tr('history_title')}>
+            {history.length === 0 ? <LiffEmpty icon={<EventBusyRoundedIcon />} text={tr('no_history')} /> : null}
             {history.map((b) => renderBookingCard(b, { active: false }))}
           </LiffSection>
         </>
@@ -2520,7 +2585,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
         open={Boolean(galleryResource)}
         onClose={() => setGalleryResourceId('')}
         title={galleryResource ? resourceDisplayName(galleryResource) : ''}
-        subtitle={galleryResource ? resourceLocationText(galleryResource) : undefined}
+        subtitle={galleryResource ? resourceLocationText(galleryResource, tr) : undefined}
         description={galleryResource?.description}
         images={galleryResource?.image_urls ?? []}
         actions={
@@ -2537,7 +2602,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                     setLayoutOpen(true);
                   }}
                 >
-                  ดูผัง
+                  {tr('view_map')}
                 </Button>
               ) : null}
               <Button
@@ -2548,7 +2613,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                   setGalleryResourceId('');
                 }}
               >
-                เลือก{resourceTypeLabel(galleryResource.resource_type)}นี้
+                {tr('pick_this_type', undefined, { type: typeWord(galleryResource.resource_type) })}
               </Button>
             </Stack>
           ) : undefined
@@ -2557,7 +2622,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
       <LiffGalleryDialog
         open={layoutOpen && Boolean(selectedBranch?.layout_image_url)}
         onClose={() => setLayoutOpen(false)}
-        title={`ผัง${selectedBranch?.branch_name ? ` • ${selectedBranch.branch_name}` : ''}`}
+        title={`${tr('map_title')}${selectedBranch?.branch_name ? ` • ${selectedBranch.branch_name}` : ''}`}
         images={selectedBranch?.layout_image_url ? [selectedBranch.layout_image_url] : []}
       />
       {orderingFor && lineUserId ? (
@@ -2566,7 +2631,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
           onClose={() => setOrderingFor('')}
           shopKey={shopKey}
           bookingId={orderingFor}
-          placeLabel={upcoming.find((x) => x.id === orderingFor)?.resource_name || upcoming.find((x) => x.id === orderingFor)?.queue_number || 'ที่นั่งของคุณ'}
+          placeLabel={upcoming.find((x) => x.id === orderingFor)?.resource_name || upcoming.find((x) => x.id === orderingFor)?.queue_number || tr('your_seat')}
           lineUserId={lineUserId}
           getIdToken={currentIdToken}
           photoMenu={fnbOptions.photoMenu}

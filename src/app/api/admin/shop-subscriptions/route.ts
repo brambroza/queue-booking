@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -179,7 +181,7 @@ async function fetchEmailLog(admin: ReturnType<typeof createAdminClient>): Promi
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     await requireAuthContext({ roles: ['super_admin'] });
     const admin = createAdminClient();
@@ -211,6 +213,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = updateSchema.safeParse(await req.json());
@@ -290,7 +293,7 @@ export async function PATCH(req: Request) {
     });
 
     if (pickupQuotaSaved === false) {
-      return NextResponse.json({ data: true, warning: 'บันทึกแพ็กเกจแล้ว แต่ยังบันทึกตัวเลือก "ไม่นับออเดอร์มารับเอง" ไม่ได้ (ฐานข้อมูลยังไม่อัปเดต)' });
+      return NextResponse.json({ data: true, warning: staffText(lang, 'plan_saved_pickup_flag_failed') });
     }
     return NextResponse.json({ data: true });
   } catch (e) {

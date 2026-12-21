@@ -11,6 +11,9 @@
  *   called ─(staff เริ่มบริการ)─▶ serving ─▶ completed
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
 /** Service columns that decide whether a LIFF booking needs shop approval. */
 export type ServiceApprovalRule = {
   requires_approval?: boolean | null;
@@ -65,15 +68,19 @@ export function checkInEligibility(booking: { status: string; booking_date: stri
   return { ok: true };
 }
 
-/** Thai message for a refused check-in. */
-export function checkInDenialMessage(reason: CheckInDenialReason): string {
+/**
+ * Message for a refused check-in.
+ * @param reason - Why the check-in was refused.
+ * @param lang - Display language (default Thai).
+ */
+export function checkInDenialMessage(reason: CheckInDenialReason, lang: Lang = 'th'): string {
   switch (reason) {
     case 'already_checked_in':
-      return 'เช็คอินไว้แล้วค่ะ';
+      return serverT(lang, 'api.checkin_already');
     case 'not_today':
-      return 'เช็คอินได้เฉพาะวันที่จองเท่านั้นค่ะ';
+      return serverT(lang, 'api.checkin_not_today');
     default:
-      return 'คิวนี้ไม่สามารถเช็คอินได้แล้วค่ะ';
+      return serverT(lang, 'api.checkin_denied');
   }
 }
 

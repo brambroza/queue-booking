@@ -6,6 +6,8 @@ import { LiffFnbPhotoMenu, type PhotoMenuItem } from '@/components/line/liff-fnb
 import { FnbMenuBadges } from '@/components/line/liff-fnb-menu-badges';
 import { LiffSkeleton } from '@/components/line/liff-ui';
 import { groupMenuByCategory } from '@/lib/fnb/menu-group';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatMoney } from '@/lib/i18n/format';
 
 type Props = {
   shopKey: string;
@@ -13,7 +15,6 @@ type Props = {
   photoMenu: boolean;
 };
 
-const baht = (n: number) => `${Number(n).toLocaleString('th-TH')} บาท`;
 
 /**
  * The shop's menu to look at, without a cart: the e-menu page for a customer
@@ -23,6 +24,9 @@ const baht = (n: number) => `${Number(n).toLocaleString('th-TH')} บาท`;
 export function LiffFnbMenuBrowser({ shopKey, photoMenu }: Props) {
   const [items, setItems] = useState<PhotoMenuItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const { t, lang } = useTranslation('liffFnb');
+  /** Baht amount in the display language. */
+  const baht = (n: number) => formatMoney(Number(n), lang);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,8 +51,8 @@ export function LiffFnbMenuBrowser({ shopKey, photoMenu }: Props) {
   const grouped = useMemo(() => groupMenuByCategory(items ?? []), [items]);
 
   if (items === null) return <LiffSkeleton rows={4} />;
-  if (failed) return <Alert severity="error">โหลดเมนูไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</Alert>;
-  if (items.length === 0) return <Alert severity="info">ร้านยังไม่ได้ลงเมนู</Alert>;
+  if (failed) return <Alert severity="error">{t('menu_load_failed')}</Alert>;
+  if (items.length === 0) return <Alert severity="info">{t('menu_empty')}</Alert>;
 
   if (photoMenu) return <LiffFnbPhotoMenu readOnly grouped={grouped} cart={{}} onChange={() => undefined} barBackground="background.default" />;
 
@@ -72,7 +76,7 @@ export function LiffFnbMenuBrowser({ shopKey, photoMenu }: Props) {
                   {item.description ? <Typography variant="caption" color="text.secondary" display="block">{item.description}</Typography> : null}
                   <Typography variant="body2" fontWeight={700}>{baht(Number(item.price))}</Typography>
                 </Box>
-                {item.is_available ? null : <Chip size="small" label="หมด" />}
+                {item.is_available ? null : <Chip size="small" label={t('sold_out')} />}
               </Stack>
             ))}
           </Stack>

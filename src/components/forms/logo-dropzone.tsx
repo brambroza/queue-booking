@@ -7,6 +7,7 @@ import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /** Formats the shop-profile route stores; keep in sync with the file input `accept`. */
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
@@ -49,6 +50,7 @@ export function LogoDropzone({
   onRemovedChange: (removed: boolean) => void;
   disabled?: boolean;
 }) {
+  const { t: tr } = useTranslation('portalCatalog');
   const { push } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -71,11 +73,11 @@ export function LogoDropzone({
   function accept(next: File | undefined) {
     if (!next) return;
     if (!ACCEPTED_TYPES.includes(next.type)) {
-      push('รองรับเฉพาะไฟล์ PNG, JPG, WebP หรือ SVG', 'error');
+      push(tr('logo_types'), 'error');
       return;
     }
     if (next.size > MAX_BYTES) {
-      push(`ไฟล์ "${next.name}" ใหญ่เกิน 5 MB (${formatBytes(next.size)})`, 'error');
+      push(tr('logo_too_big', undefined, { name: next.name, size: formatBytes(next.size) }), 'error');
       return;
     }
     onRemovedChange(false);
@@ -105,7 +107,7 @@ export function LogoDropzone({
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}
-        aria-label="อัปโหลดโลโก้ร้าน ลากไฟล์มาวางหรือคลิกเพื่อเลือกไฟล์"
+        aria-label={tr('logo_aria')}
         aria-disabled={disabled}
         onClick={browse}
         onKeyDown={onKeyDown}
@@ -126,7 +128,7 @@ export function LogoDropzone({
           {shownUrl ? (
             // Blob / storage URL, plain <img> like the other portal uploaders.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shownUrl} alt="โลโก้ร้าน" className="h-full w-full object-contain" />
+            <img src={shownUrl} alt={tr('logo_alt')} className="h-full w-full object-contain" />
           ) : (
             <CloudUploadOutlinedIcon className="text-slate-400" fontSize="large" />
           )}
@@ -134,19 +136,19 @@ export function LogoDropzone({
 
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            {dragging ? 'ปล่อยไฟล์ที่นี่' : 'ลากไฟล์โลโก้มาวาง หรือคลิกเพื่อเลือกไฟล์'}
+            {dragging ? tr('logo_drop_here') : tr('logo_drop_hint')}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">PNG, JPG, WebP หรือ SVG · ไม่เกิน 5 MB · แนะนำภาพสี่เหลี่ยมจัตุรัส</p>
+          <p className="mt-0.5 text-xs text-slate-500">{tr('logo_spec')}</p>
 
           {file ? (
             <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300">
               <InsertDriveFileOutlinedIcon sx={{ fontSize: 14 }} />
               <span className="truncate">{file.name}</span>
-              <span className="shrink-0 text-emerald-600/70">· {formatBytes(file.size)} · ยังไม่ได้บันทึก</span>
+              <span className="shrink-0 text-emerald-600/70">· {formatBytes(file.size)} · {tr('logo_unsaved')}</span>
             </p>
           ) : removed ? (
             <p className="mt-2 inline-flex items-center rounded-full bg-rose-50 px-2.5 py-1 text-xs text-rose-700 dark:bg-rose-400/10 dark:text-rose-300">
-              จะลบโลโก้ปัจจุบันเมื่อกดบันทึก
+              {tr('logo_will_remove')}
             </p>
           ) : null}
         </div>
@@ -157,17 +159,17 @@ export function LogoDropzone({
             <>
               <button type="button" className="btn-outline inline-flex items-center gap-1.5" onClick={browse} disabled={disabled}>
                 <SwapHorizRoundedIcon fontSize="small" />
-                เปลี่ยนไฟล์
+                {tr('logo_change')}
               </button>
               <button type="button" className="btn-outline inline-flex items-center gap-1.5" onClick={() => onFileChange(null)} disabled={disabled}>
                 <UndoRoundedIcon fontSize="small" />
-                ยกเลิก
+                {tr('cancel')}
               </button>
             </>
           ) : removed ? (
             <button type="button" className="btn-outline inline-flex items-center gap-1.5" onClick={() => onRemovedChange(false)} disabled={disabled}>
               <UndoRoundedIcon fontSize="small" />
-              เก็บโลโก้ไว้
+              {tr('logo_keep')}
             </button>
           ) : currentUrl ? (
             <button
@@ -177,7 +179,7 @@ export function LogoDropzone({
               disabled={disabled}
             >
               <DeleteOutlineIcon fontSize="small" />
-              ลบโลโก้
+              {tr('logo_remove')}
             </button>
           ) : null}
         </div>

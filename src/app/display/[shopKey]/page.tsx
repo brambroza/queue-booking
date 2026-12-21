@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import type { SignageConfig } from '@/lib/signage/types';
+import { serverT } from '@/lib/i18n/server-text';
+import { resolveSignageLang } from '@/lib/signage/lang';
 import { parseSignageOverrides } from '@/lib/signage/overrides';
 import { SignageBoard, SignageDisabled } from '@/components/signage/signage-board';
 import { useSignageFeed } from '@/components/signage/use-signage-feed';
@@ -73,16 +75,18 @@ function DisplayInner() {
 
   const payload = feed.payload;
   const config: SignageConfig | null = payload?.enabled ? { ...payload.config, ...overrides } : null;
+  // Display rule, not the device rule: ?lang= → the shop's saved choice → Thai.
+  const lang = resolveSignageLang({ query: searchParams.get('lang'), saved: payload?.enabled ? payload.config.language : null });
 
   return (
     <div ref={rootRef} style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', background: '#070d07' }}>
       {payload?.enabled === false ? (
-        <SignageDisabled shopName={payload.shop.name} />
+        <SignageDisabled shopName={payload.shop.name} lang={lang} />
       ) : payload?.enabled && config ? (
-        <SignageBoard data={payload.signage} config={config} mode="live" status={{ offline: feed.offline }} />
+        <SignageBoard data={payload.signage} config={config} mode="live" status={{ offline: feed.offline }} lang={lang} />
       ) : (
         <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: '#8ca98c', fontFamily: 'var(--font-sans), sans-serif' }}>
-          {feed.loading ? 'กำลังโหลดจอคิว...' : feed.error ? 'ไม่สามารถโหลดข้อมูลจอคิวได้ กำลังลองใหม่' : null}
+          {feed.loading ? serverT(lang, 'signage.tv_loading') : feed.error ? serverT(lang, 'signage.tv_load_failed') : null}
         </div>
       )}
 

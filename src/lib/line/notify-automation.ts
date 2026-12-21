@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
 import { followupThanksFlex, winbackFlex } from '@/lib/line/messages-automation';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
 import type { AutomationKind } from '@/lib/automation/attribution';
 
@@ -134,6 +135,7 @@ export async function safeSendFollowup(
     if (!externalId) return { sent: false, reason: 'no_line_user' };
 
     const message = followupThanksFlex({
+      lang: await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: externalId }),
       shopName: loaded.shop.name ?? 'Queue Booking',
       service: one(booking.services)?.service_name ?? '-',
       customerName: await loadCustomerName(admin, args.shopId, booking.customer_id),
@@ -185,6 +187,7 @@ export async function safeSendWinback(
     if (!externalId) return { sent: false, reason: 'no_line_user' };
 
     const message = winbackFlex({
+      lang: await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: externalId }),
       shopName: loaded.shop.name ?? 'Queue Booking',
       customerName: await loadCustomerName(admin, args.shopId, args.customerId),
       lastService: args.lastService,

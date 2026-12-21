@@ -9,7 +9,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
-import { SETUP_STEP_LABEL_TH, type SetupStatus } from '@/lib/onboarding/status';
+import { formatDate as formatDateI18n, formatDateTime as formatDateTimeI18n, formatNumber } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { Lang } from '@/lib/i18n/types';
+import { type SetupStatus } from '@/lib/onboarding/status';
 import { PlatformOaSetup, ShopLineCell, ShopLinePanel, useShopLineStatuses } from '@/components/admin/shop-line-link';
 import { PlatformOaBotCard } from '@/components/admin/platform-oa-bot-card';
 import { QuotaEmailPanel } from '@/components/admin/quota-email-panel';
@@ -19,6 +22,9 @@ import { getTodayISOInBangkok } from '@/lib/utils/date-format';
 
 /** Plan code every shop falls back to. Mirrors FREE_PLAN_CODE in src/lib/subscription/enforcement.ts */
 const FREE_PLAN_CODE = 'starter';
+
+/** Bucket of shops without a subscription row in the per-plan summary. */
+const NO_SUB_KEY = '__no_subscription__';
 
 /** Expiry inside this window is worth flagging before it lapses. */
 const EXPIRING_SOON_DAYS = 30;
@@ -76,15 +82,16 @@ const RECENT_SEND_MS = 10 * 60 * 1000;
 
 /** Setup progress and trial/live mode of one shop, as shown in the list. */
 function SetupCell({ setup, demo, sent }: { setup: SetupStatus | undefined; demo: boolean; sent?: EmailLog }) {
-  const missing = setup ? setup.steps.filter((st) => !st.done).map((st) => SETUP_STEP_LABEL_TH[st.key]) : [];
+  const { t, lang } = useTranslation('portalAdmin');
+  const missing = setup ? setup.steps.filter((st) => !st.done).map((st) => t(`sub.step_${st.key}`)) : [];
   const complete = Boolean(setup) && missing.length === 0;
   return (
     <div className="text-xs leading-relaxed whitespace-nowrap">
-      <Badge label={demo ? 'โหมดทดลอง' : 'เริ่มใช้งานจริง'} tone={demo ? 'warn' : 'ok'} />
+      <Badge label={demo ? t('sub.mode_trial') : t('sub.mode_live')} tone={demo ? 'warn' : 'ok'} />
       {setup ? (
         <>
-          <div className="mt-1.5 flex items-center gap-1.5" title={setup.steps.map((st) => `${st.done ? '✓' : '○'} ${SETUP_STEP_LABEL_TH[st.key]}`).join('\n')}>
-            <span className="inline-flex gap-0.5" role="img" aria-label={`ตั้งค่าแล้ว ${setup.completed} จาก ${setup.total} ขั้นตอน`}>
+          <div className="mt-1.5 flex items-center gap-1.5" title={setup.steps.map((st) => `${st.done ? '✓' : '○'} ${t(`sub.step_${st.key}`)}`).join('\n')}>
+            <span className="inline-flex gap-0.5" role="img" aria-label={t('sub.setup_progress', undefined, { done: setup.completed, total: setup.total })}>
               {setup.steps.map((st) => (
                 <span
                   key={st.key}
@@ -97,21 +104,21 @@ function SetupCell({ setup, demo, sent }: { setup: SetupStatus | undefined; demo
               {setup.completed}/{setup.total}
             </span>
           </div>
-          <div style={{ color: complete ? TONE_COLOR.ok : 'var(--muted)' }}>{complete ? 'ตั้งค่าครบ' : `ยังขาด: ${missing.join(', ')}`}</div>
+          <div style={{ color: complete ? TONE_COLOR.ok : 'var(--muted)' }}>{complete ? t('sub.setup_complete') : t('sub.setup_missing', undefined, { list: missing.join(', ') })}</div>
         </>
       ) : (
         <div className="mt-1" style={{ color: 'var(--muted)' }}>
-          ไม่มีข้อมูลการตั้งค่า
+          {t('sub.setup_unknown')}
         </div>
       )}
       {sent?.setup_guide ? (
-        <div className="mt-1" style={{ color: 'var(--muted)' }} title={formatDateTime(sent.setup_guide)}>
-          ส่งคู่มือตั้งค่าแล้ว {formatDate(sent.setup_guide)}
+        <div className="mt-1" style={{ color: 'var(--muted)' }} title={formatDateTime(sent.setup_guide, lang)}>
+          {t('sub.guide_sent')} {formatDate(sent.setup_guide, lang)}
         </div>
       ) : null}
       {sent?.go_live ? (
-        <div style={{ color: 'var(--muted)' }} title={formatDateTime(sent.go_live)}>
-          แจ้งพร้อมใช้งานแล้ว {formatDate(sent.go_live)}
+        <div style={{ color: 'var(--muted)' }} title={formatDateTime(sent.go_live, lang)}>
+          {t('sub.golive_sent')} {formatDate(sent.go_live, lang)}
         </div>
       ) : null}
     </div>
@@ -124,10 +131,11 @@ const DORMANT_DAYS = 30;
 /** Where a contact detail came from, so a super_admin knows who they are calling. */
 type ContactSource = 'shop' | 'company' | 'owner';
 
-const CONTACT_SOURCE_LABEL: Record<ContactSource, string> = {
+/** Dictionary key of the source note; the shop's own details need none. */
+const CONTACT_SOURCE_KEY: Record<ContactSource, string> = {
   shop: '',
-  company: 'บริษัท',
-  owner: 'เจ้าของบัญชี',
+  company: 'sub.src_company',
+  owner: 'sub.src_owner',
 };
 
 type Sub = {
@@ -172,21 +180,24 @@ type UsageResponse = {
   effective: { plan_code: string | null; limits: PlanLimits; active: boolean; downgraded: boolean };
 };
 
-const LIMIT_FIELDS: Array<{ limitKey: LimitKey; overrideKey: OverrideKey; usageKey: UsageKey; label: string; shortLabel: string }> = [
-  { limitKey: 'max_branches', overrideKey: 'max_branches_override', usageKey: 'branches', label: 'สาขา', shortLabel: 'สาขา' },
-  { limitKey: 'max_services', overrideKey: 'max_services_override', usageKey: 'services', label: 'บริการ', shortLabel: 'บริการ' },
-  { limitKey: 'max_staff', overrideKey: 'max_staff_override', usageKey: 'staff', label: 'พนักงาน', shortLabel: 'พนักงาน' },
-  { limitKey: 'max_resources', overrideKey: 'max_resources_override', usageKey: 'resources', label: 'ทรัพยากร', shortLabel: 'ทรัพยากร' },
+const LIMIT_FIELDS: Array<{ limitKey: LimitKey; overrideKey: OverrideKey; usageKey: UsageKey; labelKey: string; shortKey: string }> = [
+  { limitKey: 'max_branches', overrideKey: 'max_branches_override', usageKey: 'branches', labelKey: 'sub.f_branches', shortKey: 'sub.f_branches' },
+  { limitKey: 'max_services', overrideKey: 'max_services_override', usageKey: 'services', labelKey: 'sub.f_services', shortKey: 'sub.f_services' },
+  { limitKey: 'max_staff', overrideKey: 'max_staff_override', usageKey: 'staff', labelKey: 'sub.f_staff', shortKey: 'sub.f_staff' },
+  { limitKey: 'max_resources', overrideKey: 'max_resources_override', usageKey: 'resources', labelKey: 'sub.f_resources', shortKey: 'sub.f_resources' },
   {
     limitKey: 'max_monthly_bookings',
     overrideKey: 'max_monthly_bookings_override',
     usageKey: 'bookings',
-    label: 'การจองต่อเดือน',
-    shortLabel: 'คิว/เดือน',
+    labelKey: 'sub.f_bookings',
+    shortKey: 'sub.f_bookings_short',
   },
 ];
 
 type StatusTone = 'ok' | 'warn' | 'danger' | 'neutral';
+
+/** Translator returned by `useTranslation`. */
+type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
 
 type RowState = {
   hasSub: boolean;
@@ -218,20 +229,43 @@ function planToLimits(plan: Partial<PlanLimits> | null | undefined): PlanLimits 
   };
 }
 
+/** A plan limit as text; null = unlimited. */
 function formatLimit(value: number | null): string {
-  return value === null ? '∞' : value.toLocaleString('th-TH');
+  return value === null ? '∞' : formatNumber(value);
 }
 
-function formatDate(value?: string | null): string {
+/**
+ * Date for the list and drawer; '-' when missing.
+ * @param value ISO timestamp.
+ * @param lang Display language (Thai keeps the format this screen always had).
+ */
+function formatDate(value: string | null | undefined, lang: Lang): string {
   if (!value) return '-';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString('th-TH', { dateStyle: 'medium' });
+  if (Number.isNaN(d.getTime())) return '-';
+  return lang === 'th' ? d.toLocaleDateString('th-TH', { dateStyle: 'medium' }) : formatDateI18n(d, lang, 'medium');
 }
 
-function formatDateTime(value?: string | null): string {
+/**
+ * Date + time for the list and drawer; '-' when missing.
+ * @param value ISO timestamp.
+ * @param lang Display language (Thai keeps the format this screen always had).
+ */
+function formatDateTime(value: string | null | undefined, lang: Lang): string {
   if (!value) return '-';
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+  if (Number.isNaN(d.getTime())) return '-';
+  return lang === 'th' ? d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : formatDateTimeI18n(d, lang, 'medium');
+}
+
+/**
+ * Day range of a quota round.
+ * @param bounds First and last day (yyyy-mm-dd).
+ * @param lang Display language.
+ */
+function roundLabel(bounds: { from: string; to: string }, lang: Lang): string {
+  if (lang === 'th') return quotaRangeLabel(bounds);
+  return `${formatDateI18n(bounds.from, lang, 'short')} – ${formatDateI18n(bounds.to, lang, 'short')}`;
 }
 
 /** Whole days between now and a timestamp, or null when the timestamp is missing/invalid. */
@@ -242,10 +276,15 @@ function daysSince(value?: string | null): number | null {
   return Math.floor((Date.now() - d.getTime()) / DAY_MS);
 }
 
-function relativeDayLabel(days: number): string {
-  if (days <= 0) return 'วันนี้';
-  if (days === 1) return 'เมื่อวาน';
-  return `${days} วันก่อน`;
+/**
+ * "today / yesterday / N days ago".
+ * @param days Whole days since the event.
+ * @param t Translator of the `portalAdmin` namespace.
+ */
+function relativeDayLabel(days: number, t: Translate): string {
+  if (days <= 0) return t('sub.today');
+  if (days === 1) return t('sub.yesterday');
+  return t('sub.days_ago', undefined, { days });
 }
 
 /** Login + verification state of the owner account, as the list and summary both read it. */
@@ -397,12 +436,12 @@ function resolveRowState(sub: Sub | undefined, starterLimits: PlanLimits): RowSt
 }
 
 /** Single badge per row: the most urgent condition wins. */
-function statusBadge(state: RowState): { label: string; tone: StatusTone } {
-  if (state.suspended) return { label: 'ระงับการใช้งาน', tone: 'danger' };
-  if (state.downgraded) return { label: 'หมดอายุ — ใช้สิทธิ์ฟรี', tone: 'danger' };
-  if (!state.hasSub) return { label: 'ไม่มี subscription', tone: 'neutral' };
-  if (state.expiringSoon) return { label: `ใกล้หมดอายุ (${state.daysRemaining} วัน)`, tone: 'warn' };
-  return { label: 'ใช้งาน', tone: 'ok' };
+function statusBadge(state: RowState, t: Translate): { label: string; tone: StatusTone } {
+  if (state.suspended) return { label: t('sub.st_suspended'), tone: 'danger' };
+  if (state.downgraded) return { label: t('sub.st_expired_free'), tone: 'danger' };
+  if (!state.hasSub) return { label: t('sub.no_sub'), tone: 'neutral' };
+  if (state.expiringSoon) return { label: t('sub.st_expiring', undefined, { days: state.daysRemaining ?? 0 }), tone: 'warn' };
+  return { label: t('sub.st_active'), tone: 'ok' };
 }
 
 const TONE_COLOR: Record<StatusTone, string> = {
@@ -426,18 +465,19 @@ function Badge({ label, tone }: { label: string; tone: StatusTone }) {
 
 /** Phone/email with a note when the value came from the company or owner account, not the shop. */
 function ContactLines({ contact, showName = true }: { contact: ResolvedContact; showName?: boolean }) {
+  const { t } = useTranslation('portalAdmin');
   if (!contact.phone && !contact.email) {
     return (
       <span className="text-xs" style={{ color: 'var(--muted)' }}>
-        ไม่มีข้อมูลติดต่อ
+        {t('sub.no_contact')}
       </span>
     );
   }
 
   const sourceTag = (source: ContactSource | null) =>
-    source && CONTACT_SOURCE_LABEL[source] ? (
+    source && CONTACT_SOURCE_KEY[source] ? (
       <span className="ml-1" style={{ color: 'var(--muted)' }}>
-        ({CONTACT_SOURCE_LABEL[source]})
+        ({t(CONTACT_SOURCE_KEY[source])})
       </span>
     ) : null;
 
@@ -466,29 +506,30 @@ function ContactLines({ contact, showName = true }: { contact: ResolvedContact; 
 
 /** Last login and email verification of the owner account, in one table cell. */
 function AccountCell({ account }: { account: AccountState }) {
+  const { t, lang } = useTranslation('portalAdmin');
   if (!account.known) {
     return (
       <span className="text-xs" style={{ color: 'var(--muted)' }}>
-        ไม่มีข้อมูลบัญชี
+        {t('sub.no_account')}
       </span>
     );
   }
 
   const signInLabel = account.neverSignedIn
-    ? 'ยังไม่เคยเข้าใช้'
+    ? t('sub.never_signed_in')
     : account.daysSinceSignIn === null
       ? '-'
-      : relativeDayLabel(account.daysSinceSignIn);
+      : relativeDayLabel(account.daysSinceSignIn, t);
 
   const signInColor = account.neverSignedIn ? TONE_COLOR.danger : account.dormant ? TONE_COLOR.warn : 'var(--text)';
 
   return (
     <div className="text-xs leading-relaxed whitespace-nowrap">
-      <div style={{ color: signInColor }} title={account.lastSignInAt ? formatDateTime(account.lastSignInAt) : undefined}>
+      <div style={{ color: signInColor }} title={account.lastSignInAt ? formatDateTime(account.lastSignInAt, lang) : undefined}>
         {signInLabel}
       </div>
       <div className="mt-1">
-        <Badge label={account.verified ? 'ยืนยันอีเมลแล้ว' : 'ยังไม่ยืนยันอีเมล'} tone={account.verified ? 'ok' : 'warn'} />
+        <Badge label={account.verified ? t('sub.verified') : t('sub.unverified')} tone={account.verified ? 'ok' : 'warn'} />
       </div>
     </div>
   );
@@ -496,18 +537,20 @@ function AccountCell({ account }: { account: AccountState }) {
 
 /** Per-day booking load over the trailing window — the shape a monthly quota hides. */
 function DailyUsagePanel({ daily }: { daily: DailyUsage }) {
+  const { t } = useTranslation('portalAdmin');
+  const queues = (n: string) => t('sub.n_queues', undefined, { n });
   const max = daily.peak?.count ?? 0;
   const stats: Array<{ label: string; value: string; tone?: string }> = [
-    { label: 'วันนี้', value: `${daily.today.toLocaleString('th-TH')} คิว` },
-    { label: `เฉลี่ย/วัน (${daily.days} วัน)`, value: `${daily.averagePerDay.toFixed(1)} คิว` },
-    { label: 'เฉลี่ย/วันที่มีคิว', value: `${daily.averagePerActiveDay.toFixed(1)} คิว` },
+    { label: t('sub.today'), value: queues(formatNumber(daily.today)) },
+    { label: t('sub.avg_day', undefined, { days: daily.days }), value: queues(daily.averagePerDay.toFixed(1)) },
+    { label: t('sub.avg_active_day'), value: queues(daily.averagePerActiveDay.toFixed(1)) },
     {
-      label: 'พีคสูงสุด',
-      value: daily.peak ? `${daily.peak.count.toLocaleString('th-TH')} คิว (${daily.peak.date.slice(5)})` : '-',
+      label: t('sub.peak'),
+      value: daily.peak ? `${queues(formatNumber(daily.peak.count))} (${daily.peak.date.slice(5)})` : '-',
       tone: TONE_COLOR.warn,
     },
-    { label: `รวม ${daily.days} วัน`, value: `${daily.total.toLocaleString('th-TH')} คิว` },
-    { label: 'วันที่มีคิว', value: `${daily.activeDays}/${daily.days} วัน` },
+    { label: t('sub.total_days', undefined, { days: daily.days }), value: queues(formatNumber(daily.total)) },
+    { label: t('sub.active_days'), value: t('sub.n_days', undefined, { n: `${daily.activeDays}/${daily.days}` }) },
   ];
 
   return (
@@ -530,7 +573,7 @@ function DailyUsagePanel({ daily }: { daily: DailyUsage }) {
               <div
                 key={point.date}
                 className="flex-1 rounded-sm"
-                title={`${point.date}: ${point.count} คิว`}
+                title={`${point.date}: ${queues(String(point.count))}`}
                 style={{
                   height: `${Math.max(point.count === 0 ? 2 : 8, (point.count / max) * 100)}%`,
                   background: point.count === 0 ? 'var(--line)' : 'var(--brand)',
@@ -546,7 +589,7 @@ function DailyUsagePanel({ daily }: { daily: DailyUsage }) {
         </div>
       ) : (
         <p className="mt-2 text-xs" style={{ color: 'var(--muted)' }}>
-          ยังไม่มีคิวในช่วง {daily.days} วันล่าสุด
+          {t('sub.no_queues_window', undefined, { days: daily.days })}
         </p>
       )}
     </div>
@@ -569,9 +612,11 @@ function Field({ label, hint, className, children }: { label: string; hint?: str
   );
 }
 
+/** Plans, limits, expiry and onboarding of every shop (super_admin). */
 export function ShopSubscriptionsCrud() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalAdmin');
   const [plans, setPlans] = useState<Plan[]>([]);
   const [shops, setShops] = useState<Shop[]>([]);
   const [subs, setSubs] = useState<Sub[]>([]);
@@ -649,7 +694,7 @@ export function ShopSubscriptionsCrud() {
       if (account.known && !account.verified) unverified += 1;
       if (account.neverSignedIn) neverSignedIn += 1;
       if (account.dormant) dormant += 1;
-      const key = state.hasSub ? state.planCode : 'ไม่มี subscription';
+      const key = state.hasSub ? state.planCode : NO_SUB_KEY;
       byPlan.set(key, (byPlan.get(key) ?? 0) + 1);
       if (state.suspended) suspended += 1;
       if (state.downgraded) expired += 1;
@@ -686,9 +731,9 @@ export function ShopSubscriptionsCrud() {
       const entered = toNullableInt(draft[field.overrideKey]);
       const used = usage.usage[field.usageKey];
       if (entered === null || used <= entered) return [];
-      return [`${field.label}: กำหนด ${entered} แต่ใช้อยู่แล้ว ${used}`];
+      return [t('sub.override_warn', undefined, { label: t(field.labelKey), entered, used })];
     });
-  }, [usage, draft]);
+  }, [usage, draft, t]);
 
   /**
    * Sends one of the two onboarding emails to the shop owner after a confirm.
@@ -700,23 +745,23 @@ export function ShopSubscriptionsCrud() {
     const lastSent = emailLog[shop.id]?.[kind];
     const sentJustNow = lastSent ? Date.now() - new Date(lastSent).getTime() < RECENT_SEND_MS : false;
     const warnings: string[] = [];
-    if (kind === 'setup_guide' && lineDone) warnings.push('ร้านนี้เชื่อมต่อ LINE OA แล้ว แต่อีเมลนี้เขียนว่า "ยังไม่ได้ตั้งค่า"');
-    if (sentJustNow) warnings.push('เพิ่งส่งอีเมลนี้ไปเมื่อไม่กี่นาทีที่ผ่านมา');
+    if (kind === 'setup_guide' && lineDone) warnings.push(t('sub.warn_line_done'));
+    if (sentJustNow) warnings.push(t('sub.warn_recent'));
 
     const key = `${shop.id}:${kind}`;
     const ok = await confirm({
       tone: 'primary',
-      title: kind === 'setup_guide' ? 'ส่งอีเมลแนะนำการตั้งค่า LINE OA?' : 'ส่งอีเมลแจ้งว่าร้านพร้อมใช้งาน?',
+      title: kind === 'setup_guide' ? t('sub.mail_guide_title') : t('sub.mail_golive_title'),
       description:
         kind === 'setup_guide'
-          ? 'ส่งถึงอีเมลเจ้าของร้านพร้อมไฟล์แนบคู่มือตั้งค่า LINE OA (PDF)'
+          ? t('sub.mail_guide_desc')
           : demo
-            ? 'ระบบจะปิดโหมดทดลองของร้านนี้ให้ก่อน แล้วส่งอีเมลแจ้งเจ้าของร้านว่าพร้อมรับคิวจริง'
-            : 'ส่งอีเมลแจ้งเจ้าของร้านว่าระบบพร้อมรับคิวจากลูกค้าจริง',
-      context: { primary: shop.name, secondary: kind === 'go_live' ? 'ตั้งค่าครบ 5 ขั้นตอนแล้ว' : undefined },
+            ? t('sub.mail_golive_desc_demo')
+            : t('sub.mail_golive_desc'),
+      context: { primary: shop.name, secondary: kind === 'go_live' ? t('sub.all_steps_done') : undefined },
       caution: warnings.length > 0 ? warnings.join(' / ') : undefined,
-      acknowledge: warnings.length > 0 ? 'ยืนยันว่าต้องการส่ง' : undefined,
-      confirmLabel: 'ส่งอีเมล',
+      acknowledge: warnings.length > 0 ? t('sub.mail_ack') : undefined,
+      confirmLabel: t('sub.mail_send'),
       onConfirm: async () => {
         setSendingKey(key);
         try {
@@ -728,9 +773,9 @@ export function ShopSubscriptionsCrud() {
           const json = await res.json();
           if (!res.ok) {
             if (json.demo_closed) await load();
-            throw new Error(json.error ?? 'ส่งอีเมลไม่สำเร็จ');
+            throw new Error(json.error ?? t('qmail.send_failed'));
           }
-          push(`ส่งอีเมลถึง ${json.data?.to ?? 'เจ้าของร้าน'} แล้ว${json.data?.demo_closed ? ' และปิดโหมดทดลองให้ร้านแล้ว' : ''}`);
+          push(t(json.data?.demo_closed ? 'sub.mail_sent_demo_closed' : 'qmail.sent', undefined, { to: json.data?.to ?? t('sub.the_owner') }));
           await load();
         } finally {
           setSendingKey('');
@@ -746,7 +791,7 @@ export function ShopSubscriptionsCrud() {
       const res = await fetch('/api/admin/shop-subscriptions', { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) {
-        push(json.error ?? 'โหลดข้อมูลแพ็กเกจไม่สำเร็จ', 'error');
+        push(json.error ?? t('sub.load_failed'), 'error');
         return;
       }
       setPlans(json.data?.plans ?? []);
@@ -840,9 +885,9 @@ export function ShopSubscriptionsCrud() {
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'บันทึกแพ็กเกจไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('sub.save_failed'), 'error');
 
-    push(json.warning ?? 'บันทึกแพ็กเกจแล้ว', json.warning ? 'info' : undefined);
+    push(json.warning ?? t('sub.saved'), json.warning ? 'info' : undefined);
     closeDrawer();
     void load();
   }
@@ -851,8 +896,8 @@ export function ShopSubscriptionsCrud() {
   const draftAnchor = quotaAnchorDay(selectedPlan?.code ?? FREE_PLAN_CODE, draft.expires_at ? `${String(draft.expires_at)}T23:59:59+07:00` : null);
   const draftRound = draftAnchor === null ? null : quotaBounds(getTodayISOInBangkok(), draftAnchor);
   const expiryHint = draftRound
-    ? `วันสุดท้ายที่ชำระเงินไว้ · โควต้าคิวตัดรอบตามวันนี้: ${quotaRangeLabel(draftRound)}`
-    : 'ใส่วันสุดท้ายที่ชำระเงินไว้ · ปล่อยว่าง หรือ Starter = ตัดโควต้าคิวตามเดือนปฏิทิน';
+    ? t('sub.expiry_hint_round', undefined, { range: roundLabel(draftRound, lang) })
+    : t('sub.expiry_hint');
 
   const editingSub = editing ? subMap.get(editing.id) : undefined;
   const editingAccount = resolveAccountState(editing ? ownerMap.get(editing.id) : undefined);
@@ -861,50 +906,50 @@ export function ShopSubscriptionsCrud() {
     <div className="space-y-4">
       <div className="card p-4">
         <p className="text-sm" style={{ color: 'var(--text)' }}>
-          Super Admin: จัดการสิทธิ์ร้านค้า, จำนวนสาขา, และวันหมดอายุแพ็กเกจ
+          {t('sub.intro')}
         </p>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--muted)' }}>
           <span>
-            ร้านทั้งหมด <strong style={{ color: 'var(--text)' }}>{summary.total}</strong>
+            {t('sub.sum_total')} <strong style={{ color: 'var(--text)' }}>{summary.total}</strong>
           </span>
           {summary.byPlan.map(([code, count]) => (
             <span key={code}>
-              {code} <strong style={{ color: 'var(--text)' }}>{count}</strong>
+              {code === NO_SUB_KEY ? t('sub.no_sub') : code} <strong style={{ color: 'var(--text)' }}>{count}</strong>
             </span>
           ))}
           <span>
-            โหมดทดลอง <strong style={{ color: summary.trial > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.trial}</strong>
+            {t('sub.mode_trial')} <strong style={{ color: summary.trial > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.trial}</strong>
           </span>
           <span>
-            ใช้งานจริง <strong style={{ color: 'var(--text)' }}>{summary.live}</strong>
+            {t('sub.sum_live')} <strong style={{ color: 'var(--text)' }}>{summary.live}</strong>
           </span>
           <span>
-            ใกล้หมดอายุ ≤{EXPIRING_SOON_DAYS} วัน{' '}
+            {t('sub.sum_expiring', undefined, { days: EXPIRING_SOON_DAYS })}{' '}
             <strong style={{ color: summary.expiringSoon > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.expiringSoon}</strong>
           </span>
           <span>
-            หมดอายุแล้ว <strong style={{ color: summary.expired > 0 ? TONE_COLOR.danger : 'var(--text)' }}>{summary.expired}</strong>
+            {t('sub.sum_expired')} <strong style={{ color: summary.expired > 0 ? TONE_COLOR.danger : 'var(--text)' }}>{summary.expired}</strong>
           </span>
           <span>
-            ระงับ <strong style={{ color: summary.suspended > 0 ? TONE_COLOR.danger : 'var(--text)' }}>{summary.suspended}</strong>
+            {t('sub.sum_suspended')} <strong style={{ color: summary.suspended > 0 ? TONE_COLOR.danger : 'var(--text)' }}>{summary.suspended}</strong>
           </span>
           <span>
-            ไม่มี subscription <strong style={{ color: 'var(--text)' }}>{summary.noSub}</strong>
+            {t('sub.no_sub')} <strong style={{ color: 'var(--text)' }}>{summary.noSub}</strong>
           </span>
           <span>
-            ไม่มีข้อมูลติดต่อ{' '}
+            {t('sub.no_contact')}{' '}
             <strong style={{ color: summary.noContact > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.noContact}</strong>
           </span>
           <span>
-            ยังไม่ยืนยันอีเมล{' '}
+            {t('sub.unverified')}{' '}
             <strong style={{ color: summary.unverified > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.unverified}</strong>
           </span>
           <span>
-            ยังไม่เคยเข้าใช้{' '}
+            {t('sub.never_signed_in')}{' '}
             <strong style={{ color: summary.neverSignedIn > 0 ? TONE_COLOR.danger : 'var(--text)' }}>{summary.neverSignedIn}</strong>
           </span>
           <span>
-            เงียบ ≥{DORMANT_DAYS} วัน{' '}
+            {t('sub.sum_dormant', undefined, { days: DORMANT_DAYS })}{' '}
             <strong style={{ color: summary.dormant > 0 ? TONE_COLOR.warn : 'var(--text)' }}>{summary.dormant}</strong>
           </span>
         </div>
@@ -915,36 +960,36 @@ export function ShopSubscriptionsCrud() {
       <div className="card p-4">
         {loading ? (
           <p className="px-2 py-6 text-sm" style={{ color: 'var(--muted)' }}>
-            กำลังโหลดข้อมูลแพ็กเกจ...
+            {t('plan.loading')}
           </p>
         ) : rows.length === 0 ? (
           <EmptyState
             icon="🏪"
-            title="ยังไม่มีร้านค้าในระบบ"
-            description="เมื่อมีร้านสมัครเข้ามา จะแสดงที่นี่พร้อมสิทธิ์แพ็กเกจที่กำหนดได้"
+            title={t('sub.empty_title')}
+            description={t('sub.empty_desc')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1400px] text-sm">
               <thead>
                 <tr style={{ color: 'var(--muted)' }}>
-                  <th className="px-2 py-2 text-left">ร้านค้า</th>
-                  <th className="px-2 py-2 text-left">บริษัท</th>
-                  <th className="px-2 py-2 text-left">ติดต่อ</th>
-                  <th className="px-2 py-2 text-left">เข้าใช้ล่าสุด / ยืนยันบัญชี</th>
-                  <th className="px-2 py-2 text-left">โหมด / การตั้งค่า</th>
-                  <th className="px-2 py-2 text-left">LINE เจ้าของ</th>
-                  <th className="px-2 py-2 text-left">แพ็กเกจ</th>
-                  <th className="px-2 py-2 text-left">สิทธิ์ที่มีผลจริง</th>
-                  <th className="px-2 py-2 text-left">หมดอายุ</th>
-                  <th className="px-2 py-2 text-left">สถานะ</th>
-                  <th className="px-2 py-2 text-left">หมายเหตุ</th>
-                  <th className="px-2 py-2 text-right">จัดการ</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_shop')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_company')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_contact')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_account')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_setup')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_line')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_plan')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_limits')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_expires')}</th>
+                  <th className="px-2 py-2 text-left">{t('sales.col_status')}</th>
+                  <th className="px-2 py-2 text-left">{t('sub.col_note')}</th>
+                  <th className="px-2 py-2 text-right">{t('sub.col_actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {paged.map(({ shop, sub, state, contact, account, setup }) => {
-                  const badge = statusBadge(state);
+                  const badge = statusBadge(state, t);
                   return (
                     <tr key={shop.id} className="border-t align-top" style={{ borderColor: 'var(--line)' }}>
                       <td className="px-2 py-2">
@@ -969,9 +1014,9 @@ export function ShopSubscriptionsCrud() {
                         <ShopLineCell status={shopLine.data?.shops[shop.id]} />
                       </td>
                       <td className="px-2 py-2 whitespace-nowrap">
-                        <div style={{ color: 'var(--text)' }}>{state.planName ?? (state.hasSub ? state.planCode : 'ยังไม่กำหนด')}</div>
+                        <div style={{ color: 'var(--text)' }}>{state.planName ?? (state.hasSub ? state.planCode : t('sub.plan_unset'))}</div>
                         <div className="text-xs" style={{ color: 'var(--muted)' }}>
-                          {state.hasSub ? state.planCode : `ใช้สิทธิ์ ${FREE_PLAN_CODE}`}
+                          {state.hasSub ? state.planCode : t('sub.uses_plan', undefined, { plan: FREE_PLAN_CODE })}
                         </div>
                       </td>
                       <td className="px-2 py-2">
@@ -979,8 +1024,8 @@ export function ShopSubscriptionsCrud() {
                           {LIMIT_FIELDS.map((field) => {
                             const overridden = state.overridden[field.limitKey];
                             return (
-                              <span key={field.limitKey} title={overridden ? 'กำหนดเฉพาะร้านนี้ (override)' : 'ค่าจากแพ็กเกจ'}>
-                                <span style={{ color: 'var(--muted)' }}>{field.shortLabel} </span>
+                              <span key={field.limitKey} title={overridden ? t('sub.overridden') : t('sub.from_plan')}>
+                                <span style={{ color: 'var(--muted)' }}>{t(field.shortKey)} </span>
                                 <span
                                   style={{ color: overridden ? 'var(--brand)' : 'var(--text)', fontWeight: overridden ? 700 : 500 }}
                                 >
@@ -993,7 +1038,7 @@ export function ShopSubscriptionsCrud() {
                         </div>
                         {state.downgraded ? (
                           <div className="mt-1 text-xs" style={{ color: TONE_COLOR.danger }}>
-                            ใช้สิทธิ์ {FREE_PLAN_CODE} เพราะแพ็กเกจหมดอายุ
+                            {t('sub.downgraded_note', undefined, { plan: FREE_PLAN_CODE })}
                           </div>
                         ) : null}
                       </td>
@@ -1001,10 +1046,10 @@ export function ShopSubscriptionsCrud() {
                         <div style={{ color: 'var(--text)' }}>{sub?.expires_at ? String(sub.expires_at).slice(0, 10) : '-'}</div>
                         <div className="text-xs" style={{ color: 'var(--muted)' }}>
                           {state.daysRemaining === null
-                            ? 'ไม่มีวันหมดอายุ'
+                            ? t('sub.no_expiry')
                             : state.daysRemaining < 0
-                              ? `เลยกำหนด ${Math.abs(state.daysRemaining)} วัน`
-                              : `เหลือ ${state.daysRemaining} วัน`}
+                              ? t('sub.overdue_days', undefined, { days: Math.abs(state.daysRemaining) })
+                              : t('plan.days_left', undefined, { days: state.daysRemaining })}
                         </div>
                       </td>
                       <td className="px-2 py-2">
@@ -1030,7 +1075,7 @@ export function ShopSubscriptionsCrud() {
                             {
                               key: 'email-setup-guide',
                               icon: <ForwardToInboxRoundedIcon fontSize="small" />,
-                              fallbackLabel: 'ส่งอีเมลแนะนำตั้งค่า LINE OA (แนบคู่มือ)',
+                              fallbackLabel: t('sub.act_guide'),
                               loading: sendingKey === `${shop.id}:setup_guide`,
                               disabled: Boolean(sendingKey),
                               onClick: () => void sendOnboardingEmail(shop, 'setup_guide', setup, Boolean(shop.demo_mode_enabled)),
@@ -1038,7 +1083,7 @@ export function ShopSubscriptionsCrud() {
                             {
                               key: 'email-go-live',
                               icon: <MarkEmailReadRoundedIcon fontSize="small" />,
-                              fallbackLabel: setup && setup.completed >= setup.total ? 'ส่งอีเมลร้านพร้อมใช้งาน (และปิดโหมดทดลอง)' : 'ส่งอีเมลร้านพร้อมใช้งาน (ต้องตั้งค่าครบ 5 ขั้นก่อน)',
+                              fallbackLabel: setup && setup.completed >= setup.total ? t('sub.act_golive') : t('sub.act_golive_blocked'),
                               loading: sendingKey === `${shop.id}:go_live`,
                               disabled: Boolean(sendingKey) || !setup || setup.completed < setup.total,
                               onClick: () => void sendOnboardingEmail(shop, 'go_live', setup, Boolean(shop.demo_mode_enabled)),
@@ -1087,31 +1132,31 @@ export function ShopSubscriptionsCrud() {
                 {editingAccount.known ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>
                     <Badge
-                      label={editingAccount.verified ? 'ยืนยันอีเมลแล้ว' : 'ยังไม่ยืนยันอีเมล'}
+                      label={editingAccount.verified ? t('sub.verified') : t('sub.unverified')}
                       tone={editingAccount.verified ? 'ok' : 'warn'}
                     />
                     <span>
-                      เข้าใช้ล่าสุด:{' '}
+                      {t('sub.last_sign_in')}{' '}
                       <strong style={{ color: editingAccount.neverSignedIn ? TONE_COLOR.danger : 'var(--text)' }}>
-                        {editingAccount.neverSignedIn ? 'ยังไม่เคยเข้าใช้' : formatDateTime(editingAccount.lastSignInAt)}
+                        {editingAccount.neverSignedIn ? t('sub.never_signed_in') : formatDateTime(editingAccount.lastSignInAt, lang)}
                       </strong>
                     </span>
-                    <span>สมัครเมื่อ: {formatDate(ownerMap.get(editing.id)?.account_created_at)}</span>
+                    <span>{t('sub.signed_up')} {formatDate(ownerMap.get(editing.id)?.account_created_at, lang)}</span>
                   </div>
                 ) : null}
               </div>
               <button className="btn-outline" onClick={closeDrawer}>
-                ปิด
+                {t('upgrade.close')}
               </button>
             </div>
 
             <div className="mb-4 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface-soft)' }}>
               <p className="mb-2 text-xs font-medium" style={{ color: 'var(--muted)' }}>
-                การใช้งานจริงเทียบกับสิทธิ์ที่มีผล
+                {t('sub.usage_title')}
               </p>
               {usageLoading ? (
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  กำลังโหลดการใช้งาน...
+                  {t('sub.usage_loading')}
                 </p>
               ) : usage ? (
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -1121,25 +1166,25 @@ export function ShopSubscriptionsCrud() {
                     const nearFull = limit !== null && limit > 0 && used / limit >= 0.8;
                     return (
                       <div key={field.limitKey} className="flex items-baseline justify-between text-sm">
-                        <span style={{ color: 'var(--muted)' }}>{field.label}</span>
+                        <span style={{ color: 'var(--muted)' }}>{t(field.labelKey)}</span>
                         <span style={{ color: nearFull ? TONE_COLOR.warn : 'var(--text)' }}>
-                          {used.toLocaleString('th-TH')} / {limit === null ? 'ไม่จำกัด' : limit.toLocaleString('th-TH')}
+                          {formatNumber(used)} / {limit === null ? t('plan.unlimited') : formatNumber(limit)}
                         </span>
                       </div>
                     );
                   })}
                   <p className="text-xs sm:col-span-2" style={{ color: 'var(--muted)' }}>
-                    สิทธิ์ที่มีผลตอนนี้: {usage.effective.plan_code ?? '-'}
-                    {usage.effective.downgraded ? ' (หมดอายุ — ใช้สิทธิ์ฟรี)' : ''}
-                    {usage.effective.active ? '' : ' • ถูกระงับ'}
+                    {t('sub.effective_now')} {usage.effective.plan_code ?? '-'}
+                    {usage.effective.downgraded ? ` (${t('sub.st_expired_free')})` : ''}
+                    {usage.effective.active ? '' : ` • ${t('sub.is_suspended')}`}
                     {usage.quota_period
-                      ? ` • โควต้าคิวรอบนี้ ${quotaRangeLabel(usage.quota_period)}${usage.quota_period.by_payment_cycle ? '' : ' (เดือนปฏิทิน)'}`
+                      ? ` • ${t('sub.quota_round', undefined, { range: roundLabel(usage.quota_period, lang) })}${usage.quota_period.by_payment_cycle ? '' : ` (${t('sub.calendar_month')})`}`
                       : ''}
                   </p>
                 </div>
               ) : (
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  โหลดการใช้งานไม่สำเร็จ — ยังแก้แพ็กเกจได้ตามปกติ
+                  {t('sub.usage_failed')}
                 </p>
               )}
             </div>
@@ -1160,29 +1205,29 @@ export function ShopSubscriptionsCrud() {
 
             <div className="mb-4 rounded-xl border p-3" style={{ borderColor: 'var(--line)', background: 'var(--surface-soft)' }}>
               <p className="mb-2 text-xs font-medium" style={{ color: 'var(--muted)' }}>
-                การใช้งานต่อวัน (ใช้ประเมินแผน scale)
+                {t('sub.daily_title')}
               </p>
               {usageLoading ? (
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  กำลังโหลดการใช้งานรายวัน...
+                  {t('sub.daily_loading')}
                 </p>
               ) : usage?.daily ? (
                 <DailyUsagePanel daily={usage.daily} />
               ) : (
                 <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                  ไม่มีข้อมูลการใช้งานรายวัน
+                  {t('sub.daily_none')}
                 </p>
               )}
             </div>
 
             <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
               <Field
-                label="แพ็กเกจ"
+                label={t('sub.col_plan')}
                 className="sm:col-span-2"
                 hint={
                   selectedPlan
-                    ? `สิทธิ์ของแพ็กเกจนี้: ${LIMIT_FIELDS.map((f) => `${f.shortLabel} ${formatLimit(selectedPlanLimits[f.limitKey])}`).join(' · ')}`
-                    : 'ไม่ผูก plan = ไม่จำกัดสิทธิ์ทุกรายการ (ใช้กับลูกค้า enterprise ที่ตกลงเป็นกรณีพิเศษ)'
+                    ? t('sub.plan_limits', undefined, { list: LIMIT_FIELDS.map((f) => `${t(f.shortKey)} ${formatLimit(selectedPlanLimits[f.limitKey])}`).join(' · ') })
+                    : t('sub.no_plan_hint')
                 }
               >
                 <select
@@ -1190,7 +1235,7 @@ export function ShopSubscriptionsCrud() {
                   value={String(draft.plan_id ?? '')}
                   onChange={(e) => setDraft((p) => ({ ...p, plan_id: e.target.value }))}
                 >
-                  <option value="">ไม่ผูก plan (ไม่จำกัด)</option>
+                  <option value="">{t('sub.no_plan_option')}</option>
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.code})
@@ -1199,7 +1244,7 @@ export function ShopSubscriptionsCrud() {
                 </select>
               </Field>
 
-              <Field label="วันหมดอายุ" hint={expiryHint}>
+              <Field label={t('sub.expiry_label')} hint={expiryHint}>
                 <input
                   className="input"
                   type="date"
@@ -1215,21 +1260,21 @@ export function ShopSubscriptionsCrud() {
                   disabled={!draft.expires_at}
                   onClick={() => setDraft((p) => ({ ...p, expires_at: '' }))}
                 >
-                  ล้างวันหมดอายุ
+                  {t('sub.clear_expiry')}
                 </button>
               </div>
 
               <p className="text-xs sm:col-span-2" style={{ color: 'var(--muted)' }}>
-                Override ด้านล่าง: ปล่อยว่าง = ใช้ค่าของแพ็กเกจ กรอกตัวเลข = ใช้เฉพาะร้านนี้
+                {t('sub.override_intro')}
               </p>
 
               {LIMIT_FIELDS.map((field) => (
-                <Field key={field.overrideKey} label={`Override ${field.label}`}>
+                <Field key={field.overrideKey} label={`Override ${t(field.labelKey)}`}>
                   <input
                     className="input"
                     type="number"
                     min={1}
-                    placeholder={`ตามแพ็กเกจ: ${selectedPlan ? formatLimit(selectedPlanLimits[field.limitKey]) : 'ไม่จำกัด'}`}
+                    placeholder={t('sub.override_placeholder', undefined, { value: selectedPlan ? formatLimit(selectedPlanLimits[field.limitKey]) : t('plan.unlimited') })}
                     value={String(draft[field.overrideKey] ?? '')}
                     onChange={(e) => setDraft((p) => ({ ...p, [field.overrideKey]: e.target.value }))}
                   />
@@ -1241,17 +1286,17 @@ export function ShopSubscriptionsCrud() {
                   className="rounded-xl border p-3 text-xs sm:col-span-2"
                   style={{ borderColor: TONE_COLOR.warn, color: TONE_COLOR.warn }}
                 >
-                  <p className="font-medium">สิทธิ์ที่กำหนดน้อยกว่าที่ร้านใช้อยู่แล้ว</p>
+                  <p className="font-medium">{t('sub.override_warn_title')}</p>
                   <ul className="mt-1 list-disc pl-4">
                     {overrideWarnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
                   </ul>
-                  <p className="mt-1">ข้อมูลเดิมไม่ถูกลบ แต่ร้านจะสร้างรายการใหม่ไม่ได้จนกว่าจะลดจำนวนลง</p>
+                  <p className="mt-1">{t('sub.override_warn_note')}</p>
                 </div>
               ) : null}
 
-              <Field label="หมายเหตุ" className="sm:col-span-2" hint="ไม่เกิน 500 ตัวอักษร — บันทึกข้อตกลงกับลูกค้าไว้ที่นี่">
+              <Field label={t('sub.col_note')} className="sm:col-span-2" hint={t('sub.note_hint')}>
                 <textarea
                   className="input min-h-20"
                   maxLength={500}
@@ -1266,7 +1311,7 @@ export function ShopSubscriptionsCrud() {
                   checked={Boolean(draft.is_active)}
                   onChange={(e) => setDraft((p) => ({ ...p, is_active: e.target.checked }))}
                 />
-                เปิดใช้งาน subscription (ปิด = ระงับร้าน ลูกค้าจองไม่ได้)
+                {t('sub.active_label')}
               </label>
 
               <label className="flex items-start gap-2 text-sm sm:col-span-2" style={{ color: 'var(--text)' }}>
@@ -1277,23 +1322,23 @@ export function ShopSubscriptionsCrud() {
                   onChange={(e) => setDraft((p) => ({ ...p, exclude_pickup_from_quota: e.target.checked }))}
                 />
                 <span>
-                  ไม่นับออเดอร์ “มารับเอง” ในโควตาการจองต่อเดือนของร้านนี้
+                  {t('sub.pickup_label')}
                   <span className="block text-xs" style={{ color: 'var(--muted)' }}>
-                    ปิด (ค่าเริ่มต้น) = นับเหมือนการจองปกติ · มีผลเมื่อร้านเปิด “มารับเอง” และเลือกบริการสำหรับมารับเองแล้ว
+                    {t('sub.pickup_hint')}
                   </span>
                 </span>
               </label>
 
               <div className="text-xs sm:col-span-2" style={{ color: 'var(--muted)' }}>
-                เริ่มใช้: {formatDate(editingSub?.starts_at)} • แก้ไขล่าสุด: {formatDate(editingSub?.updated_at)}
+                {t('sub.started')} {formatDate(editingSub?.starts_at, lang)} • {t('sub.last_edited')} {formatDate(editingSub?.updated_at, lang)}
               </div>
 
               <div className="flex gap-2 pt-2 sm:col-span-2">
                 <button className="btn-primary" disabled={saving}>
-                  {saving ? 'กำลังบันทึก...' : 'บันทึก'}
+                  {saving ? t('tr.saving') : t('showcase.save')}
                 </button>
                 <button type="button" className="btn-outline" onClick={closeDrawer}>
-                  ยกเลิก
+                  {t('upgrade.cancel')}
                 </button>
               </div>
             </form>

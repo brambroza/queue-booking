@@ -9,6 +9,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import StarIcon from '@mui/icons-material/Star';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import InfoIcon from '@mui/icons-material/Info';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import type { NotificationItem as TNotificationItem } from '@/types/notification';
 import { NotificationPriorityBadge } from '@/components/notifications/NotificationPriorityBadge';
 import { NotificationCategoryChip } from '@/components/notifications/NotificationCategoryChip';
@@ -43,6 +44,7 @@ export function NotificationItem({
   onMarkRead?: (id: string) => void;
   onArchive?: (id: string) => void;
 }) {
+  const { t: tb } = useTranslation('portalBookings');
   const [timeLabel, setTimeLabel] = useState('');
 
   useEffect(() => {
@@ -75,13 +77,13 @@ export function NotificationItem({
           </Stack>
           <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
             {!item.is_read ? (
-              <Button size="small" variant="text" onClick={() => onMarkRead?.(item.id)}>Mark Read</Button>
+              <Button size="small" variant="text" onClick={() => onMarkRead?.(item.id)}>{tb('nt_mark_read')}</Button>
             ) : null}
             {!item.is_archived ? (
-              <Button size="small" variant="text" color="inherit" onClick={() => onArchive?.(item.id)}>Archive</Button>
+              <Button size="small" variant="text" color="inherit" onClick={() => onArchive?.(item.id)}>{tb('nt_archive')}</Button>
             ) : null}
             {item.action_url ? (
-              <Button size="small" component={Link} href={item.action_url}>Open</Button>
+              <Button size="small" component={Link} href={item.action_url}>{tb('nt_open')}</Button>
             ) : null}
           </Stack>
         </Box>

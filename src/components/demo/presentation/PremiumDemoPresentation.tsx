@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from '@mui/material';
 import { useI18n } from '@/components/i18n/i18n-provider';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { DemoControlPanel } from '@/components/demo/presentation/DemoControlPanel';
 import { StepContentRenderer, type DemoStep } from '@/components/demo/presentation/StepContentRenderer';
 import type { ChatMessage, DemoBooking, DemoMemberProfile, DemoMenuAction, DemoQueueItem } from '@/components/demo/line-demo-types';
@@ -36,6 +37,7 @@ const stepKeys = [
 
 export function PremiumDemoPresentation() {
   const { t } = useI18n();
+  const { t: ta } = useTranslation('portalAdmin');
   const { push } = useToast();
   const [currentStep, setCurrentStep] = useState<DemoStep>(1);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
@@ -60,15 +62,15 @@ export function PremiumDemoPresentation() {
 
   const stepDescription = useMemo(() => {
     const map: Record<DemoStep, string> = {
-      1: 'ภาพรวมการสาธิตระบบจองคิวผ่าน LINE OA แบบครบ flow',
-      2: 'จำลองการสนทนาใน LINE และ Rich Menu แบบมือถือจริง',
-      3: 'จำลองหน้าจองคิวใน LIFF พร้อมเลือกบริการและเวลา',
-      4: 'แสดงการ์ดยืนยันจองคิวสำเร็จแบบ Flex Message',
-      5: 'มุมมองทีมงานหน้าร้านบน Queue Board',
-      6: 'มุมมองจอ Digital Signage สำหรับลูกค้าหน้าร้าน',
+      1: ta('pres.desc_1'),
+      2: ta('pres.desc_2'),
+      3: ta('pres.desc_3'),
+      4: ta('pres.desc_4'),
+      5: ta('pres.desc_5'),
+      6: ta('pres.desc_6'),
     };
     return map[currentStep];
-  }, [currentStep]);
+  }, [currentStep, ta]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -178,13 +180,13 @@ export function PremiumDemoPresentation() {
 
   function onQueueRecall() {
     const target = queueItems.find((q) => q.status === 'called');
-    if (!target) return push('ยังไม่มีคิวที่ถูกเรียก', 'error');
+    if (!target) return push(ta('pres.no_called'), 'error');
     setMessages((prev) => [...prev, { id: id(), role: 'bot', text: `เรียกซ้ำอีกครั้ง\nเลขคิว ${target.queueNo}` }]);
   }
 
   function onQueueComplete() {
     const serving = queueItems.find((q) => q.status === 'serving') ?? queueItems.find((q) => q.status === 'called');
-    if (!serving) return push('ยังไม่มีคิวที่จบได้', 'error');
+    if (!serving) return push(ta('pres.no_serving'), 'error');
     setQueueItems((prev) => prev.map((q) => {
       if (q.id === serving.id) return { ...q, status: 'completed' };
       if (q.status === 'called') return { ...q, status: 'serving' };
@@ -195,7 +197,7 @@ export function PremiumDemoPresentation() {
 
   function onQueueNear() {
     const target = queueItems.find((q) => q.status === 'waiting');
-    if (!target) return push('ไม่มีคิว waiting สำหรับส่งแจ้งเตือน', 'error');
+    if (!target) return push(ta('pres.no_waiting'), 'error');
     setMessages((prev) => [...prev, { id: id(), role: 'bot', text: `ใกล้ถึงคิวของคุณแล้วค่ะ\nเลขคิว ${target.queueNo}` }]);
   }
 
@@ -232,8 +234,8 @@ export function PremiumDemoPresentation() {
     if (action === 'queue_complete') return onQueueComplete();
     if (action === 'queue_near') return onQueueNear();
     if (action === 'signage_theme') return setSignageDark((x) => !x);
-    if (action === 'signage_refresh') return push('รีเฟรชจอ Signage แล้ว');
-    if (action === 'signage_fullscreen') return push('โหมด Fullscreen จำลองพร้อมใช้งาน');
+    if (action === 'signage_refresh') return push(ta('pres.signage_refreshed'));
+    if (action === 'signage_fullscreen') return push(ta('pres.fullscreen_ready'));
   }
 
   return (

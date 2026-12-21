@@ -5,7 +5,9 @@ import { safeCreateNotification } from '@/lib/notifications/createNotification';
 import { sendCustomerEmail } from '@/lib/notifications/customer-email';
 import { resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
 import { escapeHtml } from '@/lib/notifications/sales-email';
-import { layout, p } from '@/lib/notifications/onboarding-emails';
+import { emailText, layout, ownerDisplayName, p, type BuiltEmail } from '@/lib/notifications/onboarding-emails';
+import { getShopOwnerLanguage } from '@/lib/notifications/owner-language';
+import type { Lang } from '@/lib/i18n/types';
 import { safePushOwnerLine } from '@/lib/line/owner-line-server';
 import {
   isLineDeliveryPaused,
@@ -207,6 +209,38 @@ async function notifyLineQuotaThresholdOnce(
 }
 
 /**
+ * Owner email sent when the shop's LINE OA ran out of pushes for the month.
+ * Pure: no I/O, every interpolated value is escaped for the HTML part.
+ *
+ * @param input.ownerName - Greeting name from `resolveShopOwnerContact`.
+ * @param input.shopName - Shop name; a neutral word is used when missing.
+ * @param input.appUrl - Base app URL without a trailing slash; empty = no link.
+ * @param lang - Language the owner reads (Thai when unknown).
+ */
+export function buildLineQuotaExhaustedEmail(
+  input: { ownerName: string; shopName: string | null; appUrl: string },
+  lang: Lang = 'th',
+): BuiltEmail {
+  const t = (key: string, params?: Record<string, string | number>) => emailText(lang, key, params);
+  const shopName = input.shopName ?? t('lq_default_shop');
+  const title = t('lq_title');
+  const message = t('lq_message');
+  const link = input.appUrl ? `${input.appUrl}/portal/line-settings#line-quota` : '';
+  const html = layout(
+    [
+      p(t('lq_greeting', { owner: escapeHtml(ownerDisplayName(input.ownerName, lang)) })),
+      p(t('lq_shop_html', { title: escapeHtml(title), shop: escapeHtml(shopName) })),
+      p(escapeHtml(message)),
+      p(t('lq_still_works_html')),
+      link ? p(`<a href="${link}">${t('lq_link')}</a>`) : '',
+    ].join(''),
+    lang,
+  );
+  const text = `${title}\n${t('lq_text_shop', { shop: shopName })}\n\n${message}\n\n${link}`;
+  return { subject: `[QueueBooking] ${title} — ${shopName}`, html, text };
+}
+
+/**
  * Called by `pushMessage` when LINE answered "monthly limit reached". Finds the
  * shop by its channel token (the platform OA token matches no shop and is
  * ignored), stamps `line_quota_exhausted_at`, and tells the owner once per
@@ -245,9 +279,9 @@ export async function reportLineQuotaExhausted(token: string, now = new Date()):
 
   const shopName = String(shop.name ?? 'ร้านของคุณ');
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? '').replace(/\/+$/, '');
-  const title = 'ข้อความ LINE ของร้านหมดโควตาเดือนนี้';
-  const message =
-    'LINE OA ของร้านส่งข้อความถึงลูกค้าไม่ได้แล้วในเดือนนี้ (ครบจำนวนตามแพ็กเกจ) — ลูกค้าที่จองใหม่จะไม่ได้รับการ์ดยืนยัน/QR/ใบเสร็จทาง LINE แต่ยังจองและชำระเงินได้ในหน้า LIFF ตามปกติ เพิ่มแพ็กเกจ LINE OA หรือรอต้นเดือนหน้า';
+  // Bell and owner LINE stay Thai (staff surfaces); the email below follows the owner's language.
+  const title = emailText('th', 'lq_title');
+  const message = emailText('th', 'lq_message');
 
   await safeCreateNotification(admin, {
     companyId,
@@ -271,17 +305,12 @@ export async function reportLineQuotaExhausted(token: string, now = new Date()):
   try {
     const contact = await resolveShopOwnerContact(admin, shopId);
     if (contact.email) {
-      const html = layout(
-        [
-          p(`เรียนคุณ ${escapeHtml(contact.name)}`),
-          p(`<strong>${escapeHtml(title)}</strong> (ร้าน ${escapeHtml(shopName)})`),
-          p(escapeHtml(message)),
-          p('สิ่งที่ยังทำงานปกติ: ลูกค้ายังจองคิว ดู QR และอัปโหลดสลิปในหน้า LIFF ได้ และข้อความที่ระบบ<u>ตอบกลับ</u>ลูกค้า (เช่น หลังลูกค้าพิมพ์ "เช็คคิวของฉัน") ยังส่งได้ไม่จำกัด'),
-          appUrl ? p(`<a href="${appUrl}/portal/line-settings#line-quota">ดูโควตาและวิธีเพิ่มแพ็กเกจ</a>`) : '',
-        ].join(''),
+      const lang = await getShopOwnerLanguage(admin, shopId);
+      const mail = buildLineQuotaExhaustedEmail(
+        { ownerName: contact.name, shopName: shop.name ? String(shop.name) : null, appUrl },
+        lang,
       );
-      const text = `${title}\nร้าน ${shopName}\n\n${message}\n\n${appUrl ? `${appUrl}/portal/line-settings#line-quota` : ''}`;
-      await sendCustomerEmail({ to: contact.email, subject: `[QueueBooking] ${title} — ${shopName}`, html, text });
+      await sendCustomerEmail({ to: contact.email, ...mail });
     }
   } catch (e) {
     console.warn('[line-quota] owner email failed:', e instanceof Error ? e.message : e);

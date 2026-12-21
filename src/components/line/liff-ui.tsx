@@ -1,5 +1,6 @@
 'use client';
 
+import type { Lang } from '@/lib/i18n/types';
 import {
   Avatar,
   Box,
@@ -18,6 +19,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PhotoLibraryRoundedIcon from '@mui/icons-material/PhotoLibraryRounded';
 import { lineGreen } from '@/theme/tokens';
 import { useLiffBranding } from '@/components/line/liff-theme-scope';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /** Width of the LIFF column — a phone screen, centred when opened on desktop. */
 const LIFF_MAX_WIDTH = 480;
@@ -31,6 +33,35 @@ export function brandGradient(primaryLight: string, primaryDark: string) {
 }
 
 /**
+ * Flag of a language, drawn inline so it looks the same on every phone
+ * (flag emoji are missing on some Android and all Windows fonts).
+ * Decorative: the button around it carries the label.
+ *
+ * @param props.lang - Language whose flag to draw (`th` Thailand, `en` United Kingdom).
+ */
+function LangFlag({ lang }: { lang: Lang }) {
+  const frame = { width: 26, height: 18, viewBox: '0 0 30 20', 'aria-hidden': true, focusable: false, style: { borderRadius: 3, display: 'block', boxShadow: '0 0 0 1px rgba(0,0,0,0.12)' } } as const;
+  if (lang === 'th') {
+    return (
+      <svg {...frame}>
+        <rect width="30" height="20" fill="#A51931" />
+        <rect y="3.333" width="30" height="13.334" fill="#F4F5F8" />
+        <rect y="6.667" width="30" height="6.666" fill="#2D2A4A" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...frame}>
+      <rect width="30" height="20" fill="#012169" />
+      <path d="M0 0 30 20M30 0 0 20" stroke="#fff" strokeWidth="4" />
+      <path d="M0 0 30 20M30 0 0 20" stroke="#C8102E" strokeWidth="1.6" />
+      <path d="M15 0v20M0 10h30" stroke="#fff" strokeWidth="6.6" />
+      <path d="M15 0v20M0 10h30" stroke="#C8102E" strokeWidth="4" />
+    </svg>
+  );
+}
+
+/**
  * Page frame for every LIFF screen: shop header (logo or initial at the top
  * left, on a white or shop-coloured bar per the shop's LIFF theme), then the
  * screen content stacked in a single phone-width column.
@@ -39,15 +70,19 @@ export function LiffShell({
   shopName,
   branchName,
   title,
+  langSwitch = false,
   children,
 }: {
   shopName?: string | null;
   branchName?: string | null;
   title: string;
+  /** Show the TH / EN button in the header (real LIFF pages; off in previews and the sandbox). */
+  langSwitch?: boolean;
   children: React.ReactNode;
 }) {
   const theme = useTheme();
-  const name = shopName?.trim() || 'ร้านค้า';
+  const { t: tr, lang, setLang } = useTranslation('liff');
+  const name = shopName?.trim() || tr('shop_fallback');
   const subtitle = [name, branchName?.trim()].filter(Boolean).join(' · ');
   const { theme: liffTheme, logoUrl } = useLiffBranding();
   const logo = liffTheme.show_logo ? logoUrl : null;
@@ -106,6 +141,26 @@ export function LiffShell({
               {title}
             </Typography>
           </Box>
+          {langSwitch ? (
+            <ButtonBase
+              onClick={() => setLang(lang === 'th' ? 'en' : 'th')}
+              lang={lang === 'th' ? 'en' : 'th'}
+              aria-label={tr('switch_lang')}
+              title={tr('switch_lang')}
+              sx={{
+                flexShrink: 0,
+                minHeight: 32,
+                minWidth: 44,
+                px: 1,
+                borderRadius: 999,
+                border: 1,
+                borderColor: brandHeader ? alpha(theme.palette.primary.contrastText, 0.5) : 'divider',
+                color: 'inherit',
+              }}
+            >
+              <LangFlag lang={lang === 'th' ? 'en' : 'th'} />
+            </ButtonBase>
+          ) : null}
           <Box
             sx={{
               flexShrink: 0,
@@ -131,9 +186,10 @@ export function LiffShell({
 
 /** Two-step progress: 1 pick a service, 2 pick a time. */
 export function LiffStepper({ step }: { step: 1 | 2 }) {
+  const { t: tr } = useTranslation('liff');
   const steps: Array<{ n: 1 | 2; label: string }> = [
-    { n: 1, label: 'เลือกบริการ' },
-    { n: 2, label: 'เลือกวันเวลา' },
+    { n: 1, label: tr('step_service') },
+    { n: 2, label: tr('step_time') },
   ];
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.75 }}>
@@ -265,6 +321,7 @@ export function OptionCard({
   /** Tap on the photo — opens the gallery instead of selecting the card. */
   onPreview?: () => void;
 }) {
+  const { t: tr } = useTranslation('liff');
   const tile = imageUrl ? 56 : 38;
   return (
     <Box sx={{ position: 'relative', width: '100%' }}>
@@ -351,7 +408,7 @@ export function OptionCard({
         // A sibling laid over the photo, not a child: a button inside ButtonBase is invalid HTML.
         <ButtonBase
           onClick={onPreview}
-          aria-label={`ดูรูป ${title}`}
+          aria-label={tr('view_photos', undefined, { title })}
           sx={{
             position: 'absolute',
             left: 12,
@@ -397,6 +454,7 @@ export function LiffGalleryDialog({
   /** Buttons under the text, e.g. "เลือกสนามนี้". */
   actions?: React.ReactNode;
 }) {
+  const { t: tr } = useTranslation('liff');
   return (
     <Dialog open={open} onClose={onClose} fullScreen PaperProps={{ sx: { bgcolor: '#0f172a', color: '#fff' } }}>
       <Stack sx={{ height: '100%' }}>
@@ -411,7 +469,7 @@ export function LiffGalleryDialog({
               </Typography>
             ) : null}
           </Box>
-          <IconButton onClick={onClose} aria-label="ปิด" sx={{ color: '#fff' }}>
+          <IconButton onClick={onClose} aria-label={tr('close')} sx={{ color: '#fff' }}>
             <CloseRoundedIcon />
           </IconButton>
         </Stack>
@@ -479,15 +537,18 @@ export function SlotButton({
 }) {
   const showRemaining = !disabled && typeof remaining === 'number' && remaining > 0 && remaining <= 2;
   const past = disabled && disabledReason === 'past';
+  const { t: tr } = useTranslation('liff');
   const fullLabel =
-    typeof booked === 'number' && typeof capacity === 'number' && capacity > 0 ? `เต็ม ${booked}/${capacity}` : 'เต็ม';
+    typeof booked === 'number' && typeof capacity === 'number' && capacity > 0
+      ? tr('slot_full_count', undefined, { booked, capacity })
+      : tr('slot_full');
   return (
     <ButtonBase
       onClick={onClick}
       disabled={disabled}
       aria-pressed={selected}
       aria-disabled={disabled || undefined}
-      title={disabled ? (past ? 'เลยเวลาแล้ว' : 'คิวเต็ม') : undefined}
+      title={disabled ? (past ? tr('slot_past_title') : tr('slot_full_title')) : undefined}
       sx={{
         minHeight: 40,
         borderRadius: '12px',
@@ -513,7 +574,7 @@ export function SlotButton({
         </Box>
       ) : showRemaining ? (
         <Box component="span" sx={{ fontSize: 10, fontWeight: 500, lineHeight: 1, mt: 0.25, opacity: 0.8 }}>
-          เหลือ {remaining}
+          {tr('slot_left', undefined, { n: remaining ?? 0 })}
         </Box>
       ) : null}
     </ButtonBase>

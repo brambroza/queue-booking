@@ -150,6 +150,7 @@ export async function recordCounterPayment(admin: SupabaseClient, opts: RecordCo
         receiptRef: counterReceiptRef(queueNumber, paidAtDate),
         paidAt,
         paidBy: label,
+        paidByMethod: opts.method,
         leadMessages: opts.leadMessages,
       })
     : false;

@@ -1,8 +1,9 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { PageShell } from '@/components/ui/page-shell';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { DeeplinkProviderCard, type DeeplinkProviderView } from '@/components/portal/deeplink-provider-card';
 import { SlipVerifyCard, type SlipVerifyView } from '@/components/portal/slip-verify-card';
 import { CancelPolicyCard } from '@/components/portal/cancel-policy-card';
@@ -41,6 +42,9 @@ const EMPTY: PaymentSettings = {
 
 export default function PaymentSettingsPage() {
   const { push } = useToast();
+  const { t } = useTranslation('portalForms');
+  const tRef = useRef(t);
+  tRef.current = t;
   const [form, setForm] = useState<PaymentSettings>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,7 +83,7 @@ export default function PaymentSettingsPage() {
     void (async () => {
       const res = await fetch('/api/shop-payment-settings');
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) { push(json.error ?? 'โหลดไม่สำเร็จ', 'error'); return; }
+      if (!res.ok) { push(json.error ?? tRef.current('load_failed'), 'error'); return; }
       setMobileBankingAvailable(Boolean(json.data.mobile_banking_available));
       setForm({
         qr_payment_enabled: Boolean(json.data.qr_payment_enabled),
@@ -123,13 +127,13 @@ export default function PaymentSettingsPage() {
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('server_unreachable'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
-    push('บันทึกตั้งค่าการชำระเงินแล้ว');
+    if (!res.ok) return push(json.error ?? t('save_failed'), 'error');
+    push(t('ps_saved'));
     setPreviewNonce((n) => n + 1);
     if (form.omise_secret_key) {
       setForm((s) => ({ ...s, omise_secret_key: '', omise_secret_key_set: true, omise_secret_key_hint: `skey_...${form.omise_secret_key.slice(-4)}` }));
@@ -146,39 +150,39 @@ export default function PaymentSettingsPage() {
   const transferMisconfigured = form.transfer_payment_enabled && !form.promptpay_id.trim();
   const omiseMisconfigured = (form.qr_payment_enabled || form.mobile_banking_enabled) && !form.omise_secret_key_set && !form.omise_secret_key;
 
-  if (loading) return <PageShell title="Payment Settings"><p className="text-sm text-slate-500">กำลังโหลด...</p></PageShell>;
+  if (loading) return <PageShell title={t('ps_title')}><p className="text-sm text-slate-500">{t('loading')}</p></PageShell>;
 
   return (
-    <PageShell title="Payment Settings" description="ตั้งค่าช่องทางรับชำระเงินจากลูกค้า">
+    <PageShell title={t('ps_title')} description={t('ps_desc')}>
 
       {/* Status banner */}
       <div className={`max-w-2xl rounded-xl px-4 py-3 text-sm font-medium ${enabledCount > 0 ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>
-        {enabledCount === 0 && 'ยังไม่เปิดช่องทางชำระเงิน — ลูกค้าจองโดยไม่ต้องชำระล่วงหน้า'}
-        {enabledCount === 1 && '✓ เปิดรับชำระเงิน 1 ช่องทาง — ระบบจะส่งวิธีชำระให้ลูกค้าหลังจองสำเร็จ'}
-        {enabledCount >= 2 && `✓ เปิดรับชำระเงิน ${enabledCount} ช่องทาง — ลูกค้าจะเลือกวิธีชำระเองตอนจอง`}
+        {enabledCount === 0 && t('ps_status_none')}
+        {enabledCount === 1 && t('ps_status_one')}
+        {enabledCount >= 2 && t('ps_status_many', undefined, { n: enabledCount })}
       </div>
 
       {transferMisconfigured && (
         <div className="max-w-2xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          ⚠️ เปิดรับโอนเงินไว้ แต่ยังไม่ได้กรอก PromptPay ID — ลูกค้าจะไม่เห็น QR
+          {t('ps_transfer_misconfigured')}
         </div>
       )}
 
       {omiseMisconfigured && (
         <div className="max-w-2xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          ⚠️ เปิดรับชำระผ่าน Omise ไว้ แต่ยังไม่ได้กรอก Secret Key — ลูกค้าจะไม่เห็นช่องทางนี้
+          {t('ps_omise_misconfigured')}
         </div>
       )}
 
       {form.mobile_banking_enabled && !mobileBankingAvailable && (
         <div className="max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-          ⚠️ จ่ายผ่านแอปธนาคารยังไม่แสดงให้ลูกค้า — ระบบยังไม่ได้ตั้งค่า <code>PAYMENT_LINK_SECRET</code> (ติดต่อผู้ดูแลระบบ)
+          {t('ps_mobile_unavailable')}
         </div>
       )}
 
       {isTest && (
         <div className="max-w-2xl rounded-xl px-4 py-3 text-sm bg-amber-50 text-amber-700 border border-amber-200">
-          🧪 <strong>Test Mode</strong> — ใช้ Omise test keys กำลังทดสอบระบบ ไม่มีการตัดเงินจริง
+          🧪 <strong>Test Mode</strong> — {t('ps_test_mode')}
         </div>
       )}
 
@@ -195,10 +199,10 @@ export default function PaymentSettingsPage() {
               onChange={(e) => setForm((s) => ({ ...s, transfer_payment_enabled: e.target.checked }))}
             />
             <label htmlFor="transfer-toggle" className="cursor-pointer">
-              <span className="text-sm font-semibold text-slate-800">โอนเงิน + แนบสลิป (ตรวจสอบเอง)</span>
+              <span className="text-sm font-semibold text-slate-800">{t('ps_transfer_title')}</span>
               <p className="mt-0.5 text-xs text-slate-500">
-                ระบบสร้าง QR PromptPay ของร้านเอง ไม่มีค่าธรรมเนียม ไม่ต้องสมัคร payment gateway<br />
-                ลูกค้าโอนแล้วอัปโหลดสลิป → คุณตรวจสอบและกดอนุมัติที่หน้า &quot;ตรวจสอบการชำระเงิน&quot;
+                {t('ps_transfer_desc1')}<br />
+                {t('ps_transfer_desc2')}
               </p>
             </label>
           </div>
@@ -208,35 +212,35 @@ export default function PaymentSettingsPage() {
               <label className="text-xs font-medium text-slate-600">PromptPay ID *</label>
               <input
                 className="input"
-                placeholder="0812345678 หรือ เลขผู้เสียภาษี 13 หลัก"
+                placeholder={t('ps_promptpay_ph')}
                 value={form.promptpay_id}
                 onChange={(e) => setForm((s) => ({ ...s, promptpay_id: e.target.value }))}
               />
-              <p className="text-xs text-slate-400">ลูกค้าเห็นแค่ 4 ตัวท้าย — เลขเต็มถูกฝังอยู่ใน QR เท่านั้น</p>
+              <p className="text-xs text-slate-400">{t('ps_promptpay_hint')}</p>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">ชื่อผู้รับเงิน (แสดงกับลูกค้า)</label>
+              <label className="text-xs font-medium text-slate-600">{t('ps_payee_name')}</label>
               <input
                 className="input"
-                placeholder="เช่น ร้านตัดผมพี่ตูน"
+                placeholder={t('ps_payee_ph')}
                 value={form.promptpay_display_name}
                 onChange={(e) => setForm((s) => ({ ...s, promptpay_display_name: e.target.value }))}
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">ธนาคาร (ไม่บังคับ)</label>
+              <label className="text-xs font-medium text-slate-600">{t('ps_bank')}</label>
               <input
                 className="input"
-                placeholder="เช่น กสิกรไทย"
+                placeholder={t('ps_bank_ph')}
                 value={form.bank_name}
                 onChange={(e) => setForm((s) => ({ ...s, bank_name: e.target.value }))}
               />
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">เลขบัญชี (ไม่บังคับ)</label>
+              <label className="text-xs font-medium text-slate-600">{t('ps_account_no')}</label>
               <input
                 className="input"
                 placeholder="xxx-x-xxxxx-x"
@@ -246,7 +250,7 @@ export default function PaymentSettingsPage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">ชื่อบัญชี (ไม่บังคับ)</label>
+              <label className="text-xs font-medium text-slate-600">{t('ps_account_name')}</label>
               <input
                 className="input"
                 value={form.bank_account_name}
@@ -255,7 +259,7 @@ export default function PaymentSettingsPage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600">ให้เวลาชำระ (นาที)</label>
+              <label className="text-xs font-medium text-slate-600">{t('ps_window')}</label>
               <input
                 className="input"
                 type="number"
@@ -264,20 +268,20 @@ export default function PaymentSettingsPage() {
                 value={form.transfer_payment_window_minutes}
                 onChange={(e) => setForm((s) => ({ ...s, transfer_payment_window_minutes: Number(e.target.value) || 1440 }))}
               />
-              <p className="text-xs text-slate-400">ค่าเริ่มต้น 1440 นาที (24 ชั่วโมง)</p>
+              <p className="text-xs text-slate-400">{t('ps_window_hint')}</p>
             </div>
           </div>
 
           {form.promptpay_id.trim() && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-medium text-slate-600">ตัวอย่าง QR (บันทึกก่อนเพื่อดูของใหม่)</p>
+              <p className="text-xs font-medium text-slate-600">{t('ps_qr_preview')}</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/api/payments/promptpay-qr?preview=1&amount=100&v=${previewNonce}`}
-                alt="ตัวอย่าง PromptPay QR ยอด 100 บาท"
+                alt={t('ps_qr_alt')}
                 className="mt-2 h-44 w-44 rounded-lg border border-slate-200 bg-white"
               />
-              <p className="mt-2 text-xs text-slate-500">ลองสแกนด้วยแอปธนาคารเพื่อตรวจว่าชื่อผู้รับถูกต้อง (ยอดตัวอย่าง 100 บาท)</p>
+              <p className="mt-2 text-xs text-slate-500">{t('ps_qr_hint')}</p>
             </div>
           )}
         </section>
@@ -293,10 +297,10 @@ export default function PaymentSettingsPage() {
               onChange={(e) => setForm((s) => ({ ...s, qr_payment_enabled: e.target.checked }))}
             />
             <label htmlFor="qr-toggle" className="cursor-pointer">
-              <span className="text-sm font-semibold text-slate-800">QR Payment อัตโนมัติ (Omise PromptPay)</span>
+              <span className="text-sm font-semibold text-slate-800">{t('ps_omise_qr_title')}</span>
               <p className="mt-0.5 text-xs text-slate-500">
-                ต้องสมัคร Omise และมีค่าธรรมเนียมต่อรายการ แต่ระบบยืนยันการชำระให้อัตโนมัติ<br />
-                ไม่ต้องตรวจสลิปเอง — ลูกค้าจ่ายแล้วได้ใบเสร็จผ่าน LINE ทันที
+                {t('ps_omise_qr_desc1')}<br />
+                {t('ps_omise_qr_desc2')}
               </p>
             </label>
           </div>
@@ -310,11 +314,11 @@ export default function PaymentSettingsPage() {
               onChange={(e) => setForm((s) => ({ ...s, mobile_banking_enabled: e.target.checked }))}
             />
             <label htmlFor="mobile-banking-toggle" className="cursor-pointer">
-              <span className="text-sm font-semibold text-slate-800">จ่ายผ่านแอปธนาคาร (Omise Mobile Banking)</span>
+              <span className="text-sm font-semibold text-slate-800">{t('ps_mb_title')}</span>
               <p className="mt-0.5 text-xs text-slate-500">
-                ลูกค้ากดปุ่มธนาคารใน LINE → เด้งเข้าแอปธนาคารพร้อมยอดที่ล็อกไว้ → ใส่ PIN → Omise ยืนยันอัตโนมัติ<br />
-                ใช้ Omise Keys ชุดเดียวกับ QR · รองรับ K PLUS, SCB EASY, KMA, Bualuang mBanking, Krungthai NEXT (ยอด 20 – 150,000 บาท)<br />
-                <strong>แต่ละธนาคารต้องขอเปิดใช้กับ Omise ก่อน</strong> — ธนาคารที่ยังไม่เปิด ลูกค้าจะกดแล้วขึ้นให้เลือกธนาคารอื่น
+                {t('ps_mb_desc1')}<br />
+                {t('ps_mb_desc2')}<br />
+                <strong>{t('ps_mb_desc3_strong')}</strong> — {t('ps_mb_desc3')}
               </p>
             </label>
           </div>
@@ -322,8 +326,8 @@ export default function PaymentSettingsPage() {
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-sm font-semibold text-slate-800">Omise API Keys</h3>
             <p className="mt-1 text-xs text-slate-500">
-              ใช้ <strong>Test Keys</strong> สำหรับทดสอบ (<code>pkey_test_...</code> / <code>skey_test_...</code>)<br />
-              เปลี่ยนเป็น <strong>Live Keys</strong> เมื่อพร้อม go-live (<code>pkey_...</code> / <code>skey_...</code>)
+              {t('ps_keys_test')} (<code>pkey_test_...</code> / <code>skey_test_...</code>)<br />
+              {t('ps_keys_live')} (<code>pkey_...</code> / <code>skey_...</code>)
             </p>
           </div>
 
@@ -331,7 +335,7 @@ export default function PaymentSettingsPage() {
             <label className="text-xs font-medium text-slate-600">Public Key</label>
             <input
               className="input"
-              placeholder="pkey_test_xxxxxxxx หรือ pkey_xxxxxxxx"
+              placeholder={t('ps_pkey_ph')}
               value={form.omise_public_key}
               onChange={(e) => setForm((s) => ({ ...s, omise_public_key: e.target.value }))}
             />
@@ -339,34 +343,34 @@ export default function PaymentSettingsPage() {
 
           <div className="space-y-1">
             <label className="text-xs font-medium text-slate-600">
-              Secret Key{form.omise_secret_key_set && <span className="ml-2 text-green-600 font-normal">✓ ตั้งค่าแล้ว {form.omise_secret_key_hint ? `(${form.omise_secret_key_hint})` : ''}</span>}
+              Secret Key{form.omise_secret_key_set && <span className="ml-2 text-green-600 font-normal">✓ {t('configured')} {form.omise_secret_key_hint ? `(${form.omise_secret_key_hint})` : ''}</span>}
             </label>
             <input
               className="input"
               type="password"
-              placeholder={form.omise_secret_key_set ? 'กรอกใหม่เพื่อเปลี่ยน Secret Key' : 'skey_test_xxxxxxxx หรือ skey_xxxxxxxx'}
+              placeholder={form.omise_secret_key_set ? t('ps_skey_change_ph') : t('ps_skey_ph')}
               value={form.omise_secret_key}
               onChange={(e) => setForm((s) => ({ ...s, omise_secret_key: e.target.value }))}
               autoComplete="new-password"
             />
-            <p className="text-xs text-slate-400">Secret Key แสดงเฉพาะ 4 ตัวท้าย และไม่ถูกส่งกลับมาที่หน้าจอนี้อีก</p>
+            <p className="text-xs text-slate-400">{t('ps_skey_hint')}</p>
           </div>
 
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-sm font-semibold text-slate-800">Omise Webhook</h3>
-            <p className="mt-1 text-xs text-slate-500">ตั้งค่า Webhook URL นี้ใน Omise Dashboard เพื่อรับแจ้งเตือนเมื่อลูกค้าชำระเงินสำเร็จ</p>
+            <p className="mt-1 text-xs text-slate-500">{t('ps_webhook_hint')}</p>
             <code className="mt-2 block rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700 break-all">
               {(process.env.NEXT_PUBLIC_APP_URL || 'https://yourdomain.com').replace(/\/+$/, '')}/api/payments/webhook
             </code>
             <p className="mt-1 text-xs text-slate-400">
-              ถ้าตั้งค่า <code>OMISE_WEBHOOK_SECRET</code> ไว้ ต้องต่อท้าย URL ด้วย <code>?key=&lt;secret&gt;</code>
+              {t('ps_webhook_secret_hint')}
             </p>
           </div>
         </section>
 
         <div className="pt-1">
           <button className="btn-primary" disabled={saving}>
-            {saving ? 'กำลังบันทึก...' : 'บันทึก'}
+            {saving ? t('saving') : t('save')}
           </button>
         </div>
       </form>
@@ -387,10 +391,9 @@ export default function PaymentSettingsPage() {
       {deeplinkProviders.length > 0 && (
         <div className="mt-8 max-w-2xl space-y-5">
           <div>
-            <h2 className="text-base font-semibold text-slate-800">จ่ายผ่านแอปธนาคาร (Deeplink)</h2>
+            <h2 className="text-base font-semibold text-slate-800">{t('ps_deeplink_title')}</h2>
             <p className="mt-1 text-xs text-slate-500">
-              ลูกค้าเลือกธนาคารตอนจอง → เด้งเข้าแอปธนาคารพร้อมยอดที่ล็อกไว้ → ใส่ PIN → ระบบยืนยันอัตโนมัติ
-              เงินเข้าบัญชีร้านโดยตรง ต้องสมัครกับธนาคารก่อน (ดูขั้นตอนในแต่ละการ์ด)
+              {t('ps_deeplink_desc')}
             </p>
           </div>
           {deeplinkProviders.map((p) => (

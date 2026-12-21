@@ -21,8 +21,16 @@ function toISODate(d: Date): string {
 
 function parseDate(text: string): string | undefined {
   const now = new Date();
-  if (/วันนี้/.test(text)) return toISODate(now);
-  if (/พรุ่งนี้/.test(text)) return toISODate(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+  if (/วันนี้|\btoday\b/.test(text)) return toISODate(now);
+  if (/พรุ่งนี้|\btomorrow\b/.test(text)) return toISODate(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+
+  // ISO date first (the slot quick replies send one): the day/month pattern
+  // below would read "2026-12-21" as 26 December 2021.
+  const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (iso) {
+    const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+    if (!Number.isNaN(d.getTime()) && d.getUTCMonth() === Number(iso[2]) - 1) return toISODate(d);
+  }
 
   const dm = text.match(/(?:วันที่\s*)?(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/);
   if (dm) {
@@ -57,5 +65,27 @@ export function parseIntent(text: string): ParsedIntent {
   if (/เช็คคิว|คิวของฉัน|นัดของฉัน/.test(t)) return { intent: 'check_my_booking', date, time, raw: text };
   if (/ข้อมูลร้าน|ที่อยู่|เวลาเปิดปิด|เบอร์ติดต่อ/.test(t)) return { intent: 'ask_shop_info', date, time, raw: text };
   if (/ติดต่อ|เจ้าหน้าที่|พนักงาน|แอดมิน/.test(t)) return { intent: 'contact_staff', date, time, raw: text };
-  return { intent: 'unknown', date, time, raw: text };
+  return { intent: englishIntent(t), date, time, raw: text };
+}
+
+/**
+ * Intent of an English message. Runs only after the Thai rules found nothing,
+ * so Thai behaviour is unchanged. Whole words only: "book" must not match
+ * "facebook", "cancel" still wins over "booking" ("cancel my booking").
+ * The English buttons on LINE cards send exactly "Check my queue",
+ * "Cancel queue", "Book a queue", "Free slots today", "Free slots tomorrow",
+ * "Contact staff" and "Book a queue {date} {time}".
+ *
+ * @param t - Lower-cased, trimmed message text.
+ * @returns The intent, or `unknown`.
+ */
+function englishIntent(t: string): Intent {
+  if (/\bfree (slots?|times?|queues?)\b|\bavailable\b|\bavailability\b|\bany (slots?|queues?)\b|\bopen slots?\b/.test(t)) return 'ask_available_slots';
+  if (/\bcancel(s|led|ling|lation)?\b/.test(t)) return 'cancel_booking';
+  if (/\breschedul(e|ed|ing)\b|\bchange (the |my )?(time|date)\b|\bmove my (queue|booking|appointment)\b/.test(t)) return 'reschedule_booking';
+  if (/\bcheck (my )?(queue|booking|appointment)\b|\bmy (queue|bookings?|appointments?|reservations?)\b|\bqueue status\b/.test(t)) return 'check_my_booking';
+  if (/\bbook(ing)?\b|\bappointment\b|\breserv(e|ation)\b/.test(t)) return 'book_queue';
+  if (/\bshop info(rmation)?\b|\baddress\b|\bopening hours\b|\bopen(ing)? times?\b|\bphone number\b|\blocation\b/.test(t)) return 'ask_shop_info';
+  if (/\bcontact\b|\bstaff\b|\badmin\b|\bagent\b|\bhuman\b/.test(t)) return 'contact_staff';
+  return 'unknown';
 }

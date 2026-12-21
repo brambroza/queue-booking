@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopCached } from '@/lib/line/shop-resolver';
@@ -20,6 +22,7 @@ import {
 } from '@/lib/booking/booking-window';
 
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const { searchParams } = new URL(req.url);
   const branchId = searchParams.get('branch_id');
@@ -30,7 +33,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ shopKey:
   const partySize = searchParams.get('party_size');
 
   if (!branchId || !serviceId || !date) {
-    return NextResponse.json({ error: 'Missing params' }, { status: 400 });
+    return apiError(lang, 'missing_params', 400);
   }
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (
@@ -41,19 +44,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ shopKey:
     (partySize && !/^\d{1,3}$/.test(partySize)) ||
     (resourceType && resourceType.length > 40)
   ) {
-    return NextResponse.json({ error: 'Invalid params' }, { status: 400 });
+    return apiError(lang, 'invalid_params', 400);
   }
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests(lang);
   const shop = await resolveShopCached(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   // Before the branch's release nothing is looked up (and nothing cached).
   const releaseAt = (await cached(`release:${shop.id}`, { ttlSeconds: 15 }, () => getShopReleaseTimes(admin, shop.id)))[branchId];
   if (releaseAt && !isReleased(releaseAt, Date.now())) {
     return NextResponse.json(
-      { error: notReleasedMessage(releaseAt), code: NOT_RELEASED_CODE, release_at: releaseAt },
+      { error: notReleasedMessage(releaseAt, lang), code: NOT_RELEASED_CODE, release_at: releaseAt },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
     );
   }
@@ -66,11 +69,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ shopKey:
     const body = await cached(key, { ttlSeconds: SLOTS_TTL_SECONDS, staleSeconds: 30 }, () =>
       loadSlots(admin, shop.id, { branchId, serviceId, date, resourceType, resourceId, partySize }),
     );
-    if ('status' in body) return NextResponse.json({ error: body.error }, { status: body.status });
+    if ('status' in body) return apiError(lang, 'invalid_params', body.status ?? 400);
     return NextResponse.json(body, { headers: PUBLIC_CACHE_HEADERS.slots });
   } catch (error) {
     console.error('[slots] lookup failed', error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: 'โหลดช่วงเวลาไม่สำเร็จ กรุณาลองใหม่' }, { status: 503 });
+    return apiError(lang, 'slots_load_failed', 503);
   }
 }
 
@@ -198,6 +201,9 @@ async function loadSlots(admin: ReturnType<typeof createAdminClient>, shopId: st
   const hasAnyWorkingHours = Boolean(anyWhRows && anyWhRows.length > 0);
 
   let reason: 'ok' | 'holiday' | 'closed' | 'not_configured' | 'full' = 'ok';
+  // Why `full`, so the client can word it in the customer's language. This
+  // answer is shared through the CDN, so `hint` itself stays Thai for old clients.
+  let reasonDetail: 'no_rounds' | 'date_past' | 'day_over' | 'all_full' | null = null;
   let hint = '';
   if (isHoliday) {
     reason = 'holiday';
@@ -212,9 +218,11 @@ async function loadSlots(admin: ReturnType<typeof createAdminClient>, shopId: st
       : 'ร้านยังไม่ได้ตั้งเวลาทำการ กรุณาตั้งค่าที่เมนู "เวลาทำการ" ในระบบหลังบ้าน';
   } else if (slots.length === 0) {
     reason = 'full';
+    reasonDetail = 'no_rounds';
     hint = 'ไม่มีช่วงเวลาให้จองในวันที่เลือก';
   } else if (openSlots === 0) {
     reason = 'full';
+    reasonDetail = date < now.date ? 'date_past' : allPast ? 'day_over' : 'all_full';
     hint = date < now.date ? DATE_PAST_HINT : allPast ? DAY_OVER_HINT : 'คิวเต็มทุกช่วงเวลาในวันที่เลือก';
   }
 
@@ -222,6 +230,8 @@ async function loadSlots(admin: ReturnType<typeof createAdminClient>, shopId: st
     data: slots,
     meta: {
       reason,
+      /** Set only with `reason: 'full'`: no_rounds | date_past | day_over | all_full. */
+      reason_detail: reasonDetail,
       hint,
       open_slots: openSlots,
       /** Bangkok date, so the LIFF date picker's minimum agrees with the server. */

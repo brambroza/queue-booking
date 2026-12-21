@@ -5,6 +5,7 @@ import { Alert, Card, CardContent, Chip, FormControl, FormControlLabel, InputLab
 import type { SelectChangeEvent } from '@mui/material/Select';
 import { ServicePriceRulesEditor } from '@/components/forms/service-price-rules-editor';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 
@@ -26,6 +27,7 @@ type Service = { id: string; service_name: string; active?: boolean; price?: num
  * @param props.onSaved - Called after prices are saved or the switch changes (refreshes the LIFF text switches).
  */
 export function ResourcePriceRulesCard({ services, branches, onSaved }: { services: Service[]; branches: Branch[]; onSaved?: () => void }) {
+  const { t: tr } = useTranslation('portalCatalog');
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
@@ -69,9 +71,9 @@ export function ResourcePriceRulesCard({ services, branches, onSaved }: { servic
     if (!next) {
       const ok = await confirm({
         tone: 'warning',
-        title: 'ปิดราคาตามช่วงเวลา / ส่วนลดต่อเนื่อง?',
-        description: 'คิวที่จองใหม่จะคิดราคาเดิม (ราคาสนาม/ห้อง ถ้ามี ไม่งั้นราคาบริการ) ช่วงราคาและส่วนลดที่ตั้งไว้ยังเก็บอยู่ เปิดกลับมาได้',
-        confirmLabel: 'ปิดการใช้งาน',
+        title: tr('rp_off_title'),
+        description: tr('rp_off_desc'),
+        confirmLabel: tr('rp_off_confirm'),
       });
       if (!ok) return;
     }
@@ -85,12 +87,12 @@ export function ResourcePriceRulesCard({ services, branches, onSaved }: { servic
       const json = await res.json().catch(() => ({}));
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      if (!res.ok) return push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      if (!res.ok) return push(json.error ?? tr('setting_save_failed'), 'error');
       setEnabled(next);
-      push(next ? 'เปิดใช้แล้ว ตั้งช่วงราคา/ส่วนลดด้านล่างได้เลย' : 'ปิดแล้ว ลูกค้าเห็นราคาเดิมภายใน 1 นาที');
+      push(next ? tr('rp_on_done') : tr('rp_off_done'));
       onSaved?.();
     } catch {
-      push('บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      push(tr('setting_save_failed'), 'error');
     } finally {
       setSaving(false);
     }
@@ -108,25 +110,25 @@ export function ResourcePriceRulesCard({ services, branches, onSaved }: { servic
               control={<Switch checked={enabled} disabled={!loaded || saving} onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggle(e.target.checked)} />}
               label={
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                  <Typography variant="subtitle1" fontWeight={600}>ใช้ราคาตามช่วงเวลา / ส่วนลดชั่วโมงต่อเนื่อง</Typography>
-                  {!planAllowed ? <Chip size="small" color="warning" variant="outlined" label="Professional ขึ้นไป" /> : null}
+                  <Typography variant="subtitle1" fontWeight={600}>{tr('rp_title')}</Typography>
+                  {!planAllowed ? <Chip size="small" color="warning" variant="outlined" label={tr('price_plan_chip')} /> : null}
                 </Stack>
               }
             />
             <Typography variant="body2" color="text.secondary">
               {enabled
-                ? 'เลือกบริการ แล้วตั้งราคาต่อรอบตามช่วงเวลา แยกตามสนาม/ห้องได้ — เป็นค่าเดียวกับที่ตั้งในหน้าบริการ แก้ที่ไหนก็ได้ ช่วงที่ไม่ได้ตั้ง = ราคาเดิม (ราคาสนาม/ห้อง ถ้ามี ไม่งั้นราคาบริการ)'
-                : 'ปิดอยู่ = ทุกคิวคิดราคาเดิม (ราคาสนาม/ห้อง ถ้ามี ไม่งั้นราคาบริการ) เปิดเมื่ออยากให้ราคาต่างกันตามช่วงเวลา เช่น หลัง 15:00 แพงขึ้น หรือจองต่อเนื่องได้ส่วนลด'}
+                ? tr('rp_on_hint')
+                : tr('rp_off_hint')}
             </Typography>
           </div>
           {enabled && !planAllowed ? (
-            <Alert severity="warning">แพ็กเกจของร้านต่ำกว่า Professional ตอนนี้ระบบคิดราคาเดิม จนกว่าจะอัปเกรด</Alert>
+            <Alert severity="warning">{tr('rp_plan_alert')}</Alert>
           ) : null}
           {enabled ? (
             <>
               <FormControl size="small" sx={{ maxWidth: 360 }}>
-                <InputLabel>บริการ</InputLabel>
-                <Select value={serviceId} label="บริการ" onChange={(e: SelectChangeEvent) => setServiceId(String(e.target.value))}>
+                <InputLabel>{tr('service')}</InputLabel>
+                <Select value={serviceId} label={tr('service')} onChange={(e: SelectChangeEvent) => setServiceId(String(e.target.value))}>
                   {choices.map((s) => (
                     <MenuItem key={s.id} value={s.id}>{s.service_name}</MenuItem>
                   ))}

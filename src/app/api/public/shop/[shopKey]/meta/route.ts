@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopCached, type ResolvedShop } from '@/lib/line/shop-resolver';
@@ -21,12 +23,13 @@ import { getCancelPolicy } from '@/lib/credits/credits-server';
 const META_TTL_SECONDS = 30;
 
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests(lang);
   const shop = await resolveShopCached(admin, shopKey);
 
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   // Every LIFF open and refresh lands here; without the cache one page load was
   // about 13 queries. The payload holds no per-customer data.

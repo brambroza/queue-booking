@@ -21,6 +21,9 @@
  * done in UTC on those strings, so nothing depends on the process timezone.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+import { formatDate } from '@/lib/i18n/format';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 
@@ -135,17 +138,23 @@ export function isBeforeBookingWindow(dateIso: string, minDate: string | null | 
 }
 
 /**
- * Thai message shown when the chosen day is before the branch's first
+ * Message shown when the chosen day is before the branch's first
  * bookable date. Names the whole range when there is also a last date.
  *
  * @param minDate - First bookable date.
  * @param maxDate - Last bookable date, or `null` when open-ended.
+ * @param lang - Display language (default Thai).
  */
-export function bookingWindowStartMessage(minDate: string, maxDate?: string | null): string {
+export function bookingWindowStartMessage(minDate: string, maxDate?: string | null, lang: Lang = 'th'): string {
   if (maxDate) {
-    return `สาขานี้เปิดจองเฉพาะวันที่ ${formatThaiDateLabel(minDate)} ถึง ${formatThaiDateLabel(maxDate)} กรุณาเลือกวันใหม่`;
+    return serverT(lang, 'api.window_range', { from: windowDateLabel(minDate, lang), to: windowDateLabel(maxDate, lang) });
   }
-  return `สาขานี้เปิดจองตั้งแต่วันที่ ${formatThaiDateLabel(minDate)} กรุณาเลือกวันใหม่`;
+  return serverT(lang, 'api.window_from', { from: windowDateLabel(minDate, lang) });
+}
+
+/** A window date as the customer reads it: Buddhist year in Thai, Gregorian in English. */
+function windowDateLabel(dateIso: string, lang: Lang): string {
+  return lang === 'th' ? formatThaiDateLabel(dateIso) : formatDate(dateIso, lang);
 }
 
 /**
@@ -160,12 +169,13 @@ export function isBeyondBookingWindow(dateIso: string, maxDate: string | null | 
 }
 
 /**
- * Thai message shown when the chosen day is past the branch's booking window.
+ * Message shown when the chosen day is past the branch's booking window.
  *
  * @param maxDate - Last bookable date, for "จองได้ถึงวันที่ 29 ต.ค. 2569".
+ * @param lang - Display language (default Thai).
  */
-export function bookingWindowMessage(maxDate: string): string {
-  return `สาขานี้เปิดจองล่วงหน้าได้ถึงวันที่ ${formatThaiDateLabel(maxDate)} กรุณาเลือกวันใหม่`;
+export function bookingWindowMessage(maxDate: string, lang: Lang = 'th'): string {
+  return serverT(lang, 'api.window_until', { to: windowDateLabel(maxDate, lang) });
 }
 
 /**

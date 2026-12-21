@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -23,15 +25,16 @@ const schema = z.object({
  * bought are still returned after a downgrade so customers can use them.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffProfile', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffProfile', clientIp(req)))) return tooManyRequests(lang);
 
   const caller = await resolveLiffPackageCaller(admin, shopKey, parsed.data.line_user_id, parsed.data.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
   const { shop, customerId } = caller;
 
   const today = getTodayISOInBangkok();

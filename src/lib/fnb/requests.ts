@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
@@ -97,13 +99,14 @@ export async function createFnbRequest(
   return { ok: true, requestId: created ? String(created.id) : null, already: false };
 }
 
-const ACK_TEXT: Record<FnbRequestType, string> = {
-  call_staff: 'พนักงานรับทราบแล้ว กำลังไปที่บูทของคุณค่ะ',
-  bill: 'ร้านรับเรื่องเช็คบิลแล้ว พนักงานจะนำบิลไปให้ที่บูทค่ะ',
+/** `linePay` key of the acknowledgement sent to the customer, per request type. */
+const ACK_KEY: Record<FnbRequestType, string> = {
+  call_staff: 'linePay.fnb_ack_call_staff',
+  bill: 'linePay.fnb_ack_bill',
 };
 
 /**
- * Tells the customer on LINE that staff acknowledged their request. Never
+ * Tells the customer on LINE (in their stored language) that staff acknowledged their request. Never
  * throws; a missing LINE user, token or a LINE failure must not undo staff's tap.
  */
 export async function safeNotifyFnbRequestStatus(
@@ -126,8 +129,9 @@ export async function safeNotifyFnbRequestStatus(
     const to = (lineUser as { line_user_id?: string | null } | null)?.line_user_id;
     const token = (shop as { line_channel_access_token?: string | null } | null)?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!to || !token) return false;
-    const shopName = (shop as { name?: string | null } | null)?.name ?? 'ร้าน';
-    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${ACK_TEXT[req.request_type as FnbRequestType]}` }]);
+    const lang = await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: to });
+    const shopName = (shop as { name?: string | null } | null)?.name ?? serverT(lang, 'linePay.shop_fallback');
+    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${serverT(lang, ACK_KEY[req.request_type as FnbRequestType])}` }]);
     return true;
   } catch (e) {
     console.error('[fnb_request_notify_failed]', e instanceof Error ? e.message : e);

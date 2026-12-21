@@ -41,6 +41,10 @@ export type DesignerLabels = {
   next_limit: string;
   waiting_limit: string;
   refresh_seconds: string;
+  language: string;
+  language_th: string;
+  language_en: string;
+  language_hint: string;
 };
 
 export function DesignerControls({
@@ -117,6 +121,20 @@ export function DesignerControls({
       <SliderField label={labels.next_limit} value={draft.next_queue_limit} min={1} max={10} onChange={(v) => onChange({ next_queue_limit: v })} />
       <SliderField label={labels.waiting_limit} value={draft.waiting_queue_limit} min={0} max={20} onChange={(v) => onChange({ waiting_queue_limit: v })} />
       <SliderField label={labels.refresh_seconds} value={draft.refresh_seconds} min={5} max={120} step={5} unit="s" onChange={(v) => onChange({ refresh_seconds: v })} />
+
+      <div>
+        <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>{labels.language}</Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={draft.language ?? 'th'}
+          onChange={(_, v: 'th' | 'en' | null) => v && onChange({ language: v })}
+        >
+          <ToggleButton value="th">{labels.language_th}</ToggleButton>
+          <ToggleButton value="en">{labels.language_en}</ToggleButton>
+        </ToggleButtonGroup>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{labels.language_hint}</Typography>
+      </div>
 
       <Divider />
 

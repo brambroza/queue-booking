@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -37,7 +40,8 @@ const memoOnlySchema = z.object({
 
 const CUSTOMER_SELECT_BASE = 'id,full_name,nickname,phone,note,line_user_id,created_at';
 const CUSTOMER_SELECT = `${CUSTOMER_SELECT_BASE},memo_name`;
-const MEMO_NOT_READY = 'ยังใช้ชื่อจำไม่ได้ ระบบยังไม่ได้อัปเดตฐานข้อมูล กรุณาติดต่อผู้ดูแลระบบ';
+/** Text in the caller's language. @param lang Request language. */
+const MEMO_NOT_READY = (lang: Lang) => staffText(lang, 'memo_name_not_ready');
 
 /**
  * Handle a `unique(shop_id, phone)` violation. The constraint also counts
@@ -175,6 +179,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const parsed = customerSchema.safeParse(await req.json());
@@ -203,7 +208,7 @@ export async function POST(req: Request) {
       if (isDuplicatePhoneError(error)) return phoneTakenResponse(null);
     }
     if (error) {
-      if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY }, { status: 503 });
+      if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY(lang) }, { status: 503 });
       throw error;
     }
 
@@ -214,6 +219,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const body = await req.json();
@@ -229,7 +235,7 @@ export async function PATCH(req: Request) {
     // phone (LINE-only), which the full form below would refuse.
     if (body && typeof body === 'object' && Object.keys(body).every((key) => key === 'id' || key === 'memo_name')) {
       const memo = memoOnlySchema.safeParse(body);
-      if (!memo.success) return NextResponse.json({ error: 'ชื่อจำยาวเกินไป หรือข้อมูลไม่ถูกต้อง' }, { status: 400 });
+      if (!memo.success) return NextResponse.json({ error: staffText(lang, 'memo_name_invalid') }, { status: 400 });
       const memoName = normalizeMemoNameInput(memo.data.memo_name) ?? null;
       const { data: updated, error: memoError } = await supabase
         .from('customers')
@@ -239,10 +245,10 @@ export async function PATCH(req: Request) {
         .eq('is_deleted', false)
         .select('id');
       if (memoError) {
-        if (isMissingMemoNameError(memoError)) return NextResponse.json({ error: MEMO_NOT_READY }, { status: 503 });
+        if (isMissingMemoNameError(memoError)) return NextResponse.json({ error: MEMO_NOT_READY(lang) }, { status: 503 });
         throw memoError;
       }
-      if (!updated?.length) return NextResponse.json({ error: 'ไม่พบลูกค้า' }, { status: 404 });
+      if (!updated?.length) return NextResponse.json({ error: staffText(lang, 'customer_not_found') }, { status: 404 });
       await writeAuditLog({
         companyId: profile.company_id,
         shopId: profile.shop_id,
@@ -286,7 +292,7 @@ export async function PATCH(req: Request) {
     }
 
     if (error) {
-      if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY }, { status: 503 });
+      if (isMissingMemoNameError(error)) return NextResponse.json({ error: MEMO_NOT_READY(lang) }, { status: 503 });
       throw error;
     }
     await writeAuditLog({

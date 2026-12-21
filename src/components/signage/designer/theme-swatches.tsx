@@ -4,21 +4,23 @@ import { Box, Stack, Tooltip } from '@mui/material';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import { SIGNAGE_THEMES, type SignageTheme } from '@/lib/signage/types';
 import { SIGNAGE_PALETTES } from '@/components/signage/themes';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export function ThemeSwatches({ value, onChange }: { value: SignageTheme; onChange: (theme: SignageTheme) => void }) {
+  const { lang } = useTranslation('portalOps');
   return (
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap role="radiogroup">
       {SIGNAGE_THEMES.map((id) => {
         const p = SIGNAGE_PALETTES[id];
         const selected = id === value;
         return (
-          <Tooltip key={id} title={p.label_th} arrow>
+          <Tooltip key={id} title={lang === 'th' ? p.label_th : p.label_en} arrow>
             <Box
               component="button"
               type="button"
               role="radio"
               aria-checked={selected}
-              aria-label={p.label_th}
+              aria-label={lang === 'th' ? p.label_th : p.label_en}
               onClick={() => onChange(id)}
               sx={{
                 width: 40,

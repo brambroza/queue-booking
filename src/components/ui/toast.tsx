@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Slide from '@mui/material/Slide';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -37,6 +38,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const lastPush = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  // Read through a ref: the translator changes when texts reload and must not re-bind the listener.
+  const { t } = useTranslation('portalShell');
+  const tRef = useRef(t);
+  tRef.current = t;
 
   /** Start the exit transition; the item is removed on `onExited`. */
   const dismiss = useCallback((id: number) => {
@@ -84,7 +89,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason: unknown = event.reason;
       if (reason instanceof TypeError && /fetch|network|load failed/i.test(reason.message)) {
-        push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+        push(tRef.current('network_error'), 'error');
       }
     };
     window.addEventListener('unhandledrejection', onRejection);

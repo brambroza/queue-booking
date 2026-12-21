@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -39,6 +41,7 @@ type LedgerRow = {
 };
 
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, profile } = await requireAuthContext({
       roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'],
@@ -68,9 +71,9 @@ export async function GET(req: Request) {
     ]);
     if (customerError || ledgerError) {
       console.error('[customer_credits_read_failed]', customerError?.message ?? ledgerError?.message);
-      return NextResponse.json({ error: 'โหลดเครดิตไม่สำเร็จ' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'credit_load_failed') }, { status: 400 });
     }
-    if (!customer) return NextResponse.json({ error: 'ไม่พบลูกค้า' }, { status: 404 });
+    if (!customer) return NextResponse.json({ error: staffText(lang, 'customer_not_found') }, { status: 404 });
 
     // Queue numbers for the ledger lines that came from a booking.
     const rows = (ledger ?? []) as LedgerRow[];
@@ -108,6 +111,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({
       roles: ['super_admin', 'shop_owner', 'branch_manager'],
@@ -115,7 +119,7 @@ export async function POST(req: Request) {
     const shopId = profile.shop_id as string;
     const parsed = AdjustSchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: parsed.error.issues[0]?.message ?? staffText(lang, 'invalid_payload') }, { status: 400 });
     }
     const body = parsed.data;
 
@@ -129,7 +133,7 @@ export async function POST(req: Request) {
       .eq('id', body.customer_id)
       .eq('shop_id', shopId)
       .maybeSingle();
-    if (!customer) return NextResponse.json({ error: 'ไม่พบลูกค้า' }, { status: 404 });
+    if (!customer) return NextResponse.json({ error: staffText(lang, 'customer_not_found') }, { status: 404 });
 
     const result = await adjustCredit(createAdminClient(), {
       shopId,

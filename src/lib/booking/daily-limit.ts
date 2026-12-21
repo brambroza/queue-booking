@@ -9,6 +9,9 @@
  * portal). Cancelled / no-show bookings free the day; completed ones do not.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+import { formatDate } from '@/lib/i18n/format';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 
 /** `code` sent with the 409 so the LIFF can react (refresh "my bookings"). */
@@ -50,14 +53,14 @@ export function findSameDayBooking<T extends DailyLimitBooking>(bookings: readon
 }
 
 /**
- * Thai message shown when the limit blocks a booking.
+ * Message shown when the limit blocks a booking.
  *
  * @param dateIso - Day the customer tried to book, for "วันที่ 25 ก.ย. 2569".
+ * @param lang - Display language (default Thai).
  */
-export function dailyLimitMessage(dateIso?: string | null): string {
-  const day = dateIso ? formatThaiDateLabel(dateIso) : '';
-  const when = day && day !== '-' ? `วันที่ ${day}` : 'วันนี้';
-  return `คุณมีคิวของ${when}อยู่แล้ว ร้านนี้จองได้วันละ 1 คิวค่ะ ดูคิวได้ที่แท็บ "คิวของฉัน"`;
+export function dailyLimitMessage(dateIso?: string | null, lang: Lang = 'th'): string {
+  const day = dateIso ? (lang === 'th' ? formatThaiDateLabel(dateIso) : formatDate(dateIso, lang)) : '';
+  return day && day !== '-' ? serverT(lang, 'api.daily_limit_day', { day }) : serverT(lang, 'api.daily_limit_today');
 }
 
 /**

@@ -97,6 +97,7 @@ export function CounterPaymentFields({
   idPrefix: string;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const amountInvalid = value.amount.trim() !== '' && parseCounterAmount(value.amount) === null;
@@ -104,11 +105,11 @@ export function CounterPaymentFields({
   function pickFile(file: File | null) {
     if (!file) return;
     if (!SLIP_ACCEPT.split(',').includes(file.type)) {
-      setFileError(t('counter_slip_type', 'รองรับเฉพาะรูป JPEG, PNG หรือ WebP'));
+      setFileError(tb('counter_slip_type', 'รองรับเฉพาะรูป JPEG, PNG หรือ WebP'));
       return;
     }
     if (file.size > SLIP_MAX_BYTES) {
-      setFileError(t('counter_slip_size', 'รูปสลิปต้องไม่เกิน 5 MB'));
+      setFileError(tb('counter_slip_size', 'รูปสลิปต้องไม่เกิน 5 MB'));
       return;
     }
     setFileError(null);
@@ -118,7 +119,7 @@ export function CounterPaymentFields({
   return (
     <Stack spacing={1.5}>
       <Stack spacing={0.5}>
-        <Typography variant="caption" color="text.secondary">{t('counter_method', 'รับเงินทางไหน (พิมพ์ลงใบเสร็จ)')}</Typography>
+        <Typography variant="caption" color="text.secondary">{tb('counter_method', 'รับเงินทางไหน (พิมพ์ลงใบเสร็จ)')}</Typography>
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -126,10 +127,10 @@ export function CounterPaymentFields({
           value={value.method}
           disabled={disabled}
           onChange={(_, method: CounterPaymentMethod | null) => { if (method) onChange({ ...value, method }); }}
-          aria-label={t('counter_method', 'รับเงินทางไหน (พิมพ์ลงใบเสร็จ)')}
+          aria-label={tb('counter_method', 'รับเงินทางไหน (พิมพ์ลงใบเสร็จ)')}
         >
           {COUNTER_PAYMENT_METHODS.map((m) => (
-            <ToggleButton key={m} value={m} sx={{ px: 2 }}>{counterPaymentLabel(m)}</ToggleButton>
+            <ToggleButton key={m} value={m} sx={{ px: 2 }}>{counterPaymentLabel(m, lang)}</ToggleButton>
           ))}
         </ToggleButtonGroup>
       </Stack>
@@ -139,11 +140,11 @@ export function CounterPaymentFields({
         size="small"
         fullWidth
         required
-        label={t('counter_amount', 'ยอดที่รับ (บาท)')}
+        label={tb('counter_amount', 'ยอดที่รับ (บาท)')}
         value={value.amount}
         disabled={disabled}
         error={amountInvalid}
-        helperText={amountInvalid ? t('counter_amount_invalid', 'กรอกยอดเป็นตัวเลขมากกว่า 0 เช่น 250 หรือ 250.50') : undefined}
+        helperText={amountInvalid ? tb('counter_amount_invalid', 'กรอกยอดเป็นตัวเลขมากกว่า 0 เช่น 250 หรือ 250.50') : undefined}
         onChange={(e) => onChange({ ...value, amount: e.target.value })}
         slotProps={{ htmlInput: { inputMode: 'decimal', autoComplete: 'off', style: { fontSize: 16 } } }}
       />
@@ -162,7 +163,7 @@ export function CounterPaymentFields({
             <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
               <AttachFileRoundedIcon fontSize="small" color="action" />
               <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>{value.slip.name}</Typography>
-              <IconButton size="small" disabled={disabled} aria-label={t('counter_slip_remove', 'เอาสลิปออก')} onClick={() => onChange({ ...value, slip: null })}>
+              <IconButton size="small" disabled={disabled} aria-label={tb('counter_slip_remove', 'เอาสลิปออก')} onClick={() => onChange({ ...value, slip: null })}>
                 <ClearRoundedIcon fontSize="small" />
               </IconButton>
             </Stack>
@@ -176,11 +177,11 @@ export function CounterPaymentFields({
               onClick={() => fileRef.current?.click()}
               sx={{ alignSelf: 'flex-start' }}
             >
-              {t('counter_slip_attach', 'แนบสลิป (ไม่บังคับ)')}
+              {tb('counter_slip_attach', 'แนบสลิป (ไม่บังคับ)')}
             </Button>
           )}
           <Typography variant="caption" color={fileError ? 'error' : 'text.secondary'}>
-            {fileError ?? t('counter_slip_hint', 'เก็บไว้กับคิวเป็นหลักฐานของร้าน ไม่ส่งให้ลูกค้า')}
+            {fileError ?? tb('counter_slip_hint', 'เก็บไว้กับคิวเป็นหลักฐานของร้าน ไม่ส่งให้ลูกค้า')}
           </Typography>
         </Stack>
       ) : null}
@@ -212,6 +213,7 @@ export function CounterPaymentDialog({
   onDone: () => void;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const { push } = useToast();
   const [draft, setDraft] = useState<CounterPaymentDraft>(EMPTY_COUNTER_DRAFT);
   const [saving, setSaving] = useState(false);
@@ -238,17 +240,17 @@ export function CounterPaymentDialog({
       });
       const json = (await res.json().catch(() => ({}))) as { data?: { has_line?: boolean; receipt_sent?: boolean }; error?: string };
       if (!res.ok) {
-        push(json.error ?? t('counter_failed', 'บันทึกรับเงินไม่สำเร็จ ลองใหม่อีกครั้ง'), 'error');
+        push(json.error ?? tb('counter_failed', 'บันทึกรับเงินไม่สำเร็จ ลองใหม่อีกครั้ง'), 'error');
         return;
       }
       const slipOk = input.slip ? await uploadCounterSlip(booking.id, input.slip) : true;
-      if (json.data?.receipt_sent) push(t('counter_ok_receipt', 'บันทึกรับเงินแล้ว และส่งใบเสร็จทาง LINE แล้ว'));
-      else if (json.data?.has_line) push(t('counter_ok_receipt_failed', 'บันทึกรับเงินแล้ว แต่ส่งใบเสร็จทาง LINE ไม่สำเร็จ'), 'error');
-      else push(t('counter_ok_no_line', 'บันทึกรับเงินแล้ว (คิวนี้ไม่มี LINE จึงไม่มีใบเสร็จส่งให้ลูกค้า)'));
-      if (!slipOk) push(t('counter_slip_failed', 'แนบสลิปไม่สำเร็จ การรับเงินบันทึกแล้ว'), 'error');
+      if (json.data?.receipt_sent) push(tb('counter_ok_receipt', 'บันทึกรับเงินแล้ว และส่งใบเสร็จทาง LINE แล้ว'));
+      else if (json.data?.has_line) push(tb('counter_ok_receipt_failed', 'บันทึกรับเงินแล้ว แต่ส่งใบเสร็จทาง LINE ไม่สำเร็จ'), 'error');
+      else push(tb('counter_ok_no_line', 'บันทึกรับเงินแล้ว (คิวนี้ไม่มี LINE จึงไม่มีใบเสร็จส่งให้ลูกค้า)'));
+      if (!slipOk) push(tb('counter_slip_failed', 'แนบสลิปไม่สำเร็จ การรับเงินบันทึกแล้ว'), 'error');
       onDone();
     } catch {
-      push(t('network_error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'), 'error');
+      push(tb('network_error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'), 'error');
     } finally {
       setSaving(false);
     }
@@ -256,24 +258,24 @@ export function CounterPaymentDialog({
 
   return (
     <Dialog open={Boolean(booking)} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
-      <DialogTitle>{t('counter_title', 'รับเงินแล้ว ส่งใบเสร็จ')}{booking ? ` · ${t('queue_unit', 'คิว')} ${booking.queue_number}` : ''}</DialogTitle>
+      <DialogTitle>{tb('counter_title', 'รับเงินแล้ว ส่งใบเสร็จ')}{booking ? ` · ${t('queue_unit', 'คิว')} ${booking.queue_number}` : ''}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" color="text.secondary">
-            {t('counter_desc', 'คิวจะเป็น "ชำระแล้ว" ทันที ใบชำระหรือ QR ที่ส่งให้ลูกค้าไว้จะไม่ต้องจ่ายอีก')}
+            {tb('counter_desc', 'คิวจะเป็น "ชำระแล้ว" ทันที ใบชำระหรือ QR ที่ส่งให้ลูกค้าไว้จะไม่ต้องจ่ายอีก')}
           </Typography>
           <CounterPaymentFields value={draft} onChange={setDraft} disabled={saving} idPrefix="counter-dialog" />
           <Alert severity={hasLine ? 'info' : 'warning'}>
             {hasLine
-              ? t('counter_line_yes', 'ลูกค้าจะได้ใบเสร็จรับเงินทาง LINE')
-              : t('counter_line_no', 'คิวนี้ไม่มี LINE ระบบบันทึกรับเงินอย่างเดียว ไม่มีใบเสร็จส่งให้ลูกค้า')}
+              ? tb('counter_line_yes', 'ลูกค้าจะได้ใบเสร็จรับเงินทาง LINE')
+              : tb('counter_line_no', 'คิวนี้ไม่มี LINE ระบบบันทึกรับเงินอย่างเดียว ไม่มีใบเสร็จส่งให้ลูกค้า')}
           </Alert>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button color="inherit" onClick={onClose} disabled={saving}>{t('cancel', 'ยกเลิก')}</Button>
         <Button variant="contained" onClick={() => void submit()} disabled={saving || !input}>
-          {saving ? t('saving', 'กำลังบันทึก…') : hasLine ? t('counter_confirm_receipt', 'รับเงินและส่งใบเสร็จ') : t('counter_confirm', 'บันทึกรับเงิน')}
+          {saving ? tb('saving', 'กำลังบันทึก…') : hasLine ? tb('counter_confirm_receipt', 'รับเงินและส่งใบเสร็จ') : tb('counter_confirm', 'บันทึกรับเงิน')}
         </Button>
       </DialogActions>
     </Dialog>

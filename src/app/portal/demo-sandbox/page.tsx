@@ -30,6 +30,8 @@ import QrCode2RoundedIcon from '@mui/icons-material/QrCode2Rounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { formatDateTime } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { DemoLineExperiencePanel } from '@/components/demo/demo-line-experience-panel';
 import { drawDemoSlipPng } from '@/lib/demo/slip-image';
 import { SCENARIO_LIST } from '@/lib/demo/scenarios';
@@ -49,6 +51,7 @@ const options: Array<{ value: BusinessType; th: string; icon: string }> = SCENAR
 export default function DemoSandboxPage() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalAdmin');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [businessType, setBusinessType] = useState<BusinessType>('salon');
@@ -72,14 +75,14 @@ export default function DemoSandboxPage() {
   });
 
   const selected = useMemo(() => options.find((o) => o.value === businessType), [businessType]);
-  const paymentLabel = withPayment ? 'มีชำระเงิน' : 'ไม่มีชำระเงิน';
+  const paymentLabel = withPayment ? t('demo.pay_yes') : t('demo.pay_no');
 
   async function load() {
     setLoading(true);
     const res = await fetch('/api/demo-sandbox', { cache: 'no-store' });
     const json = await res.json();
     setLoading(false);
-    if (!res.ok) return push(json.error ?? 'โหลดข้อมูล demo sandbox ไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('demo.load_failed'), 'error');
     setShop(json.data?.shop ?? null);
     setSession(json.data?.session ?? null);
     setHasDemoData(Boolean(json.data?.has_demo_data));
@@ -109,10 +112,10 @@ export default function DemoSandboxPage() {
     if (action === 'reset') {
       const ok = await confirm({
         tone: 'warning',
-        title: 'รีเซ็ตข้อมูลตัวอย่าง?',
-        description: 'ข้อมูล demo ทั้งหมดจะถูกแทนที่ด้วยชุดใหม่ ข้อมูลจริงของร้านไม่ถูกแตะ',
+        title: t('demo.reset_title'),
+        description: t('demo.reset_desc'),
         context: selected ? { primary: `${selected.icon} ${selected.th}`, secondary: paymentLabel, avatar: 'DEMO', avatarSquare: true } : undefined,
-        confirmLabel: 'รีเซ็ตข้อมูล',
+        confirmLabel: t('demo.reset_confirm'),
       });
       if (!ok) return;
     }
@@ -124,8 +127,8 @@ export default function DemoSandboxPage() {
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'ดำเนินการไม่สำเร็จ', 'error');
-    push(action === 'create' ? 'สร้างข้อมูลตัวอย่างแล้ว' : action === 'reset' ? 'รีเซ็ตข้อมูลตัวอย่างแล้ว' : 'ปิดโหมดตัวอย่างแล้ว');
+    if (!res.ok) return push(json.error ?? t('demo.action_failed'), 'error');
+    push(action === 'create' ? t('demo.created') : action === 'reset' ? t('demo.reset_done') : t('demo.disabled'));
     await load();
   }
 
@@ -138,13 +141,13 @@ export default function DemoSandboxPage() {
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'ดำเนินการไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('demo.action_failed'), 'error');
     if (action === 'call_next') {
-      if (json.data?.called) push(`เรียกคิว ${json.data.queue_number} แล้ว`);
-      else push('ไม่มีคิวรอเรียก', 'info');
+      if (json.data?.called) push(t('demo.called', undefined, { queue: json.data.queue_number }));
+      else push(t('demo.no_waiting'), 'info');
     }
-    if (action === 'create_booking') push('สร้าง Booking ตัวอย่างแล้ว');
-    if (action === 'send_mock') push('ส่งข้อความ mock แล้ว');
+    if (action === 'create_booking') push(t('demo.booking_created'));
+    if (action === 'send_mock') push(t('demo.mock_sent'));
     await load();
   }
 
@@ -158,12 +161,12 @@ export default function DemoSandboxPage() {
         body: JSON.stringify({ action: 'demo_pay_qr' }),
       });
       const json = await res.json();
-      if (!res.ok) return push(json.error ?? 'จำลองการชำระเงินไม่สำเร็จ', 'error');
-      push(`คิว ${json.data?.queue_number} ชำระผ่าน QR แล้ว (${json.data?.amount} บาท)`);
+      if (!res.ok) return push(json.error ?? t('demo.pay_sim_failed'), 'error');
+      push(t('demo.qr_paid', undefined, { queue: json.data?.queue_number ?? '-', amount: json.data?.amount ?? 0 }));
       await saveChecklist({ ...checklist, payment_qr: true });
       await load();
     } catch (e) {
-      push(e instanceof Error ? e.message : 'จำลองการชำระเงินไม่สำเร็จ', 'error');
+      push(e instanceof Error ? e.message : t('demo.pay_sim_failed'), 'error');
     } finally {
       setSaving(false);
     }
@@ -181,8 +184,9 @@ export default function DemoSandboxPage() {
         body: JSON.stringify({ action: 'demo_payment_target' }),
       });
       const targetJson = await targetRes.json();
-      if (!targetRes.ok) return push(targetJson.error ?? 'ไม่พบคิวที่ยังไม่ได้ชำระเงิน', 'error');
+      if (!targetRes.ok) return push(targetJson.error ?? t('demo.no_unpaid'), 'error');
 
+      // The drawn slip imitates a Thai bank slip, so its texts and formats stay Thai.
       const blob = await drawDemoSlipPng({
         shopName: shop?.name ?? 'ร้านตัวอย่าง',
         amountLabel: Number(targetJson.data?.amount ?? 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
@@ -194,12 +198,12 @@ export default function DemoSandboxPage() {
 
       const res = await fetch('/api/demo-sandbox', { method: 'POST', body: form });
       const json = await res.json();
-      if (!res.ok) return push(json.error ?? 'จำลองการส่งสลิปไม่สำเร็จ', 'error');
-      push(`ส่งสลิปของคิว ${json.data?.queue_number} แล้ว — ไปกดอนุมัติที่หน้าตรวจสอบสลิป`);
+      if (!res.ok) return push(json.error ?? t('demo.slip_sim_failed'), 'error');
+      push(t('demo.slip_sent', undefined, { queue: json.data?.queue_number ?? '-' }));
       await saveChecklist({ ...checklist, payment_slip: true });
       await load();
     } catch (e) {
-      push(e instanceof Error ? e.message : 'จำลองการส่งสลิปไม่สำเร็จ', 'error');
+      push(e instanceof Error ? e.message : t('demo.slip_sim_failed'), 'error');
     } finally {
       setSaving(false);
     }
@@ -213,7 +217,7 @@ export default function DemoSandboxPage() {
       body: JSON.stringify({ action: 'update_checklist', checklist: next }),
     });
     const json = await res.json();
-    if (!res.ok) push(json.error ?? 'บันทึก checklist ไม่สำเร็จ', 'error');
+    if (!res.ok) push(json.error ?? t('demo.checklist_failed'), 'error');
   }
 
   async function convertToReal() {
@@ -230,8 +234,8 @@ export default function DemoSandboxPage() {
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'Convert ไม่สำเร็จ', 'error');
-    push('Convert Demo Data เป็นข้อมูลจริงแล้ว');
+    if (!res.ok) return push(json.error ?? t('demo.convert_failed'), 'error');
+    push(t('demo.converted'));
     setConvertOpen(false);
     await load();
   }
@@ -257,13 +261,13 @@ export default function DemoSandboxPage() {
               />
               <Typography variant="h5" fontWeight={800}>Demo Sandbox</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 620 }}>
-                สมัครแล้วทดลองระบบได้ทันที โดยไม่ต้องเชื่อม LINE OA/LIFF จริง
+                {t('demo.intro')}
               </Typography>
               {shop?.name ? (
                 <Chip
                   sx={{ mt: 1.2, borderRadius: 1.5 }}
                   variant="outlined"
-                  label={`ร้าน: ${shop.name}`}
+                  label={t('demo.shop_chip', undefined, { name: shop.name })}
                 />
               ) : null}
             </Box>
@@ -275,16 +279,16 @@ export default function DemoSandboxPage() {
                 startIcon={<LinkRoundedIcon />}
                 sx={{ borderRadius: 1.5 }}
               >
-                เชื่อม LINE OA
+                {t('demo.banner_connect')}
               </Button>
               <Button component={Link} href="/portal/onboarding/line-setup" variant="outlined" sx={{ borderRadius: 1.5 }}>
-                ตั้งค่า LIFF
+                {t('demo.setup_liff')}
               </Button>
               <Button component={Link} href="/portal/rich-menu-guide" variant="outlined" sx={{ borderRadius: 1.5 }}>
-                คู่มือ Rich Menu
+                {t('demo.rich_menu_guide')}
               </Button>
               <Button variant="outlined" color="success" onClick={() => setConvertOpen(true)} sx={{ borderRadius: 1.5 }}>
-                ใช้ข้อมูลตัวอย่างนี้ต่อเป็นข้อมูลจริง
+                {t('demo.keep_as_real')}
               </Button>
             </Stack>
           </Stack>
@@ -300,20 +304,20 @@ export default function DemoSandboxPage() {
           bgcolor: '#f7fbff',
         }}
       >
-        คุณกำลังใช้งานโหมดตัวอย่าง ข้อมูลนี้ใช้สำหรับทดลองเท่านั้น
+        {t('demo.banner_body')}
       </Alert>
 
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, md: 7 }}>
           <Card sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider', boxShadow: 'none', height: '100%' }}>
             <CardContent>
-              <Typography variant="subtitle1" fontWeight={700}>1. เลือกประเภทธุรกิจ</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('demo.step1')}</Typography>
               <Typography variant="body2" color="text.secondary" mb={1.8}>
-                ข้อมูลตัวอย่างจะเป็นบริการ {BUSINESS_TYPE_LABELS[businessType]}
+                {t('demo.step1_hint', undefined, { type: BUSINESS_TYPE_LABELS[businessType] })}
               </Typography>
               <Box
                 role="radiogroup"
-                aria-label="ประเภทธุรกิจ"
+                aria-label={t('sales.col_business')}
                 sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 1 }}
               >
                 {options.map((o) => {
@@ -354,9 +358,9 @@ export default function DemoSandboxPage() {
                 })}
               </Box>
 
-              <Typography variant="subtitle1" fontWeight={700} mt={2.4}>2. มีการชำระเงินออนไลน์หรือไม่</Typography>
+              <Typography variant="subtitle1" fontWeight={700} mt={2.4}>{t('demo.step2')}</Typography>
               <Typography variant="body2" color="text.secondary" mb={1.2}>
-                {withPayment ? 'คิวตัวอย่างจะมีทั้งที่ชำระแล้ว รอชำระ และรอตรวจสลิป' : 'คิวตัวอย่างไม่มียอดเงิน เหมาะกับร้านที่เก็บเงินหน้าร้าน'}
+                {withPayment ? t('demo.step2_yes') : t('demo.step2_no')}
               </Typography>
               <ToggleButtonGroup
                 exclusive
@@ -367,8 +371,8 @@ export default function DemoSandboxPage() {
                   if (v) setWithPayment(v === 'yes');
                 }}
               >
-                <ToggleButton value="yes" sx={{ px: 2 }}>มีชำระเงิน</ToggleButton>
-                <ToggleButton value="no" sx={{ px: 2 }}>ไม่มีชำระเงิน</ToggleButton>
+                <ToggleButton value="yes" sx={{ px: 2 }}>{t('demo.pay_yes')}</ToggleButton>
+                <ToggleButton value="no" sx={{ px: 2 }}>{t('demo.pay_no')}</ToggleButton>
               </ToggleButtonGroup>
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={2.2}>
@@ -379,7 +383,7 @@ export default function DemoSandboxPage() {
                   sx={{ borderRadius: 1.5 }}
                   onClick={() => void runAction('create')}
                 >
-                  3. สร้างข้อมูลตัวอย่าง
+                  {t('demo.step3')}
                 </Button>
                 <Button
                   variant="outlined"
@@ -389,7 +393,7 @@ export default function DemoSandboxPage() {
                   sx={{ borderRadius: 1.5 }}
                   onClick={() => void runAction('reset')}
                 >
-                  รีเซ็ตข้อมูลตัวอย่าง
+                  {t('demo.reset')}
                 </Button>
                 <Button
                   variant="outlined"
@@ -398,20 +402,20 @@ export default function DemoSandboxPage() {
                   sx={{ borderRadius: 1.5 }}
                   onClick={() => void runAction('disable')}
                 >
-                  ปิดโหมดตัวอย่าง
+                  {t('demo.disable')}
                 </Button>
               </Stack>
 
               <Stack direction="row" spacing={1} mt={2.2} flexWrap="wrap">
-                <Button component={Link} href="/portal/queue-board" variant="text">เปิด Queue Board</Button>
-                <Button component={Link} href="/portal/queue-display" variant="text">เปิด Digital Signage</Button>
-                <Button component={Link} href="/portal/dashboard" variant="text">เปิด Dashboard</Button>
-                {shop?.shop_key ? <Button component={Link} href={`/display/${encodeURIComponent(shop.shop_key)}`} variant="text">เปิด Public Display</Button> : null}
+                <Button component={Link} href="/portal/queue-board" variant="text">{t('demo.open', undefined, { name: 'Queue Board' })}</Button>
+                <Button component={Link} href="/portal/queue-display" variant="text">{t('demo.open', undefined, { name: 'Digital Signage' })}</Button>
+                <Button component={Link} href="/portal/dashboard" variant="text">{t('demo.open', undefined, { name: 'Dashboard' })}</Button>
+                {shop?.shop_key ? <Button component={Link} href={`/display/${encodeURIComponent(shop.shop_key)}`} variant="text">{t('demo.open', undefined, { name: 'Public Display' })}</Button> : null}
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1.5}>
-                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('create_booking')}>สร้าง Booking ตัวอย่าง</Button>
-                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('call_next')}>เรียกคิวถัดไป</Button>
-                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('send_mock')}>ส่ง Mock LINE Message</Button>
+                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('create_booking')}>{t('demo.act_create_booking')}</Button>
+                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('call_next')}>{t('demo.act_call_next')}</Button>
+                <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('send_mock')}>{t('demo.act_send_mock')}</Button>
               </Stack>
             </CardContent>
           </Card>
@@ -420,16 +424,16 @@ export default function DemoSandboxPage() {
         <Grid size={{ xs: 12, md: 7 }}>
           <Card sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider', boxShadow: 'none', height: '100%' }}>
             <CardContent>
-              <Typography variant="subtitle1" fontWeight={700}>ทดลองรับชำระเงิน 2 แบบ</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('demo.pay_title')}</Typography>
               <Typography variant="body2" color="text.secondary" mb={1.6}>
-                ทดลองบนข้อมูลตัวอย่างเท่านั้น — ไม่มีการตัดเงินจริง และไม่เปิดการรับชำระเงินให้ร้านของคุณ
+                {t('demo.pay_intro')}
               </Typography>
 
               <Stack spacing={1.2}>
                 <Box sx={{ p: 1.4, borderRadius: 1.5, border: '1px solid #e8edf3', bgcolor: '#f8fafc' }}>
-                  <Typography variant="subtitle2" fontWeight={700}>1. สแกน QR PromptPay</Typography>
+                  <Typography variant="subtitle2" fontWeight={700}>{t('demo.pay_qr_title')}</Typography>
                   <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-                    ลูกค้าสแกนจ่าย ระบบยืนยันให้อัตโนมัติ ร้านไม่ต้องกดอะไรเพิ่ม
+                    {t('demo.pay_qr_desc')}
                   </Typography>
                   <Button
                     variant="outlined"
@@ -438,14 +442,14 @@ export default function DemoSandboxPage() {
                     sx={{ borderRadius: 1.5 }}
                     onClick={() => void runQrPaymentDemo()}
                   >
-                    จำลองลูกค้าจ่ายผ่าน QR
+                    {t('demo.pay_qr_button')}
                   </Button>
                 </Box>
 
                 <Box sx={{ p: 1.4, borderRadius: 1.5, border: '1px solid #e8edf3', bgcolor: '#f8fafc' }}>
-                  <Typography variant="subtitle2" fontWeight={700}>2. โอนเงิน + ส่งสลิป</Typography>
+                  <Typography variant="subtitle2" fontWeight={700}>{t('demo.pay_slip_title')}</Typography>
                   <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-                    ลูกค้าอัปโหลดสลิป แล้วร้านกดอนุมัติหรือปฏิเสธเองที่หน้าตรวจสอบสลิป
+                    {t('demo.pay_slip_desc')}
                   </Typography>
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                     <Button
@@ -455,18 +459,18 @@ export default function DemoSandboxPage() {
                       sx={{ borderRadius: 1.5 }}
                       onClick={() => void runSlipPaymentDemo()}
                     >
-                      จำลองลูกค้าโอน + ส่งสลิป
+                      {t('demo.pay_slip_button')}
                     </Button>
                     <Button component={Link} href="/portal/payment-verification" variant="text" sx={{ borderRadius: 1.5 }}>
-                      ไปหน้าตรวจสอบสลิป
+                      {t('demo.go_slip_inbox')}
                     </Button>
                   </Stack>
                 </Box>
               </Stack>
 
               <Alert severity="info" sx={{ mt: 1.6, borderRadius: 1.5 }}>
-                อยากเปิดรับชำระเงินจริง ตั้งค่าได้ที่{' '}
-                <Link href="/portal/payment-settings">หน้าตั้งค่าการชำระเงิน</Link>
+                {t('demo.real_payment')}{' '}
+                <Link href="/portal/payment-settings">{t('demo.payment_settings')}</Link>
               </Alert>
             </CardContent>
           </Card>
@@ -477,29 +481,29 @@ export default function DemoSandboxPage() {
             <CardContent>
               <Typography variant="subtitle1" fontWeight={700}>Guided Tour Checklist</Typography>
               <List dense>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.dashboard} onChange={(e) => void saveChecklist({ ...checklist, dashboard: e.target.checked })} />} label="ทดลองดู Dashboard" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.create_booking} onChange={(e) => void saveChecklist({ ...checklist, create_booking: e.target.checked })} />} label="ทดลองสร้างคิว" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.call_queue} onChange={(e) => void saveChecklist({ ...checklist, call_queue: e.target.checked })} />} label="ทดลองเรียกคิว" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.payment_qr} onChange={(e) => void saveChecklist({ ...checklist, payment_qr: e.target.checked })} />} label="ทดลองรับชำระผ่าน QR PromptPay" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.payment_slip} onChange={(e) => void saveChecklist({ ...checklist, payment_slip: e.target.checked })} />} label="ทดลองรับสลิปโอนเงินและอนุมัติ" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.signage} onChange={(e) => void saveChecklist({ ...checklist, signage: e.target.checked })} />} label="ทดลองดู Digital Signage" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.mock_chat} onChange={(e) => void saveChecklist({ ...checklist, mock_chat: e.target.checked })} />} label="ทดลอง Mock LINE Chat" /></ListItem>
-                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.connect_line} onChange={(e) => void saveChecklist({ ...checklist, connect_line: e.target.checked })} />} label="เชื่อม LINE OA จริง" /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.dashboard} onChange={(e) => void saveChecklist({ ...checklist, dashboard: e.target.checked })} />} label={t('demo.ck_dashboard')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.create_booking} onChange={(e) => void saveChecklist({ ...checklist, create_booking: e.target.checked })} />} label={t('demo.ck_create_booking')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.call_queue} onChange={(e) => void saveChecklist({ ...checklist, call_queue: e.target.checked })} />} label={t('demo.ck_call_queue')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.payment_qr} onChange={(e) => void saveChecklist({ ...checklist, payment_qr: e.target.checked })} />} label={t('demo.ck_payment_qr')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.payment_slip} onChange={(e) => void saveChecklist({ ...checklist, payment_slip: e.target.checked })} />} label={t('demo.ck_payment_slip')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.signage} onChange={(e) => void saveChecklist({ ...checklist, signage: e.target.checked })} />} label={t('demo.ck_signage')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.mock_chat} onChange={(e) => void saveChecklist({ ...checklist, mock_chat: e.target.checked })} />} label={t('demo.ck_mock_chat')} /></ListItem>
+                <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.connect_line} onChange={(e) => void saveChecklist({ ...checklist, connect_line: e.target.checked })} />} label={t('demo.ck_connect_line')} /></ListItem>
               </List>
               <Box sx={{ mt: 1.2, p: 1.3, borderRadius: 1.5, bgcolor: '#f8fafc', border: '1px solid #e8edf3' }}>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  สถานะ: {loading ? 'กำลังโหลด...' : hasDemoData ? 'พร้อมใช้งาน' : 'ยังไม่มีข้อมูลตัวอย่าง'}
+                  {t('showcase.status')} {loading ? t('sales.loading') : hasDemoData ? t('demo.ready') : t('demo.no_data')}
                 </Typography>
                 {session?.started_at ? (
                   <Typography variant="caption" color="text.secondary" display="block">
-                    เริ่มเมื่อ: {new Date(session.started_at).toLocaleString('th-TH')}
+                    {t('demo.started_at')} {lang === 'th' ? new Date(session.started_at).toLocaleString('th-TH') : formatDateTime(session.started_at, lang)}
                   </Typography>
                 ) : null}
                 <Typography variant="caption" color="text.secondary" display="block">
                   reset count: {session?.reset_count ?? 0}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  ประเภทธุรกิจ: {selected ? `${selected.icon} ${selected.th}` : '-'}
+                  {t('sales.col_business')}: {selected ? `${selected.icon} ${selected.th}` : '-'}
                 </Typography>
               </Box>
             </CardContent>
@@ -517,17 +521,17 @@ export default function DemoSandboxPage() {
         <DialogTitle>Convert Demo To Real</DialogTitle>
         <DialogContent>
           <Stack spacing={1} mt={0.5}>
-            <Typography variant="body2" color="text.secondary">เลือกข้อมูลตัวอย่างที่จะใช้ต่อเป็นข้อมูลจริง</Typography>
-            <FormControlLabel control={<Checkbox checked={keepBranches} onChange={(e) => setKeepBranches(e.target.checked)} />} label="เก็บสาขา (Branches)" />
-            <FormControlLabel control={<Checkbox checked={keepServices} onChange={(e) => setKeepServices(e.target.checked)} />} label="เก็บบริการ (Services)" />
-            <FormControlLabel control={<Checkbox checked={keepResources} onChange={(e) => setKeepResources(e.target.checked)} />} label="เก็บทรัพยากร (Resources)" />
-            <Alert severity="warning">รายการจอง demo จะถูก archive และปิด demo mode</Alert>
+            <Typography variant="body2" color="text.secondary">{t('demo.convert_intro')}</Typography>
+            <FormControlLabel control={<Checkbox checked={keepBranches} onChange={(e) => setKeepBranches(e.target.checked)} />} label={t('demo.keep_branches')} />
+            <FormControlLabel control={<Checkbox checked={keepServices} onChange={(e) => setKeepServices(e.target.checked)} />} label={t('demo.keep_services')} />
+            <FormControlLabel control={<Checkbox checked={keepResources} onChange={(e) => setKeepResources(e.target.checked)} />} label={t('demo.keep_resources')} />
+            <Alert severity="warning">{t('demo.convert_warning')}</Alert>
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConvertOpen(false)}>ยกเลิก</Button>
+          <Button onClick={() => setConvertOpen(false)}>{t('upgrade.cancel')}</Button>
           <Button variant="contained" color="success" disabled={saving} onClick={() => void convertToReal()}>
-            ยืนยัน Convert
+            {t('demo.convert_confirm')}
           </Button>
         </DialogActions>
       </Dialog>

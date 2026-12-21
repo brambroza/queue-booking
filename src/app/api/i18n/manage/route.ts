@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { escapePostgrestSearch } from '@/lib/utils/postgrest';
+import { invalidateTranslationsCache } from '@/lib/i18n/server';
 
 const upsertSchema = z.object({
   id: z.string().uuid().optional(),
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
       updated_by: user.id,
     });
     if (error) throw error;
+    await invalidateTranslationsCache();
     return NextResponse.json({ data: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
@@ -97,6 +99,7 @@ export async function PATCH(req: Request) {
       })
       .eq('id', payload.id);
     if (error) throw error;
+    await invalidateTranslationsCache();
     return NextResponse.json({ data: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
@@ -116,6 +119,7 @@ export async function DELETE(req: Request) {
       .update({ active: false, updated_by: user.id })
       .eq('id', id);
     if (error) throw error;
+    await invalidateTranslationsCache();
     return NextResponse.json({ data: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });

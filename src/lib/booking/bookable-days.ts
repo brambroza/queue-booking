@@ -25,6 +25,26 @@ export const UNLIMITED_HORIZON_MONTHS = 12;
 /** Weekday header, Sunday first (matches `weekday` 0-6 in `working_hours`). */
 export const WEEKDAY_LABELS_TH = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'] as const;
 
+/** English weekday column heads, Sunday first (same order as `WEEKDAY_LABELS_TH`). */
+export const WEEKDAY_LABELS_EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
+
+/**
+ * Month title for the calendar: "ตุลาคม 2569" in Thai (Buddhist era), "October 2026" in English.
+ *
+ * @param month - Month key `YYYY-MM`.
+ * @param lang - Display language.
+ */
+export function formatMonthTitle(month: string, lang: 'th' | 'en'): string {
+  if (lang === 'th') return formatThaiMonthTitle(month);
+  if (!/^\d{4}-\d{2}$/.test(month)) return month;
+  const [year, monthNo] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, monthNo - 1, 1, 12)).toLocaleDateString('en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
 /** Everything the calendar needs to decide whether a day is shown. */
 export type BookableDayRules = {
   /** Bangkok "today" from the server. */

@@ -7,6 +7,9 @@
  * never touched the setting working exactly as before.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
 export type ServiceLinked = { service_ids?: string[] | null };
 
 /**
@@ -26,7 +29,11 @@ export function filterResourcesForService<T extends ServiceLinked>(resources: T[
   return resources.filter((r) => resourceServesService(r, serviceId));
 }
 
-/** Customer-facing message when a resource is picked for a service it does not serve. */
-export function resourceServiceMismatchMessage(resourceLabel: string): string {
-  return `${resourceLabel}ที่เลือกไม่ได้ให้บริการนี้ กรุณาเลือก${resourceLabel}อื่นหรือไม่ระบุ`;
+/**
+ * Customer-facing message when a resource is picked for a service it does not serve.
+ * @param resourceLabel - Label of the resource type (used in the Thai sentence only).
+ * @param lang - Display language (default Thai).
+ */
+export function resourceServiceMismatchMessage(resourceLabel: string, lang: Lang = 'th'): string {
+  return serverT(lang, 'api.resource_service_mismatch', { label: resourceLabel });
 }

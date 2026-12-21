@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -76,13 +78,14 @@ async function readRulesOnly(
 }
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const lang = langFromRequest(_req);
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const { id } = await ctx.params;
     if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'Invalid service id' }, { status: 400 });
 
     const service = await findService(supabase, profile.shop_id, id);
-    if (!service) return NextResponse.json({ error: 'ไม่พบบริการ' }, { status: 404 });
+    if (!service) return NextResponse.json({ error: staffText(lang, 'service_not_found') }, { status: 404 });
 
     const { data, error } = await supabase
       .from('service_capacity_rules')
@@ -102,6 +105,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 }
 
 export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const { id } = await ctx.params;
@@ -112,15 +116,15 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     const rules = parsed.data.rules;
 
     const service = await findService(supabase, profile.shop_id, id);
-    if (!service) return NextResponse.json({ error: 'ไม่พบบริการ' }, { status: 404 });
+    if (!service) return NextResponse.json({ error: staffText(lang, 'service_not_found') }, { status: 404 });
 
     const overlap = findOverlap(rules);
     if (overlap) {
       const [a, b] = overlap;
-      const day = a.weekday === null ? 'ทุกวัน' : `วัน${CAPACITY_RULE_WEEKDAYS[a.weekday]}`;
+      const day = a.weekday === null ? staffText(lang, 'every_day') : staffText(lang, 'weekday', { day: lang === 'th' ? CAPACITY_RULE_WEEKDAYS[a.weekday] : staffText(lang, 'weekdays_short').split(',')[a.weekday] });
       return NextResponse.json(
         {
-          error: `ช่วงเวลา ${shortTime(a.time_from)}-${shortTime(a.time_to)} ซ้อนกับ ${shortTime(b.time_from)}-${shortTime(b.time_to)} (${day}) กรุณาแก้ให้ไม่ซ้อนกัน`,
+          error: staffText(lang, 'capacity_overlap', { a: `${shortTime(a.time_from)}-${shortTime(a.time_to)}`, b: `${shortTime(b.time_from)}-${shortTime(b.time_to)}`, day }),
           code: 'rule_overlap',
         },
         { status: 400 },
@@ -138,7 +142,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         .in('id', branchIds);
       if (brErr) throw brErr;
       const known = new Set((branches ?? []).map((b) => String((b as { id: string }).id)));
-      if (branchIds.some((b) => !known.has(b))) return NextResponse.json({ error: 'สาขาไม่ถูกต้อง' }, { status: 400 });
+      if (branchIds.some((b) => !known.has(b))) return NextResponse.json({ error: staffText(lang, 'branch_invalid') }, { status: 400 });
     }
 
     // The switch goes first: if it cannot be saved nothing else is touched.
@@ -154,7 +158,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         // Not migrated: turning it off is already the state; turning it on cannot work yet.
         if (rulesOnly) {
           return NextResponse.json(
-            { error: 'ยังเปิด "รับจองเฉพาะช่วงเวลาที่กำหนด" ไม่ได้ ระบบยังไม่พร้อม กรุณาติดต่อผู้ดูแลระบบ', code: 'rules_only_not_ready' },
+            { error: staffText(lang, 'rules_only_not_ready'), code: 'rules_only_not_ready' },
             { status: 503 },
           );
         }

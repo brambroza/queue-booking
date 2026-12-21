@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -21,12 +23,13 @@ const UpdateSchema = z.object({
 
 /** Shop owner asks to upgrade. Sales-led: this creates a lead, not a charge. */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['shop_owner', 'branch_manager'] });
     const body = CreateSchema.parse(await req.json());
 
     if (!profile.shop_id || !profile.company_id) {
-      return NextResponse.json({ error: 'ไม่พบข้อมูลร้านของผู้ใช้' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'user_shop_missing') }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -43,7 +46,7 @@ export async function POST(req: Request) {
     if (pending) {
       return NextResponse.json({
         data: { id: pending.id, duplicate: true },
-        message: 'เราได้รับคำขอของคุณแล้ว ทีมงานจะติดต่อกลับโดยเร็ว',
+        message: staffText(lang, 'upgrade_already_received'),
       });
     }
 
@@ -67,12 +70,12 @@ export async function POST(req: Request) {
     });
 
     if (!id) {
-      return NextResponse.json({ error: 'ส่งคำขอไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'upgrade_failed') }, { status: 400 });
     }
 
     return NextResponse.json({
       data: { id },
-      message: 'ส่งคำขออัปเกรดเรียบร้อย ทีมงานจะติดต่อกลับภายใน 1 วันทำการ',
+      message: staffText(lang, 'upgrade_sent'),
     });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });

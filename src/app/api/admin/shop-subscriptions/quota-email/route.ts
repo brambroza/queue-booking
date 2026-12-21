@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -10,6 +12,8 @@ import { countShopUsage } from '@/lib/subscription/usage';
 import { thresholdCount } from '@/lib/subscription/quota-alerts';
 import { buildAdminQuotaEmail, buildOwnerQuotaEmail } from '@/lib/notifications/quota-emails';
 import { resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
+import { getShopOwnerLanguage } from '@/lib/notifications/owner-language';
+import { emailText } from '@/lib/notifications/onboarding-emails';
 import { sendCustomerEmail } from '@/lib/notifications/customer-email';
 import { resolveSalesRecipient, sendSalesEmail } from '@/lib/notifications/sales-email';
 
@@ -46,10 +50,11 @@ function maskEmail(email: string | null): string | null {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin'] });
     const parsed = BodySchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const body = parsed.data;
 
     const admin = createAdminClient();
@@ -60,7 +65,7 @@ export async function POST(req: Request) {
       .eq('is_deleted', false)
       .maybeSingle();
     if (shopError) throw shopError;
-    if (!shop) return NextResponse.json({ error: 'ไม่พบร้านนี้' }, { status: 404 });
+    if (!shop) return NextResponse.json({ error: staffText(lang, 'shop_not_found') }, { status: 404 });
 
     const state = await getSubscriptionState(shop.id);
     const [usage, owner] = await Promise.all([
@@ -86,8 +91,15 @@ export async function POST(req: Request) {
       planCode: state.planCode,
       appUrl,
     };
+    // Owner email: a test send to the admin uses the admin's own language; the
+    // preview and a real send use the language the owner reads (Thai when none is stored).
+    const ownerMailLang = body.audience !== 'owner'
+      ? 'th'
+      : body.recipient === 'me'
+        ? lang
+        : await getShopOwnerLanguage(admin, shop.id);
     const built = body.audience === 'owner'
-      ? buildOwnerQuotaEmail(common)
+      ? buildOwnerQuotaEmail(common, ownerMailLang)
       : buildAdminQuotaEmail({
           ...common,
           ownerEmail: owner.email,
@@ -112,15 +124,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ data: { subject: built.subject, html: built.html, ...meta } });
     }
 
-    if (!(await hitRateLimit(admin, 'quotaEmailTest', user.id))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'quotaEmailTest', user.id))) return tooManyRequests(lang);
 
     const recipient = body.recipient!;
     const to = recipient === 'me' ? adminEmail : recipient === 'owner' ? owner.email : teamTo;
     if (!to) {
-      const why = recipient === 'me' ? 'บัญชีของคุณไม่มีอีเมล' : recipient === 'owner' ? 'ร้านนี้ไม่มีอีเมลเจ้าของในระบบ' : 'ยังไม่ได้ตั้งค่า SALES_NOTIFY_EMAIL';
+      const why = recipient === 'me' ? staffText(lang, 'quota_email_no_me') : recipient === 'owner' ? staffText(lang, 'quota_email_no_owner') : staffText(lang, 'quota_email_no_team');
       return NextResponse.json({ error: why }, { status: 400 });
     }
-    const subject = recipient === 'me' ? `[ทดสอบ] ${built.subject}` : built.subject;
+    const subject = recipient === 'me' ? `${emailText(body.audience === 'owner' ? ownerMailLang : 'th', 'test_prefix')} ${built.subject}` : built.subject;
 
     let ok: boolean;
     if (recipient === 'team') {
@@ -129,10 +141,10 @@ export async function POST(req: Request) {
       const result = await sendCustomerEmail({ to, subject, html: built.html, text: built.text });
       ok = result.ok;
       if (!result.ok && result.reason === 'not_configured') {
-        return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า SMTP (SMTP_USER / SMTP_PASS / SMTP_FROM_EMAIL)' }, { status: 503 });
+        return NextResponse.json({ error: staffText(lang, 'smtp_not_set') }, { status: 503 });
       }
     }
-    if (!ok) return NextResponse.json({ error: 'ส่งอีเมลไม่สำเร็จ ลองใหม่อีกครั้ง หรือตรวจค่า SMTP' }, { status: 502 });
+    if (!ok) return NextResponse.json({ error: staffText(lang, 'email_failed_check_smtp') }, { status: 502 });
 
     await writeAuditLog({
       companyId: shop.company_id,

@@ -78,13 +78,13 @@ export function ShopSwitch({ activeShopId }: { activeShopId: string | null }) {
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        push(json.error ?? t('menu.shop_switch_failed', 'เปลี่ยนร้านไม่สำเร็จ'), 'error');
+        push(json.error ?? t('portalShell.shop_switch_failed', 'เปลี่ยนร้านไม่สำเร็จ'), 'error');
         setBusy(false);
         return;
       }
       window.location.assign(window.location.pathname);
     } catch {
-      push(t('menu.shop_switch_network', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'), 'error');
+      push(t('portalShell.network_error', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง'), 'error');
       setBusy(false);
     }
   };

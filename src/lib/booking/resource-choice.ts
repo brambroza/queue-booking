@@ -7,6 +7,8 @@
  * a service with no linked resources books exactly as before.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import { filterResourcesForService, type ServiceLinked } from '@/lib/booking/resource-service-link';
 
 /** Error code returned by `/book` when a required resource is missing. */
@@ -59,9 +61,15 @@ export function isResourceChoiceMissing(input: {
 /**
  * Customer-facing message when the resource is missing.
  *
- * @param resourceLabel - Thai label of the resource type, e.g. "สนาม".
+ * @param resourceLabel - Label of the resource type in the display language, e.g. "สนาม".
+ * @param lang - Display language (default Thai). In English a label still in
+ *   Thai is dropped for a neutral wording, so the sentence never mixes scripts.
  * @returns e.g. "กรุณาเลือกสนามก่อนจอง".
  */
-export function resourceRequiredMessage(resourceLabel: string): string {
-  return `กรุณาเลือก${resourceLabel || 'ผู้ให้บริการ'}ก่อนจอง`;
+export function resourceRequiredMessage(resourceLabel: string, lang: Lang = 'th'): string {
+  const usable = lang === 'th' || !/[\u0E00-\u0E7F]/.test(resourceLabel) ? resourceLabel : '';
+  const label = usable
+    ? (lang === 'th' ? usable : `a ${usable.toLowerCase()}`)
+    : serverT(lang, 'api.resource_required_default_label');
+  return serverT(lang, 'api.resource_required', { label });
 }

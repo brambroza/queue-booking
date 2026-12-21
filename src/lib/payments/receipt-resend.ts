@@ -4,7 +4,7 @@
  * the customer gets the same number as the first time.
  */
 
-import { counterPaymentLabel, counterReceiptRef, isCounterPaymentMethod } from './counter-payment';
+import { counterPaymentLabel, counterReceiptRef, isCounterPaymentMethod, type CounterPaymentMethod } from './counter-payment';
 
 /** The booking fields the rules read. */
 export type ReceiptBooking = {
@@ -84,4 +84,14 @@ export function receiptRefForBooking(booking: ReceiptBooking, fallbackNow: Date 
  */
 export function receiptPaidByLabel(booking: ReceiptBooking): string | null {
   return isCounterPaymentMethod(booking.payment_method) ? counterPaymentLabel(booking.payment_method) : null;
+}
+
+/**
+ * Counter method behind the "รับชำระโดย" line, so the sender can word it in
+ * the customer's language. Null for payments made online.
+ *
+ * @param booking - Paid booking.
+ */
+export function receiptPaidByMethod(booking: ReceiptBooking): CounterPaymentMethod | null {
+  return isCounterPaymentMethod(booking.payment_method) ? booking.payment_method : null;
 }

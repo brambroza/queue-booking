@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -25,19 +27,20 @@ const schema = z.object({
  * Flex postback so both surfaces cancel identically.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
   const payload = parsed.data;
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   let result: Awaited<ReturnType<typeof cancelBookingByCustomer>>;
   try {
@@ -51,13 +54,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     });
   } catch (e) {
     console.error('[cancel_booking_failed]', e);
-    return NextResponse.json({ error: 'Cancel failed' }, { status: 500 });
+    return apiError(lang, 'cancel_failed', 500);
   }
 
   if (!result.ok) {
     // One 404 for "no such user" and "no such booking": no ownership oracle.
     if (result.reason === 'line_user_not_found' || result.reason === 'booking_not_found') {
-      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+      return apiError(lang, 'booking_not_found', 404);
     }
     // Cancellation policy: past the deadline nothing comes back. Nothing was
     // cancelled yet — LIFF shows the warning and re-sends with `accept_forfeit`.
@@ -65,7 +68,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       const kind = result.paymentKind === 'package' ? 'package' : 'money';
       return NextResponse.json(
         {
-          error: cancelLateMessage(result.deadlineMs, result.booking.booking_date, kind),
+          error: cancelLateMessage(result.deadlineMs, result.booking.booking_date, kind, lang),
           code: CANCEL_LATE_CODE,
           deadline: Number.isFinite(result.deadlineMs) ? new Date(result.deadlineMs).toISOString() : null,
           loses: kind,
@@ -73,7 +76,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
         { status: 409 },
       );
     }
-    return NextResponse.json({ error: 'This booking cannot be cancelled' }, { status: 400 });
+    return apiError(lang, 'cannot_cancel', 400);
   }
   const { settlement } = result;
   // The policy dealt with the money of this queue: staff need not check / refund.

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Box, Button, Chip, Typography } from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export type MobileRecordStat = {
   icon: ReactNode;
@@ -53,9 +54,10 @@ export function MobileRecordCard({
   stats = [],
   onEdit,
   onDelete,
-  editLabel = 'แก้ไข',
-  deleteLabel = 'ลบ',
+  editLabel,
+  deleteLabel,
 }: Props) {
+  const { t } = useTranslation('portalShell');
   const dimmed = status ? !status.active : false;
   return (
     <Box
@@ -86,7 +88,7 @@ export function MobileRecordCard({
           ) : status ? (
             <Chip
               size="small"
-              label={status.active ? status.activeLabel ?? 'เปิดใช้งาน' : status.inactiveLabel ?? 'ปิดอยู่'}
+              label={status.active ? status.activeLabel ?? t('active') : status.inactiveLabel ?? t('inactive')}
               color={status.active ? 'success' : 'default'}
               variant={status.active ? 'filled' : 'outlined'}
               sx={{ flexShrink: 0, fontWeight: 600 }}
@@ -137,13 +139,13 @@ export function MobileRecordCard({
         <Box sx={{ display: 'flex', borderTop: '1px solid', borderColor: 'divider' }}>
           {onEdit ? (
             <Button fullWidth startIcon={<EditOutlinedIcon />} onClick={onEdit} sx={{ minHeight: 44, borderRadius: 0, fontWeight: 600 }}>
-              {editLabel}
+              {editLabel ?? t('edit')}
             </Button>
           ) : null}
           {onEdit && onDelete ? <Box sx={{ width: '1px', bgcolor: 'divider' }} /> : null}
           {onDelete ? (
             <Button fullWidth color="error" startIcon={<DeleteOutlineIcon />} onClick={onDelete} sx={{ minHeight: 44, borderRadius: 0, fontWeight: 600 }}>
-              {deleteLabel}
+              {deleteLabel ?? t('delete')}
             </Button>
           ) : null}
         </Box>

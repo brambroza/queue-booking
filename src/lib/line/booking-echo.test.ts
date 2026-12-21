@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBookingEchoText,
   buildSlipEchoText,
+  echoLang,
   isBookingEcho,
   isEchoFresh,
   isSlipEcho,
@@ -47,5 +48,38 @@ describe('isEchoFresh', () => {
     expect(isEchoFresh('2026-11-11T10:01:00Z', now)).toBe(false);
     expect(isEchoFresh(null, now)).toBe(false);
     expect(isEchoFresh('nope', now)).toBe(false);
+  });
+});
+
+describe('echo in English', () => {
+  const booking = buildBookingEchoText({ queueNumber: 'A002', branch: 'Main', service: 'Court', dateLabel: '21 Dec 2026', time: '13:00' }, 'en');
+  const slip = buildSlipEchoText('A002', 'en');
+
+  it('round-trips the booking echo', () => {
+    expect(booking).toBe('Confirm queue A002 · 21 Dec 2026 13:00 · Court · Main');
+    expect(isBookingEcho(booking)).toBe(true);
+    expect(isSlipEcho(booking)).toBe(false);
+    expect(parseBookingEcho(booking)).toEqual({ queueNumber: 'A002' });
+    expect(echoLang(booking)).toBe('en');
+  });
+
+  it('round-trips the slip echo', () => {
+    expect(slip).toBe('Slip sent for queue A002 · done');
+    expect(isSlipEcho(slip)).toBe(true);
+    expect(isBookingEcho(slip)).toBe(false);
+    expect(parseSlipEcho(slip)).toEqual({ queueNumber: 'A002' });
+    expect(echoLang(slip)).toBe('en');
+  });
+
+  it('reads a Thai echo as Thai, also with an English service name', () => {
+    expect(echoLang(buildBookingEchoText({ queueNumber: 'A1', branch: 'Main', service: 'Court', dateLabel: '1/1/2027', time: '09:00' }))).toBe('th');
+    expect(echoLang(buildSlipEchoText('A1'))).toBe('th');
+    expect(echoLang('Confirm queue A002')).toBeNull();
+    expect(echoLang('hello')).toBeNull();
+  });
+
+  it('holds no Thai character in the English texts', () => {
+    expect(/[\u0E00-\u0E7F]/.test(slip)).toBe(false);
+    expect(/[\u0E00-\u0E7F]/.test(booking)).toBe(false);
   });
 });

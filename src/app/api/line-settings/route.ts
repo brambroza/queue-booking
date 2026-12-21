@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -48,7 +50,7 @@ function isMaskedOrUnchanged(value: string | null | undefined): boolean {
   return value === undefined || (typeof value === 'string' && value.startsWith(MASK_PREFIX));
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const { data, error } = await supabase
@@ -90,6 +92,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = PatchSchema.parse(await req.json());
@@ -100,12 +103,12 @@ export async function PATCH(req: Request) {
     const liffIdLoginShop = normalizeLiffId(body.liff_id_login_shop);
 
     for (const [label, value] of [
-      ['LIFF ID (จองคิว)', liffId],
-      ['LIFF ID (สมาชิก)', liffIdLoginShop],
+      [staffText(lang, 'liff_booking_label'), liffId],
+      [staffText(lang, 'liff_member_label'), liffIdLoginShop],
     ] as const) {
       if (value && !isValidLiffId(value)) {
         return NextResponse.json(
-          { error: `${label} ไม่ถูกต้อง — ต้องอยู่ในรูปแบบ 1234567890-abcdefgh` },
+          { error: staffText(lang, 'liff_id_format', { label }) },
           { status: 400 }
         );
       }
@@ -235,14 +238,14 @@ export async function PATCH(req: Request) {
 
     if (fallbackReplyFailed) {
       return NextResponse.json(
-        { error: 'บันทึกค่าอื่นแล้ว แต่ตั้งค่าการตอบเมื่อบอทไม่เข้าใจไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ' },
+        { error: staffText(lang, 'fallback_reply_not_saved') },
         { status: 500 }
       );
     }
 
     if (checkQueueReplyFailed) {
       return NextResponse.json(
-        { error: 'บันทึกค่าอื่นแล้ว แต่เปิดการตอบ "เช็คคิวของฉัน" ไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ' },
+        { error: staffText(lang, 'check_queue_reply_not_saved') },
         { status: 500 }
       );
     }

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -48,7 +50,7 @@ function present(row: SlipProviderRow | undefined, provider: string, displayName
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { profile } = await requireAuthContext({ roles: [...ROLES] });
     const admin = createAdminClient();
@@ -78,6 +80,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...ROLES] });
     const parsed = patchSchema.safeParse(await req.json().catch(() => null));
@@ -100,10 +103,10 @@ export async function PATCH(req: Request) {
       try {
         credentials = adapter.parseCredentials(d.credentials);
       } catch {
-        return NextResponse.json({ error: 'API key ไม่ถูกต้อง (สั้นเกินไปหรือว่าง)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'api_key_invalid') }, { status: 400 });
       }
       const box = paymentSecretBox();
-      if (!box.configured) return NextResponse.json({ error: 'ระบบยังไม่ได้ตั้งค่า key สำหรับเข้ารหัส credentials' }, { status: 500 });
+      if (!box.configured) return NextResponse.json({ error: staffText(lang, 'seal_key_missing') }, { status: 500 });
       updates.credentials_enc = box.seal(JSON.stringify(credentials));
       updates.credentials_hint = adapter.credentialsHint(credentials);
       updates.last_test_at = null;
@@ -115,14 +118,14 @@ export async function PATCH(req: Request) {
     const enabledAfter = d.enabled ?? existing?.enabled ?? false;
     const credsAfter = (updates.credentials_enc as string | undefined) ?? existing?.credentials_enc ?? null;
     if (enabledAfter && !credsAfter) {
-      return NextResponse.json({ error: 'ต้องใส่ API key ก่อนเปิดใช้ key ของร้าน' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'api_key_required') }, { status: 400 });
     }
 
     if (d.auto_mode) {
       const { error } = await admin.from('shops').update({ slip_auto_mode: d.auto_mode }).eq('id', profile.shop_id);
       if (error) {
         console.error('[slip] auto mode update failed:', error.message);
-        return NextResponse.json({ error: 'บันทึกโหมดตรวจสลิปไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status: 500 });
+        return NextResponse.json({ error: staffText(lang, 'slip_mode_save_failed') }, { status: 500 });
       }
     }
 

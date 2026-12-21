@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { SignageConfig, SignageData } from '@/lib/signage/types';
+import { formatDate } from '@/lib/i18n/format';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { getSignageLabels } from './labels';
 import type { SignageMode } from './parts';
@@ -21,6 +22,7 @@ export type SignageBoardProps = {
    */
   mode: SignageMode;
   status?: { offline: boolean };
+  /** Language of the board; Thai when omitted (portal previews, landing page, thumbnails). The TV passes `resolveSignageLang`. */
   lang?: 'th' | 'en';
   /** Fixed clock text for thumbnails so mocks look alive without ticking. */
   clockOverride?: string;
@@ -40,8 +42,8 @@ export function SignageBoard({ data, config, mode, status, lang = 'th', clockOve
 
   const [dateLabel, setDateLabel] = useState('');
   useEffect(() => {
-    setDateLabel(formatThaiDateLabel(data.date));
-  }, [data.date]);
+    setDateLabel(lang === 'en' ? formatDate(data.date, 'en') : formatThaiDateLabel(data.date));
+  }, [data.date, lang]);
 
   const labels = getSignageLabels(lang);
   const palette = getPalette(config.theme);

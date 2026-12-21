@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -18,10 +20,11 @@ const PAGE = 1000;
 const MAX_ROWS = 20_000;
 
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     await requireAuthContext({ roles: ['super_admin'] });
     const parsed = QuerySchema.safeParse({ days: new URL(req.url).searchParams.get('days') ?? undefined });
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const { days } = parsed.data;
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
 

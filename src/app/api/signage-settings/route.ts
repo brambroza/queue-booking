@@ -1,9 +1,18 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { assertBranchAllowed, assertBranchWritable } from '@/lib/auth/branch-scope';
 import { writeAuditLog } from '@/lib/audit/activity-log';
-import { loadSignageSettings, saveSignageSettings, SignageConfigSchema } from '@/lib/signage/settings';
+import { serverT } from '@/lib/i18n/server-text';
+import {
+  loadSignageSettings,
+  saveSignageSettings,
+  SignageConfigSchema,
+  SignageLanguageNotReadyError,
+  SignageLanguageSchema,
+} from '@/lib/signage/settings';
 
 const READ_ROLES = ['super_admin', 'shop_owner', 'branch_manager', 'staff'] as const;
 const WRITE_ROLES = ['super_admin', 'shop_owner', 'branch_manager'] as const;
@@ -13,7 +22,7 @@ const BranchIdSchema = z.string().uuid();
 const PutSchema = z
   .object({
     branch_id: BranchIdSchema.nullable(),
-    config: SignageConfigSchema.partial(),
+    config: SignageConfigSchema.partial().extend({ language: SignageLanguageSchema.optional() }),
   })
   .strict();
 
@@ -77,6 +86,7 @@ export async function GET(req: Request) {
  * `branch_id` is null). Branch-bound callers may only write their own branches.
  */
 export async function PUT(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     if (!profile.shop_id || !profile.company_id) return NextResponse.json({ error: 'No shop in profile' }, { status: 400 });
@@ -124,10 +134,17 @@ export async function PUT(req: Request) {
       },
     });
   } catch (e) {
+    // Column of migration 202612210005 is missing: the other settings are saved, only the language is not.
+    if (e instanceof SignageLanguageNotReadyError) {
+      return NextResponse.json(
+        { error: serverT(lang, 'signage.designer_language_not_ready'), code: 'signage_language_not_ready' },
+        { status: 503 },
+      );
+    }
     console.error('[signage_settings_save_failed]', e instanceof Error ? e.message : e);
     const status = getErrorStatus(e);
     return NextResponse.json(
-      { error: status >= 500 ? 'บันทึกการตั้งค่าจอไม่สำเร็จ' : e instanceof Error ? e.message : 'Unexpected error' },
+      { error: status >= 500 ? staffText(lang, 'signage_save_failed') : e instanceof Error ? e.message : 'Unexpected error' },
       { status },
     );
   }

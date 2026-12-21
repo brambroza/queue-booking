@@ -34,7 +34,6 @@ import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import GroupsRoundedIcon from '@mui/icons-material/GroupsRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
-import { CAPACITY_RULE_WEEKDAYS } from '@/lib/booking/capacity-rules';
 import { CapacityRulesPreview, type PreviewWorkingHour } from '@/components/forms/capacity-rules-preview';
 import { useToast } from '@/components/ui/toast';
 import { ImageUploader } from '@/components/forms/image-uploader';
@@ -46,6 +45,12 @@ import { ActionIconGroup } from '@/components/ui/action-icon-group';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ResponsiveTable } from '@/components/ui/responsive-table';
 import { MobileRecordCard } from '@/components/ui/mobile-record-card';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { TranslateParams } from '@/lib/i18n/provider';
+import { formatNumber } from '@/lib/i18n/format';
+
+/** Translator of the `portalCatalog` namespace, passed to helpers outside the component. */
+type Tr = (key: string, fallback?: string, params?: TranslateParams) => string;
 
 type Service = Record<string, unknown>;
 type Branch = { id: string; branch_name: string };
@@ -91,33 +96,31 @@ type Preset = {
 };
 
 const BOOKING_MODES = ['fixed_slot', 'flexible_duration', 'capacity_based', 'walk_in', 'request_approval'] as const;
-const BOOKING_MODE_LABELS: Record<(typeof BOOKING_MODES)[number], string> = {
-  fixed_slot: 'จองตามเวลาที่แน่นอน',
-  flexible_duration: 'เวลายืดหยุ่น',
-  capacity_based: 'รับจำนวนต่อรอบ',
-  walk_in: 'Walk-in',
-  request_approval: 'ต้องยืนยันก่อน',
-};
 
-/** Human-readable duration for a service row ("30 นาที", "90 - 180 นาที", "-"). */
-function durationLabel(r: Service): string {
+/**
+ * Human-readable duration for a service row ("30 นาที", "90 - 180 นาที", "-").
+ * @param r Service row.
+ * @param tr Translator of `portalCatalog`.
+ */
+function durationLabel(r: Service, tr: Tr): string {
   if (r.booking_mode === 'flexible_duration') {
-    return `${String(r.min_duration_minutes ?? '-')} - ${String(r.max_duration_minutes ?? '-')} นาที`;
+    return tr('svc_minutes', undefined, { n: `${String(r.min_duration_minutes ?? '-')} - ${String(r.max_duration_minutes ?? '-')}` });
   }
-  return r.duration_minutes ? `${String(r.duration_minutes)} นาที` : '-';
+  return r.duration_minutes ? tr('svc_minutes', undefined, { n: String(r.duration_minutes) }) : '-';
 }
 
 /** Phone-only card for one service (the desktop table is unchanged). */
 function ServiceMobileCard({ service, onEdit, onDelete }: { service: Service; onEdit: () => void; onDelete: () => void }) {
+  const { t: tr } = useTranslation('portalCatalog');
   return (
     <MobileRecordCard
       title={String(service.service_name)}
       status={{ active: Boolean(service.active) }}
       tags={<BookingModeChip mode={String(service.booking_mode ?? 'fixed_slot')} />}
       stats={[
-        { icon: <AccessTimeRoundedIcon />, value: durationLabel(service), label: 'เวลา' },
-        { icon: <GroupsRoundedIcon />, value: String(service.capacity_per_slot ?? 1), label: 'ต่อรอบ' },
-        { icon: <PaymentsRoundedIcon />, value: `฿${Number(service.price ?? 0).toLocaleString('th-TH')}`, label: 'ราคา' },
+        { icon: <AccessTimeRoundedIcon />, value: durationLabel(service, tr), label: tr('svc_stat_time') },
+        { icon: <GroupsRoundedIcon />, value: String(service.capacity_per_slot ?? 1), label: tr('svc_stat_per_round') },
+        { icon: <PaymentsRoundedIcon />, value: `฿${formatNumber(Number(service.price ?? 0))}`, label: tr('price') },
       ]}
       onEdit={onEdit}
       onDelete={onDelete}
@@ -126,6 +129,7 @@ function ServiceMobileCard({ service, onEdit, onDelete }: { service: Service; on
 }
 
 export function ServicesCrud() {
+  const { t: tr } = useTranslation('portalCatalog');
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
@@ -177,8 +181,8 @@ export function ServicesCrud() {
   const BUSINESS_PRESETS: Preset[] = [
     {
       key: 'restaurant',
-      title: 'ร้านอาหาร',
-      subtitle: 'จองโต๊ะ / Walk-in',
+      title: tr('biz_restaurant'),
+      subtitle: tr('preset_restaurant_sub'),
       category: 'restaurant',
       mode: 'capacity_based',
       accent: '#4FA56A',
@@ -188,8 +192,8 @@ export function ServicesCrud() {
     },
     {
       key: 'buffet',
-      title: 'ร้านบุฟเฟ่ต์',
-      subtitle: 'จองรอบบุฟเฟ่ต์',
+      title: tr('biz_buffet'),
+      subtitle: tr('preset_buffet_sub'),
       category: 'buffet',
       mode: 'capacity_based',
       accent: '#4FA56A',
@@ -199,8 +203,8 @@ export function ServicesCrud() {
     },
     {
       key: 'meeting_room',
-      title: 'ห้องประชุม',
-      subtitle: 'รายชั่วโมง / ครึ่งวัน / เต็มวัน',
+      title: tr('biz_meeting_room'),
+      subtitle: tr('preset_meeting_room_sub'),
       category: 'meeting_room',
       mode: 'fixed_slot',
       accent: '#1C7D8D',
@@ -210,8 +214,8 @@ export function ServicesCrud() {
     },
     {
       key: 'clinic',
-      title: 'คลินิก',
-      subtitle: 'ตรวจทั่วไป / แพทย์เฉพาะทาง',
+      title: tr('biz_clinic'),
+      subtitle: tr('preset_clinic_sub'),
       category: 'คลินิก',
       mode: 'fixed_slot',
       accent: '#5E86D3',
@@ -221,8 +225,8 @@ export function ServicesCrud() {
     },
     {
       key: 'fitness',
-      title: 'ฟิตเนส',
-      subtitle: 'คลาสกลุ่ม / เทรนเนอร์ส่วนตัว',
+      title: tr('biz_fitness'),
+      subtitle: tr('preset_fitness_sub'),
       category: 'fitness',
       mode: 'capacity_based',
       accent: '#E07B39',
@@ -233,11 +237,11 @@ export function ServicesCrud() {
   ];
 
   const CATEGORY_LABELS: Record<string, string> = {
-    restaurant: 'ร้านอาหาร',
-    buffet: 'ร้านบุฟเฟ่ต์',
-    meeting_room: 'ห้องประชุม',
-    fitness: 'ฟิตเนส',
-    consult: 'ที่ปรึกษา',
+    restaurant: tr('biz_restaurant'),
+    buffet: tr('biz_buffet'),
+    meeting_room: tr('biz_meeting_room'),
+    fitness: tr('biz_fitness'),
+    consult: tr('biz_consult'),
   };
 
   function categoryLabel(input: string) {
@@ -264,8 +268,8 @@ export function ServicesCrud() {
     }
     // Branches only feed the time-range capacity editor; without them it offers "ทุกสาขา" alone.
     if (resBranches.ok) setBranches(((b.data ?? []) as Array<Record<string, unknown>>).map((x) => ({ id: String(x.id), branch_name: String(x.branch_name ?? '') })));
-    if (!resServices.ok) return push(s.error ?? 'โหลด services ไม่สำเร็จ', 'error');
-    if (!resTemplates.ok) return push(t.error ?? 'โหลด templates ไม่สำเร็จ', 'error');
+    if (!resServices.ok) return push(s.error ?? tr('svc_load_failed'), 'error');
+    if (!resTemplates.ok) return push(t.error ?? tr('svc_templates_load_failed'), 'error');
     setRows(s.data ?? []);
     setTemplates(t.data ?? []);
   }
@@ -287,9 +291,9 @@ export function ServicesCrud() {
     setSavingDisplay(false);
     if (!res.ok) {
       setShowDuration(!next);
-      return push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      return push(json.error ?? tr('setting_save_failed'), 'error');
     }
-    push('บันทึกการตั้งค่าแล้ว');
+    push(tr('setting_saved'));
   }
 
   /** Same commit-on-toggle pattern as the duration switch, for the daily limit. */
@@ -305,9 +309,9 @@ export function ServicesCrud() {
     setSavingDailyLimit(false);
     if (!res.ok) {
       setOneBookingPerDay(!next);
-      return push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      return push(json.error ?? tr('setting_save_failed'), 'error');
     }
-    push('บันทึกการตั้งค่าแล้ว');
+    push(tr('setting_saved'));
   }
 
   /** Same commit-on-toggle pattern, for multi-slot bookings + "ต่อเวลา". */
@@ -323,9 +327,9 @@ export function ServicesCrud() {
     setSavingMultiSlot(false);
     if (!res.ok) {
       setMultiSlotEnabled(!next);
-      return push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      return push(json.error ?? tr('setting_save_failed'), 'error');
     }
-    push('บันทึกการตั้งค่าแล้ว');
+    push(tr('setting_saved'));
   }
 
   useEffect(() => { void load(); }, []);
@@ -361,7 +365,7 @@ export function ServicesCrud() {
         fetch('/api/working-hours', { cache: 'no-store' }),
       ]);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'โหลดช่วงเวลาไม่สำเร็จ');
+      if (!res.ok) throw new Error(json.error ?? tr('ranges_load_failed'));
       setRulesOnly(json.rules_only === true);
       setRulesOnlyReady(json.rules_only_ready !== false);
       // The preview is secondary: without working hours it just says so.
@@ -379,7 +383,7 @@ export function ServicesCrud() {
       );
       setCapacityRulesDirty(false);
     } catch (err) {
-      setCapacityRulesError(err instanceof Error ? err.message : 'โหลดช่วงเวลาไม่สำเร็จ');
+      setCapacityRulesError(err instanceof Error ? err.message : tr('ranges_load_failed'));
     } finally {
       setCapacityRulesLoading(false);
     }
@@ -407,8 +411,8 @@ export function ServicesCrud() {
    */
   async function saveCapacityRules(serviceId: string): Promise<string | null> {
     for (const r of capacityRules) {
-      if (!r.time_from || !r.time_to || !r.capacity) return 'กรุณากรอกช่วงเวลาและจำนวนคิวให้ครบทุกแถว';
-      if (r.time_from >= r.time_to) return `ช่วงเวลา ${r.time_from}-${r.time_to} ไม่ถูกต้อง เวลาเริ่มต้องน้อยกว่าเวลาสิ้นสุด`;
+      if (!r.time_from || !r.time_to || !r.capacity) return tr('ranges_incomplete');
+      if (r.time_from >= r.time_to) return tr('range_invalid', undefined, { from: r.time_from, to: r.time_to });
     }
     const res = await fetch(`/api/services/${serviceId}/capacity-rules`, {
       method: 'PUT',
@@ -426,7 +430,7 @@ export function ServicesCrud() {
       }),
     });
     const json = await res.json();
-    if (!res.ok) return json.error ?? 'บันทึกช่วงเวลาไม่สำเร็จ';
+    if (!res.ok) return json.error ?? tr('ranges_save_failed');
     return null;
   }
 
@@ -511,7 +515,7 @@ export function ServicesCrud() {
     }
     if (!res.ok) {
       setSaving(false);
-      return push(json.error ?? (editingId ? 'แก้ไขบริการไม่สำเร็จ' : 'เพิ่มบริการไม่สำเร็จ'), 'error');
+      return push(json.error ?? (editingId ? tr('svc_update_failed') : tr('svc_create_failed')), 'error');
     }
     // Time-range rules are a second request; the service itself is already
     // saved, so a failure here keeps the drawer open with the rows intact.
@@ -521,34 +525,34 @@ export function ServicesCrud() {
         setSaving(false);
         setCapacityRulesError(ruleError);
         await load();
-        return push(`บันทึกบริการแล้ว แต่ช่วงเวลาไม่สำเร็จ: ${ruleError}`, 'error');
+        return push(tr('svc_saved_ranges_failed', undefined, { error: ruleError }), 'error');
       }
     }
     setSaving(false);
-    push(editingId ? 'แก้ไขบริการสำเร็จ' : 'เพิ่มบริการสำเร็จ');
+    push(editingId ? tr('svc_updated') : tr('svc_created'));
     resetForm();
     setDrawerOpen(false);
     await load();
   }
 
   async function onDelete(row: Service) {
-    const duration = row.duration_minutes != null ? `${row.duration_minutes} นาที` : null;
-    const price = typeof row.price === 'number' ? `${row.price.toLocaleString('th-TH')} บาท` : null;
+    const duration = row.duration_minutes != null ? tr('svc_minutes', undefined, { n: String(row.duration_minutes) }) : null;
+    const price = typeof row.price === 'number' ? tr('baht', undefined, { n: formatNumber(row.price) }) : null;
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบบริการนี้?',
-      description: 'ลูกค้าจะเลือกบริการนี้ตอนจองไม่ได้อีก คิวที่จองไว้แล้วยังอยู่',
+      title: tr('svc_delete_title'),
+      description: tr('svc_delete_desc'),
       context: {
         primary: String(row.service_name ?? ''),
         secondary: [duration, price].filter(Boolean).join(' · ') || undefined,
       },
-      confirmLabel: 'ลบบริการ',
+      confirmLabel: tr('svc_delete_confirm'),
     });
     if (!ok) return;
     const res = await fetch(`/api/services?id=${String(row.id)}`, { method: 'DELETE' });
     const json = await res.json();
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ลบบริการแล้ว');
+    if (!res.ok) return push(json.error ?? tr('delete_failed'), 'error');
+    push(tr('svc_deleted'));
     await load();
   }
 
@@ -566,11 +570,11 @@ export function ServicesCrud() {
             <Box>
               <Typography variant="h6" fontWeight={700}>Service Management</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', sm: 'none' } }}>
-                {rows.length} บริการ
+                {tr('svc_count', undefined, { n: rows.length })}
               </Typography>
             </Box>
             <Button startIcon={<AddRoundedIcon />} variant="contained" onClick={openCreate} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>
-              เพิ่มบริการ
+              {tr('svc_add')}
             </Button>
           </Stack>
         </CardContent>
@@ -586,10 +590,10 @@ export function ServicesCrud() {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggleShowDuration(e.target.checked)}
               />
             }
-            label="แสดงระยะเวลาบริการในหน้าจอง LIFF"
+            label={tr('svc_show_duration')}
           />
           <Typography variant="caption" color="text.secondary" display="block">
-            เมื่อปิด ลูกค้าจะไม่เห็นระยะเวลาของบริการในการ์ดบริการ รายการเลือกบริการ และสรุปการจอง มีผลทั้งร้าน
+            {tr('svc_show_duration_hint')}
           </Typography>
         </CardContent>
       </Card>
@@ -604,11 +608,10 @@ export function ServicesCrud() {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggleOneBookingPerDay(e.target.checked)}
               />
             }
-            label="ลูกค้าจองได้วันละ 1 คิว"
+            label={tr('svc_one_per_day')}
           />
           <Typography variant="caption" color="text.secondary" display="block">
-            ลูกค้าแต่ละราย (ระบุจาก LINE หรือเบอร์โทร) จองผ่าน LINE ได้วันละ 1 คิวรวมทุกบริการ ไม่นับคิวที่ยกเลิกหรือไม่มา
-            พนักงานยังสร้างคิวเพิ่มจากระบบได้ มีผลทั้งร้าน
+            {tr('svc_one_per_day_hint')}
           </Typography>
         </CardContent>
       </Card>
@@ -623,11 +626,10 @@ export function ServicesCrud() {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggleMultiSlot(e.target.checked)}
               />
             }
-            label="ลูกค้าเลือกได้หลายช่องเวลา / ต่อเวลา"
+            label={tr('svc_multi_slot')}
           />
           <Typography variant="caption" color="text.secondary" display="block">
-            ลูกค้าแตะเลือกช่องเวลาที่ว่างได้หลายช่องในการจองครั้งเดียว (สูงสุด 4 ช่อง ได้ 1 คิวต่อช่อง จ่ายเงินรวมครั้งเดียว) ใช้ได้ทุกบริการ
-            และพนักงานกด &quot;ต่อเวลา&quot; ในหน้าคิวได้ (เฉพาะคิวที่เลือกสนาม/ห้อง/ผู้ให้บริการ) — ไม่มีผลเมื่อเปิด &quot;ลูกค้าจองได้วันละ 1 คิว&quot; (ตั้งค่านี้ใช้ทั้งร้าน)
+            {tr('svc_multi_slot_hint')}
           </Typography>
         </CardContent>
       </Card>
@@ -641,21 +643,21 @@ export function ServicesCrud() {
             renderCard={(r) => <ServiceMobileCard service={r} onEdit={() => openEdit(r)} onDelete={() => void onDelete(r)} />}
             cardListSx={{ p: 1.5, bgcolor: 'action.hover' }}
             columns={[
-              { key: 'name', label: 'บริการ', render: (r) => <Box component="span" sx={{ fontWeight: 600 }}>{String(r.service_name)}</Box> },
-              { key: 'mode', label: 'ประเภท', render: (r) => <BookingModeChip mode={String(r.booking_mode ?? 'fixed_slot')} /> },
+              { key: 'name', label: tr('service'), render: (r) => <Box component="span" sx={{ fontWeight: 600 }}>{String(r.service_name)}</Box> },
+              { key: 'mode', label: tr('svc_col_mode'), render: (r) => <BookingModeChip mode={String(r.booking_mode ?? 'fixed_slot')} /> },
               {
                 key: 'duration',
-                label: 'เวลา/บริการ',
+                label: tr('svc_col_duration'),
                 render: (r) =>
                   r.booking_mode === 'flexible_duration'
                     ? `${String(r.min_duration_minutes ?? '-')} - ${String(r.max_duration_minutes ?? '-')} min`
                     : `${String(r.duration_minutes ?? '-')}${r.duration_minutes ? ' min' : ''}`,
               },
-              { key: 'capacity', label: 'จำนวน', render: (r) => String(r.capacity_per_slot ?? 1) },
-              { key: 'price', label: 'ราคา', render: (r) => String(r.price ?? 0) },
+              { key: 'capacity', label: tr('svc_col_capacity'), render: (r) => String(r.capacity_per_slot ?? 1) },
+              { key: 'price', label: tr('price'), render: (r) => String(r.price ?? 0) },
               {
                 key: 'status',
-                label: 'สถาน',
+                label: tr('svc_col_status'),
                 render: (r) => <Chip size="small" color={Boolean(r.active) ? 'success' : 'default'} label={Boolean(r.active) ? 'active' : 'inactive'} />,
               },
             ]}
@@ -683,9 +685,9 @@ export function ServicesCrud() {
             )}
             emptyState={
               <EmptyState
-                title="ยังไม่มีบริการ"
-                description="เพิ่มบริการแรกเพื่อให้ลูกค้าเลือกได้ตอนจองคิว"
-                actionLabel="เพิ่มบริการ"
+                title={tr('svc_empty_title')}
+                description={tr('svc_empty_desc')}
+                actionLabel={tr('svc_add')}
                 onAction={openCreate}
                 icon="✂️"
               />
@@ -719,7 +721,7 @@ export function ServicesCrud() {
       >
         <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
           <Typography variant="h6" fontWeight={700}>{editingId ? 'Edit Service' : 'Add Service'}</Typography>
-          <IconButton aria-label="ปิด" onClick={() => setDrawerOpen(false)} sx={{ display: { xs: 'inline-flex', sm: 'none' } }}>
+          <IconButton aria-label={tr('close')} onClick={() => setDrawerOpen(false)} sx={{ display: { xs: 'inline-flex', sm: 'none' } }}>
             <CloseRoundedIcon />
           </IconButton>
         </Stack>
@@ -790,7 +792,7 @@ export function ServicesCrud() {
               <FormControl fullWidth size="small">
                 <InputLabel>Booking Mode</InputLabel>
                 <Select value={bookingMode} label="Booking Mode" onChange={(e: SelectChangeEvent) => setBookingMode(e.target.value as Template['booking_mode'])}>
-                  {BOOKING_MODES.map((m) => <MenuItem key={m} value={m}>{BOOKING_MODE_LABELS[m]}</MenuItem>)}
+                  {BOOKING_MODES.map((m) => <MenuItem key={m} value={m}>{tr(`mode_${m}`)}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
@@ -807,21 +809,21 @@ export function ServicesCrud() {
                 <Grid size={{ xs: 12, sm: 6 }}><TextField label="Max Duration" type="number" value={maxDuration} onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxDuration(e.target.value)} fullWidth size="small" /></Grid>
               </>
             ) : null}
-            <Grid size={{ xs: 12, sm: 6 }}><TextField label="จำนวนคิวต่อรอบ" type="number" value={capacity} onChange={(e: ChangeEvent<HTMLInputElement>) => setCapacity(e.target.value)} fullWidth size="small" helperText="ค่าเริ่มต้นของทุกรอบ ปรับให้ต่างกันตามช่วงเวลาได้ด้านล่าง" slotProps={{ htmlInput: { min: 1 } }} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><TextField label={tr('svc_capacity')} type="number" value={capacity} onChange={(e: ChangeEvent<HTMLInputElement>) => setCapacity(e.target.value)} fullWidth size="small" helperText={tr('svc_capacity_hint')} slotProps={{ htmlInput: { min: 1 } }} /></Grid>
 
             {editingId ? (
               <Grid size={12}>
                 <Accordion defaultExpanded={capacityRules.length > 0} disableGutters variant="outlined" sx={{ '&:before': { display: 'none' } }}>
                   <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                     <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography variant="subtitle2">กำหนดจำนวนคิวต่างกันตามช่วงเวลา</Typography>
-                      {capacityRules.length > 0 ? <Chip size="small" label={`${capacityRules.length} ช่วง`} /> : <Chip size="small" variant="outlined" label="ไม่บังคับ" />}
+                      <Typography variant="subtitle2">{tr('cap_title')}</Typography>
+                      {capacityRules.length > 0 ? <Chip size="small" label={tr('cap_range_count', undefined, { n: capacityRules.length })} /> : <Chip size="small" variant="outlined" label={tr('optional')} />}
                     </Stack>
                   </AccordionSummary>
                   <AccordionDetails>
                     <Stack spacing={1.5}>
                       <Typography variant="body2" color="text.secondary">
-                        เช่น ช่วงเช้ารับ 2 คิว ช่วงบ่ายรับ 3 คิว ช่วงที่ไม่ได้กำหนดใช้ค่าเริ่มต้นด้านบน เวลาสิ้นสุดไม่นับรวม (13:00-18:00 รวมรอบ 17:30 แต่ไม่รวม 18:00)
+                        {tr('cap_intro')}
                       </Typography>
                       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1, bgcolor: 'action.hover' }}>
                         <FormControlLabel
@@ -835,55 +837,55 @@ export function ServicesCrud() {
                               }}
                             />
                           }
-                          label="รับจองเฉพาะช่วงเวลาที่กำหนด"
+                          label={tr('cap_rules_only')}
                         />
                         <Typography variant="caption" color="text.secondary" display="block">
                           {rulesOnlyReady
-                            ? 'รอบที่อยู่นอกช่วงด้านล่างจะไม่แสดงให้ลูกค้า และจองไม่ได้ ทั้งแบบเลือกโต๊ะและไม่ระบุโต๊ะ พนักงานยังจองแทนลูกค้าจาก Portal ได้ทุกรอบ'
-                            : 'ยังใช้สวิตช์นี้ไม่ได้ ระบบยังไม่พร้อม กรุณาติดต่อผู้ดูแลระบบ'}
+                            ? tr('cap_rules_only_hint')
+                            : tr('cap_rules_only_not_ready')}
                         </Typography>
                       </Box>
                       {capacityRulesError ? <Alert severity="error" onClose={() => setCapacityRulesError(null)}>{capacityRulesError}</Alert> : null}
-                      {capacityRulesLoading ? <Typography variant="body2" color="text.secondary">กำลังโหลด...</Typography> : null}
+                      {capacityRulesLoading ? <Typography variant="body2" color="text.secondary">{tr('loading')}</Typography> : null}
                       {!capacityRulesLoading && capacityRules.length === 0 ? (
-                        <Typography variant="body2" color="text.secondary">ยังไม่มีช่วงเวลา ทุกรอบรับ {capacity || 1} คิว</Typography>
+                        <Typography variant="body2" color="text.secondary">{tr('cap_empty', undefined, { n: capacity || 1 })}</Typography>
                       ) : null}
                       {capacityRules.map((r) => (
                         <Grid container spacing={1} key={r.key} alignItems="center">
                           <Grid size={{ xs: 6, sm: 3 }}>
                             <FormControl fullWidth size="small">
-                              <InputLabel>สาขา</InputLabel>
-                              <Select value={r.branch_id} label="สาขา" onChange={(e: SelectChangeEvent) => updateCapacityRule(r.key, { branch_id: String(e.target.value) })}>
-                                <MenuItem value="">ทุกสาขา</MenuItem>
+                              <InputLabel>{tr('branch')}</InputLabel>
+                              <Select value={r.branch_id} label={tr('branch')} onChange={(e: SelectChangeEvent) => updateCapacityRule(r.key, { branch_id: String(e.target.value) })}>
+                                <MenuItem value="">{tr('all_branches')}</MenuItem>
                                 {branches.map((b) => <MenuItem key={b.id} value={b.id}>{b.branch_name}</MenuItem>)}
                               </Select>
                             </FormControl>
                           </Grid>
                           <Grid size={{ xs: 6, sm: 2 }}>
                             <FormControl fullWidth size="small">
-                              <InputLabel>วัน</InputLabel>
-                              <Select value={r.weekday} label="วัน" onChange={(e: SelectChangeEvent) => updateCapacityRule(r.key, { weekday: String(e.target.value) })}>
-                                <MenuItem value="">ทุกวัน</MenuItem>
-                                {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{CAPACITY_RULE_WEEKDAYS[d]}</MenuItem>)}
+                              <InputLabel>{tr('day')}</InputLabel>
+                              <Select value={r.weekday} label={tr('day')} onChange={(e: SelectChangeEvent) => updateCapacityRule(r.key, { weekday: String(e.target.value) })}>
+                                <MenuItem value="">{tr('every_day')}</MenuItem>
+                                {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{tr(`wd_${d}`)}</MenuItem>)}
                               </Select>
                             </FormControl>
                           </Grid>
                           <Grid size={{ xs: 5, sm: 2 }}>
-                            <TextField label="จาก" type="time" value={r.time_from} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { time_from: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 300 } }} />
+                            <TextField label={tr('from')} type="time" value={r.time_from} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { time_from: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 300 } }} />
                           </Grid>
                           <Grid size={{ xs: 5, sm: 2 }}>
-                            <TextField label="ถึง" type="time" value={r.time_to} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { time_to: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 300 } }} />
+                            <TextField label={tr('to')} type="time" value={r.time_to} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { time_to: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 300 } }} />
                           </Grid>
                           <Grid size={{ xs: 8, sm: 2 }}>
-                            <TextField label="คิว/รอบ" type="number" value={r.capacity} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { capacity: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 1 } }} />
+                            <TextField label={tr('cap_per_round')} type="number" value={r.capacity} onChange={(e: ChangeEvent<HTMLInputElement>) => updateCapacityRule(r.key, { capacity: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 1 } }} />
                           </Grid>
                           <Grid size={{ xs: 4, sm: 1 }} sx={{ textAlign: 'right' }}>
-                            <IconButton aria-label="ลบช่วงเวลา" onClick={() => removeCapacityRule(r.key)} size="small"><DeleteOutlineIcon fontSize="small" /></IconButton>
+                            <IconButton aria-label={tr('range_delete')} onClick={() => removeCapacityRule(r.key)} size="small"><DeleteOutlineIcon fontSize="small" /></IconButton>
                           </Grid>
                         </Grid>
                       ))}
                       <Box>
-                        <Button startIcon={<AddRoundedIcon />} size="small" variant="outlined" onClick={addCapacityRule} disabled={capacityRulesLoading}>เพิ่มช่วงเวลา</Button>
+                        <Button startIcon={<AddRoundedIcon />} size="small" variant="outlined" onClick={addCapacityRule} disabled={capacityRulesLoading}>{tr('range_add')}</Button>
                       </Box>
                       {!capacityRulesLoading ? (
                         <CapacityRulesPreview
@@ -923,8 +925,8 @@ export function ServicesCrud() {
                 kind="services"
                 value={imageUrl ? [imageUrl] : []}
                 onChange={(next) => setImageUrl(next[0] ?? '')}
-                label="รูปปกบริการ"
-                hint="ลูกค้าเห็นรูปนี้ตอนเลือกบริการใน LINE"
+                label={tr('svc_cover')}
+                hint={tr('svc_cover_hint')}
               />
             </Grid>
           </Grid>

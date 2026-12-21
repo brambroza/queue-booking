@@ -18,6 +18,8 @@
  * overbook from the portal after confirming; customers may not.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeSlotTime } from '@/lib/booking/slot-time';
 
@@ -65,13 +67,14 @@ export function isSlotFull(bookedCount: number, capacity: number | null | undefi
 }
 
 /**
- * Thai message shown to a customer when the slot filled up.
+ * Message shown to a customer when the slot filled up.
  *
  * @param time - Slot start, for "รอบ 10:30".
+ * @param lang - Display language (default Thai).
  */
-export function slotFullMessage(time?: string | null): string {
+export function slotFullMessage(time?: string | null, lang: Lang = 'th'): string {
   const label = time ? normalizeSlotTime(time).slice(0, 5) : '';
-  return label ? `รอบ ${label} เต็มแล้ว กรุณาเลือกเวลาอื่นค่ะ` : 'รอบนี้เต็มแล้ว กรุณาเลือกเวลาอื่นค่ะ';
+  return label ? serverT(lang, 'api.slot_full_at', { time: label }) : serverT(lang, 'api.slot_full');
 }
 
 /**

@@ -30,7 +30,7 @@ function utilizationLevel(count: number, capacity: number): 'closed' | 'empty' |
  * - timeline — heatmap of date × hour (weekday × hour for ranges longer than 14 days)
  */
 export function DashboardOverviewChart({ data, view, onViewChange, nowHour }: { data: DashboardData; view: OverviewView; onViewChange: (v: OverviewView) => void; nowHour: number }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
   const isToday = data.range.kind === 'today';
 
   return (
@@ -55,7 +55,7 @@ export function DashboardOverviewChart({ data, view, onViewChange, nowHour }: { 
 }
 
 function DensityChart({ data, nowHour }: { data: DashboardData; nowHour: number }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
   const theme = useTheme();
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(800);
@@ -79,7 +79,7 @@ function DensityChart({ data, nowHour }: { data: DashboardData; nowHour: number 
         : data.by_day.map((d) => ({
             key: d.date,
             label: String(Number(d.date.slice(8, 10))),
-            full: `${weekdayName(t, weekdayOfISO(d.date))} ${longThaiDate(d.date)}`,
+            full: `${weekdayName(t, weekdayOfISO(d.date))} ${longThaiDate(d.date, lang)}`,
             count: d.count,
             capacity: d.capacity,
             holiday: d.is_holiday,
@@ -184,7 +184,7 @@ function DensityChart({ data, nowHour }: { data: DashboardData; nowHour: number 
 }
 
 function TimelineHeatmap({ data, nowHour }: { data: DashboardData; nowHour: number }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
   const theme = useTheme();
   const { heatmap } = data;
   const isWeekday = heatmap.mode === 'weekday';
@@ -221,7 +221,7 @@ function TimelineHeatmap({ data, nowHour }: { data: DashboardData; nowHour: numb
 
   const rowLabel = (key: string) => {
     if (isWeekday) return weekdayName(t, Number(key));
-    return `${weekdayName(t, weekdayOfISO(key)).slice(0, 2)} ${shortThaiDate(key)}`;
+    return `${weekdayName(t, weekdayOfISO(key)).slice(0, lang === "th" ? 2 : 3)} ${shortThaiDate(key, lang)}`;
   };
 
   return (

@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -22,19 +24,20 @@ const querySchema = z.object({
  * therefore fails closed when PAYMENT_LINK_SECRET is unset and returns no PII.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
-  if (!process.env.PAYMENT_LINK_SECRET) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  const lang = langFromRequest(req);
+  if (!process.env.PAYMENT_LINK_SECRET) return apiError(lang, 'not_found', 404);
 
   const { shopKey } = await params;
   const url = new URL(req.url);
   const parsed = querySchema.safeParse({ booking_id: url.searchParams.get('booking_id'), t: url.searchParams.get('t') });
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
   if (!verifyBookingToken(parsed.data.booking_id, parsed.data.t)) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return apiError(lang, 'not_found', 404);
   }
 
   const admin = createAdminClient();
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'not_found', 404);
 
   const select = () =>
     admin
@@ -47,7 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ shopKey:
 
   let { data: booking } = await select();
   if (!booking || !isBankAppMethod(booking.payment_method)) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    return apiError(lang, 'not_found', 404);
   }
 
   let outcome: string | null = null;

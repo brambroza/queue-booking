@@ -10,6 +10,7 @@ import {
   type SignageTemplate,
   type SignageTheme,
 } from './types';
+import { parseSignageLang } from './lang';
 
 export const SIGNAGE_ANNOUNCEMENT_MAX = 160;
 
@@ -30,6 +31,34 @@ export const SignageConfigSchema = z.object({
   waiting_queue_limit: z.number().int().min(0).max(20),
   refresh_seconds: z.number().int().min(5).max(120),
 });
+
+/** Display language as the API accepts it. Kept out of `SignageConfigSchema`: the column may not exist yet. */
+export const SignageLanguageSchema = z.enum(['th', 'en']).nullable();
+
+/** Thrown when a language is saved before migration 202612210005 ran. Every other setting of the same save is already stored. */
+export class SignageLanguageNotReadyError extends Error {
+  constructor() {
+    super('signage_language_not_ready');
+    this.name = 'SignageLanguageNotReadyError';
+  }
+}
+
+/** How long to stop asking for the `language` column after it turned out to be missing. */
+const LANGUAGE_COLUMN_PAUSE_MS = 10 * 60 * 1000;
+let languageColumnMissingUntil = 0;
+
+/** True for PostgREST / Postgres "column does not exist" answers about `language`. */
+function isMissingLanguageColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === '42703' || error.code === 'PGRST204') return true;
+  const message = error.message ?? '';
+  return /language/i.test(message) && /column|schema cache/i.test(message);
+}
+
+/** Test hook: forget that the `language` column was found missing. */
+export function resetSignageLanguageColumnForTests() {
+  languageColumnMissingUntil = 0;
+}
 
 export const DEFAULT_SIGNAGE_CONFIG: SignageConfig = {
   enabled: true,
@@ -84,6 +113,8 @@ export type SignageSettingsRow = {
   next_queue_limit: number | null;
   waiting_queue_limit: number | null;
   refresh_seconds: number | null;
+  /** Missing before migration 202612210005. */
+  language?: string | null;
 };
 
 const SIGNAGE_ROW_SELECT =
@@ -119,12 +150,50 @@ export function normalizeSignageRow(row: Partial<SignageSettingsRow> | null | un
     waiting_queue_limit: clamp(row.waiting_queue_limit, 0, 20, d.waiting_queue_limit),
     refresh_seconds: clamp(row.refresh_seconds, 5, 120, d.refresh_seconds),
   });
-  return parsed.success ? parsed.data : { ...d };
+  const config: SignageConfig = parsed.success ? parsed.data : { ...d };
+  return { ...config, language: parseSignageLang(row.language) };
 }
 
 function clamp(value: number | null | undefined, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/**
+ * Read the live row of one scope (a branch, or the shop-wide row when `branchId`
+ * is null). Asks for `language` too and quietly retries without it when the
+ * column is not there yet, so an unmigrated database keeps working in Thai.
+ * @throws The Supabase error of the read (other than the missing column).
+ */
+async function fetchSignageRow(client: SupabaseClient, shopId: string, branchId: string | null): Promise<SignageSettingsRow | null> {
+  const run = (columns: string) => {
+    let query = client.from('signage_settings').select(columns).eq('shop_id', shopId).eq('is_deleted', false);
+    query = branchId ? query.eq('branch_id', branchId) : query.is('branch_id', null).order('updated_at', { ascending: false });
+    return query.limit(1).maybeSingle<SignageSettingsRow>();
+  };
+  if (Date.now() >= languageColumnMissingUntil) {
+    const withLanguage = await run(`${SIGNAGE_ROW_SELECT},language`);
+    if (!withLanguage.error) return withLanguage.data ?? null;
+    if (!isMissingLanguageColumn(withLanguage.error)) throw withLanguage.error;
+    languageColumnMissingUntil = Date.now() + LANGUAGE_COLUMN_PAUSE_MS;
+  }
+  const { data, error } = await run(SIGNAGE_ROW_SELECT);
+  if (error) throw error;
+  return data ?? null;
+}
+
+/**
+ * Store the display language of one settings row.
+ * @throws SignageLanguageNotReadyError when the column does not exist yet.
+ */
+async function writeSignageLanguage(client: SupabaseClient, shopId: string, settingsId: string, language: 'th' | 'en' | null): Promise<void> {
+  const { error } = await client.from('signage_settings').update({ language }).eq('id', settingsId).eq('shop_id', shopId);
+  if (!error) return;
+  if (isMissingLanguageColumn(error)) {
+    languageColumnMissingUntil = Date.now() + LANGUAGE_COLUMN_PAUSE_MS;
+    throw new SignageLanguageNotReadyError();
+  }
+  throw error;
 }
 
 export type LoadedSignageSettings = {
@@ -146,28 +215,11 @@ export async function loadSignageSettings(
   branchId: string | null,
 ): Promise<LoadedSignageSettings> {
   if (branchId) {
-    const { data: branchRow, error: branchError } = await client
-      .from('signage_settings')
-      .select(SIGNAGE_ROW_SELECT)
-      .eq('shop_id', shopId)
-      .eq('branch_id', branchId)
-      .eq('is_deleted', false)
-      .limit(1)
-      .maybeSingle<SignageSettingsRow>();
-    if (branchError) throw branchError;
+    const branchRow = await fetchSignageRow(client, shopId, branchId);
     if (branchRow) return { config: normalizeSignageRow(branchRow), source: 'branch', settings_id: branchRow.id, branch_id: branchId };
   }
 
-  const { data: shopRow, error: shopError } = await client
-    .from('signage_settings')
-    .select(SIGNAGE_ROW_SELECT)
-    .eq('shop_id', shopId)
-    .is('branch_id', null)
-    .eq('is_deleted', false)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle<SignageSettingsRow>();
-  if (shopError) throw shopError;
+  const shopRow = await fetchSignageRow(client, shopId, null);
   if (shopRow) return { config: normalizeSignageRow(shopRow), source: 'shop', settings_id: shopRow.id, branch_id: null };
 
   return { config: { ...DEFAULT_SIGNAGE_CONFIG }, source: 'default', settings_id: null, branch_id: null };
@@ -188,22 +240,23 @@ export type SaveSignageSettingsInput = {
  * `(shop_id, branch_id)` is partial (`where is_deleted = false`), which PostgREST
  * cannot target in an ON CONFLICT clause.
  *
+ * `patch.language` is stored by a second small write, so a database without the
+ * column still saves everything else and then throws `SignageLanguageNotReadyError`.
+ *
  * @returns the saved config and the row id.
  */
 export async function saveSignageSettings(
   client: SupabaseClient,
   input: SaveSignageSettingsInput,
 ): Promise<{ config: SignageConfig; settings_id: string }> {
-  let existing = client
-    .from('signage_settings')
-    .select(SIGNAGE_ROW_SELECT)
-    .eq('shop_id', input.shopId)
-    .eq('is_deleted', false);
-  existing = input.branchId ? existing.eq('branch_id', input.branchId) : existing.is('branch_id', null);
-  const { data: row, error: readError } = await existing.limit(1).maybeSingle<SignageSettingsRow>();
-  if (readError) throw readError;
+  const row = await fetchSignageRow(client, input.shopId, input.branchId);
 
-  const merged = SignageConfigSchema.parse({ ...normalizeSignageRow(row), ...input.patch });
+  const current = normalizeSignageRow(row);
+  const merged = SignageConfigSchema.parse({ ...current, ...input.patch });
+  // `language` lives outside the schema (its column may be missing): written on its own, only when asked and changed.
+  const wantsLanguage = 'language' in input.patch;
+  const language = wantsLanguage ? parseSignageLang(input.patch.language) : current.language ?? null;
+  const languageChanged = wantsLanguage && language !== (current.language ?? null);
 
   if (row) {
     const { error } = await client
@@ -212,7 +265,8 @@ export async function saveSignageSettings(
       .eq('id', row.id)
       .eq('shop_id', input.shopId);
     if (error) throw error;
-    return { config: merged, settings_id: row.id };
+    if (languageChanged) await writeSignageLanguage(client, input.shopId, row.id, language);
+    return { config: { ...merged, language }, settings_id: row.id };
   }
 
   const { data: inserted, error: insertError } = await client
@@ -229,5 +283,6 @@ export async function saveSignageSettings(
     .select('id')
     .single<{ id: string }>();
   if (insertError) throw insertError;
-  return { config: merged, settings_id: inserted.id };
+  if (languageChanged) await writeSignageLanguage(client, input.shopId, inserted.id, language);
+  return { config: { ...merged, language }, settings_id: inserted.id };
 }

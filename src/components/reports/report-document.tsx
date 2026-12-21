@@ -27,12 +27,12 @@ const ORDER_ANALYSIS: SectionKey[] = ['figures', 'charts', 'breakdown', 'booking
  * breakpoint) and expands the booking list.
  */
 export function ReportDocument({ data, print = false }: { data: ReportData; print?: boolean }) {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   const { t: ts } = useTranslation('status');
   const theme = useTheme();
   const queueSheet = data.range.from >= data.range.today;
   const singleDay = data.range.from === data.range.to;
-  const rangeText = reportRangeLabel(t, data.range.preset, data.range.from, data.range.to);
+  const rangeText = reportRangeLabel(t, data.range.preset, data.range.from, data.range.to, lang);
 
   const statusRows = data.by_status.map((s) => ({ ...s, pct: data.kpi.total ? Math.round((s.count / data.kpi.total) * 100) : 0 }));
   const statusColor = (status: string) => {
@@ -47,7 +47,7 @@ export function ReportDocument({ data, print = false }: { data: ReportData; prin
     { key: 'bar', label: '', width: '28%', render: (r) => <DocBar pct={r.pct} /> },
   ];
 
-  const prevHint = data.prev ? `${t('vs_prev_period', 'เทียบช่วงก่อนหน้า')} ${longThaiDate(data.prev.from)} – ${longThaiDate(data.prev.to)}` : undefined;
+  const prevHint = data.prev ? `${t('vs_prev_period', 'เทียบช่วงก่อนหน้า')} ${longThaiDate(data.prev.from, lang)} – ${longThaiDate(data.prev.to, lang)}` : undefined;
 
   /** Section body by key; sections carry no heading, only an optional hint caption. */
   const renderSection = (key: SectionKey) => {
@@ -139,7 +139,7 @@ export function ReportDocument({ data, print = false }: { data: ReportData; prin
         <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
           <Typography sx={{ fontSize: DOC_FONT.small, color: 'text.secondary' }}>{t('report_period', 'ช่วงรายงาน')}</Typography>
           <Typography sx={{ fontSize: 14, fontWeight: 700 }}>{rangeText}</Typography>
-          <Typography sx={{ fontSize: DOC_FONT.caption, color: 'text.secondary', mt: 0.5 }}>{t('generated_at', 'ออกรายงานเมื่อ')} {formatGeneratedAt(data.generated_at)}</Typography>
+          <Typography sx={{ fontSize: DOC_FONT.caption, color: 'text.secondary', mt: 0.5 }}>{t('generated_at', 'ออกรายงานเมื่อ')} {formatGeneratedAt(data.generated_at, lang)}</Typography>
         </Box>
       </Stack>
 
@@ -148,7 +148,7 @@ export function ReportDocument({ data, print = false }: { data: ReportData; prin
       {/* ── Footer ── */}
       <Box sx={{ mt: 3, pt: 1, borderTop: '1px solid', borderColor: 'divider', display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
         <DocMuted>{data.shop.name} · {rangeText}</DocMuted>
-        <DocMuted>{t('generated_at', 'ออกรายงานเมื่อ')} {formatGeneratedAt(data.generated_at)}</DocMuted>
+        <DocMuted>{t('generated_at', 'ออกรายงานเมื่อ')} {formatGeneratedAt(data.generated_at, lang)}</DocMuted>
       </Box>
     </Box>
   );

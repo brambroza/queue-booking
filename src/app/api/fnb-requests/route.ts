@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -31,6 +33,7 @@ export async function GET(req: Request) {
 
 /** Staff acknowledges (customer gets a LINE message) or closes a request. */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
@@ -50,7 +53,7 @@ export async function PATCH(req: Request) {
 
     const from = current.status as FnbRequestStatus;
     if (from === status) return NextResponse.json({ data: { status, unchanged: true } });
-    if (!canTransitionFnbRequest(from, status)) return NextResponse.json({ error: 'เปลี่ยนสถานะคำขอนี้ไม่ได้' }, { status: 409 });
+    if (!canTransitionFnbRequest(from, status)) return NextResponse.json({ error: staffText(lang, 'request_status_invalid') }, { status: 409 });
 
     const now = new Date().toISOString();
     // Conditional on the status we read, so two staff tapping at once cannot both win.
@@ -68,7 +71,7 @@ export async function PATCH(req: Request) {
       .select('id');
     if (error) throw error;
     if (!updated || updated.length === 0) {
-      return NextResponse.json({ error: 'คำขอถูกอัปเดตโดยคนอื่นแล้ว กรุณารีเฟรช' }, { status: 409 });
+      return NextResponse.json({ error: staffText(lang, 'request_stale') }, { status: 409 });
     }
 
     const notified = await safeNotifyFnbRequestStatus(createAdminClient(), { shopId, requestId: id, status });

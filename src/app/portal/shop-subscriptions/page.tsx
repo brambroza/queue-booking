@@ -1,9 +1,12 @@
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 import { PageShell } from '@/components/ui/page-shell';
 import { ShopSubscriptionsCrud } from '@/components/forms/shop-subscriptions-crud';
 
-export default function ShopSubscriptionsPage() {
+export default async function ShopSubscriptionsPage() {
+  const lang = await getRequestLang();
   return (
-    <PageShell title="Shop Packages" description="กำหนดสิทธิ์แพ็กเกจร้านค้าและวันหมดอายุ">
+    <PageShell title="Shop Packages" description={serverT(lang, 'portalAdmin.page.subscriptions_desc')}>
       <ShopSubscriptionsCrud />
     </PageShell>
   );

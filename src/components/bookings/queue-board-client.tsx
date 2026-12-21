@@ -8,6 +8,8 @@ import PlayCircleRoundedIcon from '@mui/icons-material/PlayCircleRounded';
 import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
 import { useToast } from '@/components/ui/toast';
+import { formatNumber } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { customerLabel } from '@/lib/booking/customer-label';
 import { ActionIconGroup } from '@/components/ui/action-icon-group';
 import { useBranchScope } from '@/components/layout/branch-scope-provider';
@@ -36,13 +38,13 @@ type Booking = {
  * Kanban columns. `checked_in` (customer tapped "ฉันมาถึงแล้ว") sits with
  * `waiting` because both mean "on site, not yet called".
  */
-const COLUMNS: Array<{ key: string; label: string; statuses: BookingStatus[] }> = [
-  { key: 'pending', label: 'รออนุมัติ', statuses: ['pending', 'pending_approval'] },
-  { key: 'confirmed', label: 'ยืนยันแล้ว', statuses: ['confirmed'] },
-  { key: 'waiting', label: 'รอเรียก', statuses: ['waiting', 'checked_in'] },
-  { key: 'called', label: 'กำลังเรียก', statuses: ['called'] },
-  { key: 'serving', label: 'กำลังให้บริการ', statuses: ['serving'] },
-  { key: 'completed', label: 'เสร็จสิ้น', statuses: ['completed'] },
+const COLUMNS: Array<{ key: string; statuses: BookingStatus[] }> = [
+  { key: 'pending', statuses: ['pending', 'pending_approval'] },
+  { key: 'confirmed', statuses: ['confirmed'] },
+  { key: 'waiting', statuses: ['waiting', 'checked_in'] },
+  { key: 'called', statuses: ['called'] },
+  { key: 'serving', statuses: ['serving'] },
+  { key: 'completed', statuses: ['completed'] },
 ];
 
 /** Rows per request (API cap) and max requests per load (1,000 queues, same ceiling as reports). */
@@ -106,6 +108,10 @@ type PatchResponse = { error?: string; data?: { line_notified?: boolean } };
 
 export function QueueBoardClient() {
   const { push } = useToast();
+  const { t: tb } = useTranslation('portalBookings');
+  // `load` is an effect dependency: it reads the translator through a ref so a text reload never refetches.
+  const tbRef = useRef(tb);
+  tbRef.current = tb;
   const cancelRefund = useCancelRefundChoice();
   const { withBranch, branchId } = useBranchScope();
   const [rows, setRows] = useState<Booking[]>([]);
@@ -125,7 +131,7 @@ export function QueueBoardClient() {
         const params = withBranch(new URLSearchParams({ date, page: String(page), page_size: String(PAGE_SIZE) }));
         const res = await fetch(`/api/bookings?${params.toString()}`, { cache: 'no-store' });
         const json = (await res.json().catch(() => ({}))) as ListResponse;
-        if (!res.ok) throw new Error(json.error ?? 'โหลดคิวไม่สำเร็จ');
+        if (!res.ok) throw new Error(json.error ?? tbRef.current('qb_load_failed'));
         const batch = json.data ?? [];
         all.push(...batch);
         count = json.pagination?.total ?? all.length;
@@ -134,9 +140,9 @@ export function QueueBoardClient() {
       setRows(all);
       setTotal(count);
       setError(null);
-      if (all.length < count) push(`แสดง ${all.length} จาก ${count} คิว — กรุณาเลือกสาขาหรือวันที่ให้แคบลง`, 'warning');
+      if (all.length < count) push(tbRef.current('qb_truncated', undefined, { shown: all.length, total: count }), 'warning');
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'โหลดคิวไม่สำเร็จ';
+      const message = e instanceof Error ? e.message : tbRef.current('qb_load_failed');
       setError(message);
       push(message, 'error');
     } finally {
@@ -189,16 +195,16 @@ export function QueueBoardClient() {
         body: JSON.stringify({ id: b.id, status, ...(refund !== undefined ? { refund } : {}) }),
       });
     } catch {
-      return push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      return push(tb('network_error'), 'error');
     }
     const json = (await res.json().catch(() => ({}))) as PatchResponse;
-    if (!res.ok) return push(json.error ?? 'เปลี่ยนสถานะไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? tb('qb_status_failed'), 'error');
     if (status === 'called') {
-      if (json.data?.line_notified) push('เรียกคิวแล้ว และแจ้งลูกค้าทาง LINE');
-      else if (b.line_user_id) push('เรียกคิวแล้ว แต่ส่ง LINE ไม่สำเร็จ — กรุณาเรียกลูกค้าเอง', 'warning');
-      else push('เรียกคิวแล้ว (คิวไม่ได้ผูก LINE กรุณาเรียกลูกค้าเอง)', 'info');
+      if (json.data?.line_notified) push(tb('qb_called_line'));
+      else if (b.line_user_id) push(tb('qb_called_line_failed'), 'warning');
+      else push(tb('qb_called_no_line'), 'info');
     } else {
-      push('อัปเดตสถานะแล้ว');
+      push(tb('qb_status_updated'));
     }
     await load();
   }
@@ -208,18 +214,18 @@ export function QueueBoardClient() {
       {cancelRefund.dialog}
       <div className="card p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <label className="text-sm">วันที่<input className="input mt-1 max-w-[220px]" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <label className="text-sm">{tb('date')}<input className="input mt-1 max-w-[220px]" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <p className="text-sm text-slate-600">
-            {loading ? 'กำลังโหลด…' : `ทั้งหมด ${total} คิว`}
-            {!loading && hiddenCount > 0 ? <span className="text-slate-400"> · ยกเลิก/ไม่มา {hiddenCount} คิว (ไม่แสดงบนบอร์ด)</span> : null}
+            {loading ? tb('loading') : tb('cal_total', undefined, { count: total })}
+            {!loading && hiddenCount > 0 ? <span className="text-slate-400">{tb('qb_hidden', undefined, { count: hiddenCount })}</span> : null}
           </p>
         </div>
         {/* Per-status counts, same grouping as the columns below. */}
-        <ul className="mt-3 flex flex-wrap gap-2" aria-label="จำนวนคิวแต่ละสถานะ">
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label={tb('qb_counts_label')}>
           {groups.map(({ col, items }) => (
             <li key={col.key} className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1 text-xs">
               <span className={`h-2 w-2 rounded-full ${TONES[col.key].dot}`} aria-hidden />
-              <span className="text-slate-600">{col.label}</span>
+              <span className="text-slate-600">{tb(`qb_col_${col.key}`)}</span>
               <span className="font-semibold tabular-nums text-slate-800">{items.length}</span>
             </li>
           ))}
@@ -228,7 +234,7 @@ export function QueueBoardClient() {
       {error ? (
         <div role="alert" className="card flex items-center justify-between gap-3 p-3 text-sm text-red-700">
           <span>{error}</span>
-          <button type="button" className="underline" onClick={() => void load()}>ลองใหม่</button>
+          <button type="button" className="underline" onClick={() => void load()}>{tb('retry')}</button>
         </div>
       ) : null}
       {/* md+: fixed to the window (2 rows x 3 cols, 1 row x 6 cols from xl); each column scrolls on its own. */}
@@ -243,7 +249,7 @@ export function QueueBoardClient() {
               <h3 className="mb-2 flex shrink-0 items-center justify-between text-sm font-semibold">
                 <span className="flex items-center gap-2">
                   <span className={`h-2 w-2 rounded-full ${TONES[col.key].dot}`} aria-hidden />
-                  {col.label}
+                  {tb(`qb_col_${col.key}`)}
                 </span>
                 <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${TONES[col.key].badge}`}>{items.length}</span>
               </h3>
@@ -257,8 +263,8 @@ export function QueueBoardClient() {
                     <p>{String(r.start_time).slice(0, 5)} - {customerLabel(r.customers)}</p>
                     <p className="text-xs text-slate-600">{r.services?.service_name ?? '-'}</p>
                     {r.resource_name ? <p className="text-xs text-slate-500">👤 {r.resource_name}</p> : null}
-                    {r.status === 'checked_in' ? <p className="text-xs text-violet-600">ลูกค้ามาถึงแล้ว</p> : null}
-                    {r.status === 'called' && Number(r.call_count ?? 0) > 1 ? <p className="text-xs text-amber-600">เรียกแล้ว {r.call_count} ครั้ง</p> : null}
+                    {r.status === 'checked_in' ? <p className="text-xs text-violet-600">{tb('qb_arrived')}</p> : null}
+                    {r.status === 'called' && Number(r.call_count ?? 0) > 1 ? <p className="text-xs text-amber-600">{tb('qb_call_count', undefined, { count: Number(r.call_count ?? 0) })}</p> : null}
                     <div className="mt-2 flex justify-end">
                       <ActionIconGroup
                         actions={[
@@ -266,19 +272,19 @@ export function QueueBoardClient() {
                             key: 'confirm',
                             hidden: col.key !== 'pending',
                             icon: <TaskAltRoundedIcon fontSize="small" />,
-                            fallbackLabel: r.status === 'pending_approval' ? 'อนุมัติ' : 'ยืนยัน',
+                            fallbackLabel: tb(r.status === 'pending_approval' ? 'next_approve' : 'next_confirm'),
                             color: 'success',
                             // Approving never marks the money paid — warn while an invoice / slip is open.
                             confirm: r.status === 'pending_approval' && approvalPaymentWarning(r.payment_status, r.payment_amount)
                               ? {
                                   tone: 'warning',
-                                  title: 'อนุมัติคิวที่ยังไม่ได้ยืนยันการชำระเงิน?',
+                                  title: tb('approve_unpaid_title'),
                                   description: approvalPaymentWarning(r.payment_status, r.payment_amount) === 'slip_pending'
-                                    ? `มีสลิปรอตรวจ (ยอด ${Number(r.payment_amount ?? 0).toLocaleString('th-TH')} บาท) — อนุมัติคิวไม่ได้อนุมัติสลิป ให้ตรวจสลิปที่หน้า "ตรวจสอบการชำระเงิน" ด้วย`
-                                    : `ลูกค้ายังไม่ได้ชำระ ${Number(r.payment_amount ?? 0).toLocaleString('th-TH')} บาทผ่านระบบ — อนุมัติเมื่อเก็บเงินหน้าร้านแล้ว`,
+                                    ? tb('approve_unpaid_slip', undefined, { amount: formatNumber(Number(r.payment_amount ?? 0)) })
+                                    : tb('approve_unpaid_open', undefined, { amount: formatNumber(Number(r.payment_amount ?? 0)) }),
                                   context: { primary: r.queue_number, secondary: customerLabel(r.customers) },
-                                  confirmLabel: 'อนุมัติคิว',
-                                  cancelLabel: 'ยังไม่อนุมัติ',
+                                  confirmLabel: tb('approve_unpaid_confirm'),
+                                  cancelLabel: tb('approve_unpaid_cancel'),
                                 }
                               : undefined,
                             onClick: () => void setStatus(r, 'confirmed'),
@@ -288,7 +294,7 @@ export function QueueBoardClient() {
                             hidden: col.key !== 'confirmed',
                             icon: <HourglassBottomRoundedIcon fontSize="small" />,
                             labelKey: 'status.waiting',
-                            fallbackLabel: 'รอเรียก',
+                            fallbackLabel: tb('next_wait'),
                             color: 'warning',
                             onClick: () => void setStatus(r, 'waiting'),
                           },
@@ -297,7 +303,7 @@ export function QueueBoardClient() {
                             hidden: !(col.key === 'confirmed' || col.key === 'waiting'),
                             icon: <CampaignRoundedIcon fontSize="small" />,
                             labelKey: 'status.called',
-                            fallbackLabel: 'เรียกคิว',
+                            fallbackLabel: tb('next_call'),
                             color: 'info',
                             onClick: () => void setStatus(r, 'called'),
                           },
@@ -305,7 +311,7 @@ export function QueueBoardClient() {
                             key: 'recall',
                             hidden: col.key !== 'called',
                             icon: <NotificationsActiveRoundedIcon fontSize="small" />,
-                            fallbackLabel: 'เรียกซ้ำ',
+                            fallbackLabel: tb('next_recall'),
                             color: 'warning',
                             onClick: () => void setStatus(r, 'called'),
                           },
@@ -314,7 +320,7 @@ export function QueueBoardClient() {
                             hidden: !(col.key === 'waiting' || col.key === 'called'),
                             icon: <PlayCircleRoundedIcon fontSize="small" />,
                             labelKey: 'status.serving',
-                            fallbackLabel: 'เริ่มบริการ',
+                            fallbackLabel: tb('next_serve'),
                             color: 'info',
                             onClick: () => void setStatus(r, 'serving'),
                           },
@@ -323,7 +329,7 @@ export function QueueBoardClient() {
                             hidden: col.key !== 'serving',
                             icon: <DoneAllRoundedIcon fontSize="small" />,
                             labelKey: 'bookings.complete',
-                            fallbackLabel: 'เสร็จสิ้น',
+                            fallbackLabel: tb('next_done'),
                             color: 'success',
                             onClick: () => void setStatus(r, 'completed'),
                           },
@@ -332,7 +338,7 @@ export function QueueBoardClient() {
                     </div>
                   </article>
                 ))}
-                {items.length === 0 ? <p className="text-xs text-slate-400">{loading ? '…' : 'ไม่มีคิว'}</p> : null}
+                {items.length === 0 ? <p className="text-xs text-slate-400">{loading ? '…' : tb('qb_empty')}</p> : null}
               </div>
             </section>
           );

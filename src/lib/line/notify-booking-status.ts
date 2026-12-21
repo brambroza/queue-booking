@@ -1,8 +1,9 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
-import { bookingApprovedFlex, bookingCalledFlex } from '@/lib/line/messages';
+import { bookingApprovedFlex, bookingCalledFlex, cardDateLabel } from '@/lib/line/messages';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
+import type { Lang } from '@/lib/i18n/types';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { resourceTypeLabel } from '@/lib/booking/resource-types';
 
 /**
@@ -17,6 +18,8 @@ export type BookingStatusNotifyArgs = {
   kind: BookingStatusNoticeKind;
   /** How many times this booking has been called including this one (`called` only). */
   callCount?: number;
+  /** Language of the card; when omitted it is the language stored for the customer (`line_users.language`). */
+  lang?: Lang;
 };
 
 export type BookingStatusNotifyResult = {
@@ -85,6 +88,9 @@ export async function safeNotifyBookingStatus(args: BookingStatusNotifyArgs, dep
     const token = (shop as { line_channel_access_token?: string | null } | null)?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!token) return { sent: false, reason: 'no_token' };
 
+    // Card language = what this customer reads in LIFF (Thai when nothing is stored).
+    const lang: Lang = args.lang ?? (await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: externalLineId }));
+
     const shopRow = shop as { name?: string | null; shop_key?: string | null; liff_id?: string | null; liff_id_login_shop?: string | null } | null;
     const shopName = shopRow?.name ?? 'Queue Booking';
     // "ดูคิวของฉัน" must open the LIFF account tab, not the booking form.
@@ -102,8 +108,9 @@ export async function safeNotifyBookingStatus(args: BookingStatusNotifyArgs, dep
       branch: one(booking.branches)?.branch_name ?? '-',
       service: one(booking.services)?.service_name ?? '-',
       assignedTo: booking.resource_name ?? null,
-      assignedLabel: booking.resource_name ? resourceTypeLabel((resource as { resource_type?: string | null } | null)?.resource_type ?? null) : null,
+      assignedLabel: booking.resource_name ? resourceTypeLabel((resource as { resource_type?: string | null } | null)?.resource_type ?? null, lang) : null,
       liffUrl,
+      lang,
     };
 
     const message =
@@ -111,7 +118,7 @@ export async function safeNotifyBookingStatus(args: BookingStatusNotifyArgs, dep
         ? bookingCalledFlex({ ...common, callCount: Math.max(1, args.callCount ?? 1) })
         : bookingApprovedFlex({
             ...common,
-            date: formatThaiDateLabel(booking.booking_date),
+            date: cardDateLabel(booking.booking_date, lang),
             time: String(booking.start_time).slice(0, 5),
             bookingId: args.bookingId,
           });

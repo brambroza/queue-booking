@@ -6,9 +6,11 @@ import NotificationsIcon from '@mui/icons-material/Notifications';
 import type { NotificationItem as TNotificationItem } from '@/types/notification';
 import { NotificationDropdown } from '@/components/notifications/NotificationDropdown';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export function NotificationBell() {
   const { push } = useToast();
+  const { t: tb } = useTranslation('portalBookings');
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<TNotificationItem[]>([]);
@@ -61,25 +63,25 @@ export function NotificationBell() {
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
-        push(json.error ?? 'อัปเดตการแจ้งเตือนไม่สำเร็จ', 'error');
+        push(json.error ?? tb('nt_update_failed'), 'error');
         return;
       }
       if (successMessage) push(successMessage);
       await load();
     } catch (e) {
       console.error('[notification_action_failed]', body.action, e);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(tb('network_error'), 'error');
     }
   }
 
   const markRead = (id: string) => patchAction({ action: 'mark_read', id });
-  const archive = (id: string) => patchAction({ action: 'archive', id }, 'เก็บการแจ้งเตือนแล้ว');
-  const markAllRead = () => patchAction({ action: 'mark_all_read' }, 'อ่านทั้งหมดแล้ว');
+  const archive = (id: string) => patchAction({ action: 'archive', id }, tb('nt_archived'));
+  const markAllRead = () => patchAction({ action: 'mark_all_read' }, tb('nt_all_read'));
 
   return (
     <>
-      <Tooltip title="Notifications">
-        <IconButton aria-label="notifications" onClick={(e) => setAnchorEl(e.currentTarget)}>
+      <Tooltip title={tb('nt_title')}>
+        <IconButton aria-label={tb('nt_title')} onClick={(e) => setAnchorEl(e.currentTarget)}>
           <Badge color="error" badgeContent={unread > 99 ? '99+' : unread}>
             <NotificationsIcon />
           </Badge>

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -34,6 +36,7 @@ type ShopRow = {
  * TV route so what staff see in the portal is what the TV shows.
  */
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, profile, branchScope } = await requireAuthContext({
       roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'],
@@ -90,7 +93,7 @@ export async function GET(req: Request) {
         signage = buildSignageData({ rows: feed.rows, config: loaded.config, date, shop: shopInfo, branch, resources: feed.resources });
       } catch (e) {
         // The preview stays usable; the designer shows why the TV cannot load.
-        sheetError = e instanceof Error ? e.message : 'อ่าน Google Sheet ไม่สำเร็จ';
+        sheetError = e instanceof Error ? e.message : staffText(lang, 'sheet_read_failed');
         signage = buildSignageData({ rows: [], config: loaded.config, date, shop: shopInfo, branch, resources: [] });
       }
     } else {

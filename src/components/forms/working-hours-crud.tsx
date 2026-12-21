@@ -9,6 +9,7 @@ import TimerRoundedIcon from '@mui/icons-material/TimerRounded';
 import { MobileCardList } from '@/components/ui/responsive-table';
 import { MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
@@ -42,7 +43,6 @@ type Draft = {
   active: boolean;
 };
 
-const WEEKDAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
 
 const EMPTY_DRAFT: Draft = {
   branch_id: '',
@@ -69,6 +69,7 @@ const EMPTY_DRAFT: Draft = {
  * @param props.onChange Called with the new value; '' when cleared.
  */
 function ClearableTimeInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const { t: tr } = useTranslation('portalCatalog');
   return (
     <div className="flex items-center gap-2">
       <input className="input min-w-0 flex-1" type="time" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -76,10 +77,10 @@ function ClearableTimeInput({ label, value, onChange }: { label: string; value: 
         <button
           type="button"
           className="btn-outline min-h-[44px] shrink-0 sm:min-h-0"
-          aria-label={`ล้าง${label}`}
+          aria-label={tr('wh_clear_field', undefined, { label })}
           onClick={() => onChange('')}
         >
-          ล้าง
+          {tr('clear')}
         </button>
       ) : null}
     </div>
@@ -87,6 +88,9 @@ function ClearableTimeInput({ label, value, onChange }: { label: string; value: 
 }
 
 export function WorkingHoursCrud() {
+  const { t: tr } = useTranslation('portalCatalog');
+  /** Weekday names indexed by `weekday` (0 = Sunday). */
+  const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6].map((d) => tr(`wdl_${d}`));
   const { push } = useToast();
   const confirm = useConfirm();
   const [rows, setRows] = useState<WorkingHour[]>([]);
@@ -105,8 +109,8 @@ export function WorkingHoursCrud() {
   async function load() {
     const [hrsRes, brRes] = await Promise.all([fetch('/api/working-hours', { cache: 'no-store' }), fetch('/api/branches', { cache: 'no-store' })]);
     const [hrs, br] = await Promise.all([hrsRes.json(), brRes.json()]);
-    if (!hrsRes.ok) return push(hrs.error ?? 'โหลดเวลาทำการไม่สำเร็จ', 'error');
-    if (!brRes.ok) return push(br.error ?? 'โหลดสาขาไม่สำเร็จ', 'error');
+    if (!hrsRes.ok) return push(hrs.error ?? tr('wh_load_failed'), 'error');
+    if (!brRes.ok) return push(br.error ?? tr('wh_branches_load_failed'), 'error');
     setRows((hrs.data ?? []) as WorkingHour[]);
     setBranches((br.data ?? []) as Branch[]);
   }
@@ -166,15 +170,15 @@ export function WorkingHoursCrud() {
       }).catch(() => null);
       if (!res) {
         setSaving(false);
-        push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+        push(tr('network_error'), 'error');
         return;
       }
       const json = await res.json().catch(() => ({}));
       setSaving(false);
-      if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
-      push('แก้ไขเวลาทำการแล้ว');
+      if (!res.ok) return push(json.error ?? tr('save_failed'), 'error');
+      push(tr('wh_updated'));
     } else {
-      if (selectedWeekdays.length === 0) return push('กรุณาเลือกอย่างน้อย 1 วัน', 'error');
+      if (selectedWeekdays.length === 0) return push(tr('wh_pick_day'), 'error');
 
       setSaving(true);
       const results = await Promise.all(
@@ -184,7 +188,7 @@ export function WorkingHoursCrud() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ weekday, ...basePayload }),
           }).catch(() => null);
-          if (!res) return { weekday, ok: false, error: 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง' };
+          if (!res) return { weekday, ok: false, error: tr('network_error') };
           const json = await res.json().catch(() => ({}));
           return { weekday, ok: res.ok, error: json.error as string | undefined };
         })
@@ -193,12 +197,12 @@ export function WorkingHoursCrud() {
 
       const failed = results.filter((r) => !r.ok);
       if (failed.length === results.length) {
-        return push(failed[0]?.error ?? 'บันทึกไม่สำเร็จ', 'error');
+        return push(failed[0]?.error ?? tr('save_failed'), 'error');
       }
       if (failed.length > 0) {
-        push(`บันทึกได้ ${results.length - failed.length} วัน • ไม่สำเร็จ ${failed.length} วัน`, 'error');
+        push(tr('wh_partial', undefined, { ok: results.length - failed.length, failed: failed.length }), 'error');
       } else {
-        push(`เพิ่มเวลาทำการ ${results.length} วันแล้ว`);
+        push(tr('wh_created', undefined, { n: results.length }));
       }
     }
 
@@ -210,20 +214,20 @@ export function WorkingHoursCrud() {
   async function onDelete(row: WorkingHour) {
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบเวลาทำการนี้?',
-      description: 'ลูกค้าจะจองคิวในช่วงเวลานี้ไม่ได้อีก คิวที่จองไว้แล้วยังอยู่',
+      title: tr('wh_delete_title'),
+      description: tr('wh_delete_desc'),
       context: {
         primary: `${WEEKDAYS[row.weekday] ?? row.weekday} · ${row.open_time.slice(0, 5)}–${row.close_time.slice(0, 5)}`,
         secondary: row.branches?.branch_name ?? undefined,
         avatar: (WEEKDAYS[row.weekday] ?? '').slice(0, 2),
       },
-      confirmLabel: 'ลบเวลาทำการ',
+      confirmLabel: tr('wh_delete_confirm'),
     });
     if (!ok) return;
     const res = await fetch(`/api/working-hours?id=${row.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ลบเวลาทำการแล้ว');
+    if (!res.ok) return push(json.error ?? tr('delete_failed'), 'error');
+    push(tr('wh_deleted'));
     void load();
   }
 
@@ -232,21 +236,21 @@ export function WorkingHoursCrud() {
       {/* Phones: title row then a full-width 44px button. sm+: title left, button right (unchanged). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-slate-700">จัดการวันทำงาน</h3>
-          <p className="text-xs text-slate-500 sm:hidden">{rows.length} รายการ</p>
+          <h3 className="text-sm font-semibold text-slate-700">{tr('wh_heading')}</h3>
+          <p className="text-xs text-slate-500 sm:hidden">{tr('crud_count', undefined, { n: rows.length })}</p>
         </div>
         <button className="btn-primary inline-flex min-h-[44px] items-center gap-1.5 sm:min-h-0" onClick={openCreate}>
           <AddRoundedIcon fontSize="small" />
-          เพิ่มวันทำงาน
+          {tr('wh_add')}
         </button>
       </div>
 
       <div className="card p-4">
         {rows.length === 0 ? (
           <EmptyState
-            title="ยังไม่ได้ตั้งเวลาทำการ"
-            description="ถ้าไม่มีเวลาทำการ ระบบจะถือว่าร้านปิดทุกวัน และลูกค้าจะจองคิวไม่ได้เลย"
-            actionLabel="ตั้งเวลาทำการ"
+            title={tr('wh_empty_title')}
+            description={tr('wh_empty_desc')}
+            actionLabel={tr('wh_empty_action')}
             onAction={openCreate}
             icon="🕘"
           />
@@ -261,11 +265,11 @@ export function WorkingHoursCrud() {
               <MobileRecordCard
                 title={WEEKDAYS[r.weekday] ?? String(r.weekday)}
                 subtitle={r.branches?.branch_name ?? undefined}
-                status={{ active: r.active, inactiveLabel: 'ปิด' }}
+                status={{ active: r.active, inactiveLabel: tr('wh_closed') }}
                 stats={[
-                  { icon: <AccessTimeRoundedIcon />, value: `${String(r.open_time).slice(0, 5)}–${String(r.close_time).slice(0, 5)}`, label: 'เปิด-ปิด' },
-                  { icon: <LocalCafeRoundedIcon />, value: r.break_start ? `${String(r.break_start).slice(0, 5)}–${String(r.break_end ?? '').slice(0, 5)}` : '-', label: 'พัก' },
-                  { icon: <TimerRoundedIcon />, value: `${r.slot_interval_minutes} นาที`, label: 'ต่อ slot' },
+                  { icon: <AccessTimeRoundedIcon />, value: `${String(r.open_time).slice(0, 5)}–${String(r.close_time).slice(0, 5)}`, label: tr('wh_open_close') },
+                  { icon: <LocalCafeRoundedIcon />, value: r.break_start ? `${String(r.break_start).slice(0, 5)}–${String(r.break_end ?? '').slice(0, 5)}` : '-', label: tr('wh_break') },
+                  { icon: <TimerRoundedIcon />, value: tr('svc_minutes', undefined, { n: r.slot_interval_minutes }), label: tr('wh_per_slot') },
                 ]}
                 onEdit={() => openEdit(r)}
                 onDelete={() => void onDelete(r)}
@@ -277,13 +281,13 @@ export function WorkingHoursCrud() {
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr>
-                <th className="px-2 py-2 text-left">สาขา</th>
-                <th className="px-2 py-2 text-left">วัน</th>
-                <th className="px-2 py-2 text-left">เวลาเปิด-ปิด</th>
-                <th className="px-2 py-2 text-left">พัก</th>
+                <th className="px-2 py-2 text-left">{tr('branch')}</th>
+                <th className="px-2 py-2 text-left">{tr('day')}</th>
+                <th className="px-2 py-2 text-left">{tr('wh_col_hours')}</th>
+                <th className="px-2 py-2 text-left">{tr('wh_break')}</th>
                 <th className="px-2 py-2 text-left">Slot</th>
-                <th className="px-2 py-2 text-left">สถานะ</th>
-                <th className="px-2 py-2 text-right">จัดการ</th>
+                <th className="px-2 py-2 text-left">{tr('status')}</th>
+                <th className="px-2 py-2 text-right">{tr('manage')}</th>
               </tr>
             </thead>
             <tbody>
@@ -293,8 +297,8 @@ export function WorkingHoursCrud() {
                   <td className="px-2 py-2">{WEEKDAYS[r.weekday] ?? r.weekday}</td>
                   <td className="px-2 py-2">{String(r.open_time).slice(0, 5)} - {String(r.close_time).slice(0, 5)}</td>
                   <td className="px-2 py-2">{r.break_start ? `${String(r.break_start).slice(0, 5)} - ${String(r.break_end ?? '').slice(0, 5)}` : '-'}</td>
-                  <td className="px-2 py-2">{r.slot_interval_minutes} นาที</td>
-                  <td className="px-2 py-2">{r.active ? 'เปิดใช้งาน' : 'ปิด'}</td>
+                  <td className="px-2 py-2">{tr('svc_minutes', undefined, { n: r.slot_interval_minutes })}</td>
+                  <td className="px-2 py-2">{r.active ? tr('active') : tr('wh_closed')}</td>
                   <td className="px-2 py-2 text-right">
                     <ActionIconGroup
                       actions={[
@@ -326,22 +330,22 @@ export function WorkingHoursCrud() {
           <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">{draft.id ? 'แก้ไขวันทำงาน' : 'เพิ่มวันทำงาน'}</h4>
-              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>ปิด</button>
+              <h4 className="text-lg font-semibold">{draft.id ? tr('wh_edit') : tr('wh_add')}</h4>
+              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>{tr('close')}</button>
             </div>
 
             <form onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">สาขา</label>
+                <label className="text-xs font-medium text-slate-600">{tr('branch')}</label>
                 <select className="input" value={draft.branch_id} onChange={(e) => setDraft((p) => ({ ...p, branch_id: e.target.value }))} required>
-                  <option value="">เลือกสาขา</option>
+                  <option value="">{tr('pick_branch')}</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
                 </select>
               </div>
 
               {draft.id ? (
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-600">วันในสัปดาห์</label>
+                  <label className="text-xs font-medium text-slate-600">{tr('wh_weekday')}</label>
                   <select className="input" value={draft.weekday} onChange={(e) => setDraft((p) => ({ ...p, weekday: e.target.value }))} required>
                     {WEEKDAYS.map((name, idx) => <option key={name} value={idx}>{name}</option>)}
                   </select>
@@ -349,15 +353,15 @@ export function WorkingHoursCrud() {
               ) : (
                 <div className="space-y-2 sm:col-span-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-xs font-medium text-slate-600">วันในสัปดาห์</label>
+                    <label className="text-xs font-medium text-slate-600">{tr('wh_weekday')}</label>
                     <button type="button" className="text-xs font-medium text-emerald-700 underline" onClick={() => setSelectedWeekdays([0, 1, 2, 3, 4, 5, 6])}>
-                      ทุกวัน
+                      {tr('every_day')}
                     </button>
                     <button type="button" className="text-xs font-medium text-emerald-700 underline" onClick={() => setSelectedWeekdays([1, 2, 3, 4, 5])}>
-                      จันทร์-ศุกร์
+                      {tr('wh_mon_fri')}
                     </button>
                     <button type="button" className="text-xs font-medium text-emerald-700 underline" onClick={() => setSelectedWeekdays([0, 6])}>
-                      เสาร์-อาทิตย์
+                      {tr('wh_sat_sun')}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -378,44 +382,44 @@ export function WorkingHoursCrud() {
                     })}
                   </div>
                   <p className="text-xs text-slate-500">
-                    เลือกได้หลายวัน ระบบจะสร้างเวลาทำการให้ทุกวันที่เลือกด้วยค่าเดียวกัน
+                    {tr('wh_multi_hint')}
                   </p>
                 </div>
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">เวลาเปิด</label>
+                <label className="text-xs font-medium text-slate-600">{tr('open_time')}</label>
                 <input className="input" type="time" value={draft.open_time} onChange={(e) => setDraft((p) => ({ ...p, open_time: e.target.value }))} required />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">เวลาปิด</label>
+                <label className="text-xs font-medium text-slate-600">{tr('close_time')}</label>
                 <input className="input" type="time" value={draft.close_time} onChange={(e) => setDraft((p) => ({ ...p, close_time: e.target.value }))} required />
-                <p className="text-xs text-slate-500">ปิดเที่ยงคืนใส่ 00:00 (นับเป็นสิ้นวันนั้น)</p>
+                <p className="text-xs text-slate-500">{tr('wh_midnight_hint')}</p>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">พักเริ่ม</label>
-                <ClearableTimeInput label="พักเริ่ม" value={draft.break_start} onChange={(v) => setDraft((p) => ({ ...p, break_start: v }))} />
+                <label className="text-xs font-medium text-slate-600">{tr('wh_break_start')}</label>
+                <ClearableTimeInput label={tr('wh_break_start')} value={draft.break_start} onChange={(v) => setDraft((p) => ({ ...p, break_start: v }))} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">พักสิ้นสุด</label>
-                <ClearableTimeInput label="พักสิ้นสุด" value={draft.break_end} onChange={(v) => setDraft((p) => ({ ...p, break_end: v }))} />
+                <label className="text-xs font-medium text-slate-600">{tr('wh_break_end')}</label>
+                <ClearableTimeInput label={tr('wh_break_end')} value={draft.break_end} onChange={(v) => setDraft((p) => ({ ...p, break_end: v }))} />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">ช่วงเวลาต่อสล็อต (นาที)</label>
+                <label className="text-xs font-medium text-slate-600">{tr('wh_slot_interval')}</label>
                 <input className="input" type="number" min={5} max={180} value={draft.slot_interval_minutes} onChange={(e) => setDraft((p) => ({ ...p, slot_interval_minutes: e.target.value }))} required />
               </div>
               <p className="text-xs text-slate-500 sm:col-span-2">
-                จำนวนคิวที่รับได้ต่อรอบ ตั้งค่าที่หน้า <a className="font-medium text-emerald-700 underline" href="/portal/services">บริการ</a> ของแต่ละบริการ
+                {tr('wh_capacity_note_before')} <a className="font-medium text-emerald-700 underline" href="/portal/services">{tr('service')}</a> {tr('wh_capacity_note_after')}
               </p>
 
               <label className="text-sm flex items-center gap-2 sm:col-span-2">
                 <input type="checkbox" checked={draft.active} onChange={(e) => setDraft((p) => ({ ...p, active: e.target.checked }))} />
-                เปิดใช้งาน
+                {tr('active')}
               </label>
 
               <div className="sm:col-span-2 flex gap-2 pt-2">
-                <button className="btn-primary" disabled={saving}>{saving ? 'กำลังบันทึก...' : 'บันทึก'}</button>
-                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>ยกเลิก</button>
+                <button className="btn-primary" disabled={saving}>{saving ? tr('saving') : tr('save')}</button>
+                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>{tr('cancel')}</button>
               </div>
             </form>
           </aside>

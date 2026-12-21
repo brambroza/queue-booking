@@ -1,5 +1,7 @@
 'use client';
 
+import { useTranslation } from '@/lib/i18n/useTranslation';
+
 type Props = {
   page: number;
   rowsPerPage: number;
@@ -9,6 +11,7 @@ type Props = {
   onRowsPerPageChange: (rows: number) => void;
 };
 
+/** Page size select + previous / next buttons under a table. */
 export function TablePaginationControls({
   page,
   rowsPerPage,
@@ -17,13 +20,14 @@ export function TablePaginationControls({
   onPageChange,
   onRowsPerPageChange,
 }: Props) {
+  const { t } = useTranslation('portalShell');
   const totalPages = Math.max(1, Math.ceil(total / rowsPerPage));
   const from = total === 0 ? 0 : (page - 1) * rowsPerPage + 1;
   const to = Math.min(total, page * rowsPerPage);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 py-3 text-sm">
-      <p className="text-slate-500">แสดง {from}-{to} จาก {total} รายการ</p>
+      <p className="text-slate-500">{t('pagination_range', undefined, { from, to, total })}</p>
       <div className="flex items-center gap-2">
         <label className="text-slate-500">Rows</label>
         <select

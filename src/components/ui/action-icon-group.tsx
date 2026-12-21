@@ -71,11 +71,11 @@ export function ActionIconGroup({ actions }: { actions: ActionItem[] }) {
 
       {secondary.length > 0 ? (
         <>
-          <Tooltip title={t('common.more_actions', 'More actions')}>
+          <Tooltip title={t('portalShell.more_actions', 'More actions')}>
             <span>
               <IconButton
                 size="small"
-                aria-label={t('common.more_actions', 'More actions')}
+                aria-label={t('portalShell.more_actions', 'More actions')}
                 onClick={(e) => setAnchorEl(e.currentTarget)}
               >
                 <MoreVertIcon fontSize="small" />

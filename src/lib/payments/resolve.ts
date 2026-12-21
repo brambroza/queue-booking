@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin';
+import type { Lang } from '@/lib/i18n/types';
 import { deeplinkPaymentFlex, qrPaymentFlex, transferPaymentFlex } from '@/lib/line/messages-payment';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
 import type { BankCode, PaymentMethod } from '@/types/db';
@@ -102,6 +103,8 @@ export async function resolvePaymentForBooking(opts: {
   platformType?: OmisePlatformType | null;
   /** Bank transfer only: keep this deadline (re-issue after a partial cancel) instead of a new window. */
   keepExpiresAt?: string | null;
+  /** Language of the payment card (`flex`); Thai when omitted. `dateLabel` must already be in it. */
+  lang?: Lang;
 }): Promise<PaymentSetupResult | null> {
   if (!(opts.amountTHB > 0)) return null;
 
@@ -136,6 +139,7 @@ export async function resolvePaymentForBooking(opts: {
     branch: opts.branchName,
     date: opts.dateLabel,
     time: opts.timeLabel,
+    lang: opts.lang ?? 'th',
   };
 
   if (method === 'bank_deeplink') {

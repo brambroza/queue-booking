@@ -51,12 +51,15 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { formatDateDMY, getTodayISOInBangkok } from '@/lib/utils/date-format';
+import { formatTime } from '@/lib/i18n/format';
 import type { PaymentStatus } from '@/types/db';
 import {
   CANCELLABLE,
   MOVABLE,
   NEXT_STATUSES,
   PAYMENT_META,
+  nextStatusLabel,
+  paymentStatusLabel,
   RESTORABLE,
   changeAckState,
   customerName,
@@ -91,7 +94,7 @@ const NEXT_COLOR: Record<NextStatusKind, 'primary' | 'warning' | 'info' | 'succe
 
 /** `HH:MM` in Bangkok time from an ISO timestamp, for the check-in / called chips. */
 function hhmmFromIso(iso: string): string {
-  return new Date(iso).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
+  return formatTime(iso);
 }
 
 /**
@@ -100,6 +103,7 @@ function hhmmFromIso(iso: string): string {
  */
 export function ArrivalChip({ booking }: { booking: Pick<BookingRow, 'status' | 'checked_in_at' | 'called_at' | 'call_count'> }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const chipSx = { height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 11 } };
   if (booking.status === 'called' && booking.called_at) {
     const n = Number(booking.call_count ?? 1);
@@ -131,8 +135,9 @@ export function ArrivalChip({ booking }: { booking: Pick<BookingRow, 'status' | 
 
 /** Outlined chip for the payment state, colour shared with the status palette. */
 export function PaymentChip({ status }: { status: PaymentStatus | string | null | undefined }) {
-  const meta = PAYMENT_META[(status ?? 'unpaid') as PaymentStatus] ?? { label: String(status ?? '-'), palette: 'default' as const };
-  return <Chip size="small" variant="outlined" label={meta.label} color={meta.palette} />;
+  const { lang } = useTranslation('portalBookings');
+  const meta = PAYMENT_META[(status ?? 'unpaid') as PaymentStatus] ?? { palette: 'default' as const };
+  return <Chip size="small" variant="outlined" label={paymentStatusLabel(status, lang)} color={meta.palette} />;
 }
 
 /**
@@ -141,6 +146,7 @@ export function PaymentChip({ status }: { status: PaymentStatus | string | null 
  */
 export function AckChip({ state }: { state: ChangeAckState }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   if (state === 'none') return null;
   return state === 'pending' ? (
     <Chip size="small" variant="outlined" color="warning" icon={<MarkChatUnreadRoundedIcon />} label={t('ack_pending', 'รอลูกค้ารับทราบ')} sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 11 } }} />
@@ -173,6 +179,7 @@ function BookingMobileCard({
   onEdit: (b: BookingRow) => void;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const confirm = useConfirm();
   const [menuEl, setMenuEl] = useState<HTMLElement | null>(null);
 
@@ -196,7 +203,7 @@ function BookingMobileCard({
         primary: [customerName(b), b.services?.service_name].filter(Boolean).join(' · '),
         secondary: [formatDateDMY(b.booking_date), hhmm(b.start_time), b.resource_name].filter(Boolean).join(' · '),
       },
-      confirmLabel: t('cancel_yes_short', 'ยกเลิกคิว'),
+      confirmLabel: tb('cancel_yes_short', 'ยกเลิกคิว'),
       cancelLabel: t('cancel_no', 'ไม่ยกเลิก'),
     });
     if (ok) onStatus(b, 'cancelled');
@@ -242,8 +249,8 @@ function BookingMobileCard({
       }
       note={b.note ? `${t('note', 'หมายเหตุ')}: ${b.note}` : undefined}
       stats={[
-        { icon: <EventRoundedIcon />, value: formatDateDMY(b.booking_date), label: t('col_date', 'วันที่') },
-        { icon: <AccessTimeRoundedIcon />, value: timeRange, label: t('col_time', 'เวลา') },
+        { icon: <EventRoundedIcon />, value: formatDateDMY(b.booking_date), label: tb('col_date', 'วันที่') },
+        { icon: <AccessTimeRoundedIcon />, value: timeRange, label: tb('col_time', 'เวลา') },
         { icon: <MeetingRoomRoundedIcon />, value: b.resource_name ?? t('unassigned', 'ยังไม่ระบุ'), label: resourceLabel },
       ]}
       footer={
@@ -262,13 +269,13 @@ function BookingMobileCard({
           ) : null}
           {primary ? <Box sx={{ width: '1px', bgcolor: 'divider' }} /> : null}
           <Button fullWidth color="inherit" startIcon={<EditRoundedIcon />} disabled={busy} onClick={() => onEdit(b)} sx={footerButtonSx}>
-            {t('edit_short', 'รายละเอียด')}
+            {tb('edit_short', 'รายละเอียด')}
           </Button>
           {hasMenu ? (
             <>
               <Box sx={{ width: '1px', bgcolor: 'divider' }} />
               <IconButton
-                aria-label={t('more_actions', 'เพิ่มเติม')}
+                aria-label={tb('more_actions', 'เพิ่มเติม')}
                 disabled={busy}
                 onClick={(e) => setMenuEl(e.currentTarget)}
                 sx={{ width: 52, minHeight: 44, borderRadius: 0, flexShrink: 0 }}
@@ -285,13 +292,13 @@ function BookingMobileCard({
                 {secondary.map((o) => (
                   <MenuItem key={o.status} onClick={() => { setMenuEl(null); onStatus(b, o.status); }}>
                     <ListItemIcon>{NEXT_ICON[o.kind]}</ListItemIcon>
-                    <ListItemText>{o.label}</ListItemText>
+                    <ListItemText>{nextStatusLabel(o, lang)}</ListItemText>
                   </MenuItem>
                 ))}
                 {canRestore ? (
                   <MenuItem onClick={() => { setMenuEl(null); onRestore?.(b); }} sx={{ color: 'success.main' }}>
                     <ListItemIcon sx={{ color: 'inherit' }}><RestoreRoundedIcon fontSize="small" /></ListItemIcon>
-                    <ListItemText>{t('restore_confirm', 'กู้คิวกลับ')}</ListItemText>
+                    <ListItemText>{tb('restore_confirm', 'กู้คิวกลับ')}</ListItemText>
                   </MenuItem>
                 ) : null}
                 {canCancel ? (
@@ -355,6 +362,7 @@ export function BookingsTable({
   onCreate: () => void;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const today = getTodayISOInBangkok();
 
   const sortHeader = (key: BookingSortKey, label: string) => (
@@ -486,7 +494,7 @@ export function BookingsTable({
                               key: 'restore',
                               hidden: !onRestore || !RESTORABLE.has(b.status) || b.booking_date < today,
                               icon: <RestoreRoundedIcon fontSize="small" />,
-                              fallbackLabel: t('restore_confirm', 'กู้คิวกลับ'),
+                              fallbackLabel: tb('restore_confirm', 'กู้คิวกลับ'),
                               color: 'success',
                               disabled: busy,
                               onClick: () => onRestore?.(b),
@@ -510,7 +518,7 @@ export function BookingsTable({
                             ...secondary.map((o) => ({
                               key: o.status,
                               icon: NEXT_ICON[o.kind],
-                              fallbackLabel: o.label,
+                              fallbackLabel: nextStatusLabel(o, lang),
                               disabled: busy,
                               onClick: () => onStatus(b, o.status),
                             })),
@@ -531,7 +539,7 @@ export function BookingsTable({
                                   primary: [customerName(b), b.services?.service_name].filter(Boolean).join(' · '),
                                   secondary: [formatDateDMY(b.booking_date), hhmm(b.start_time), b.resource_name].filter(Boolean).join(' · '),
                                 },
-                                confirmLabel: t('cancel_yes_short', 'ยกเลิกคิว'),
+                                confirmLabel: tb('cancel_yes_short', 'ยกเลิกคิว'),
                                 cancelLabel: t('cancel_no', 'ไม่ยกเลิก'),
                               },
                               onClick: () => onStatus(b, 'cancelled'),

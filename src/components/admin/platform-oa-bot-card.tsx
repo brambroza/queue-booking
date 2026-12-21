@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { formatDateTime } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import type { Lang } from '@/lib/i18n/types';
 
 /**
  * super_admin card on /portal/shop-subscriptions for the self-service bot of
@@ -45,27 +48,34 @@ type Stats = {
 
 const TONE = { ok: '#059669', warn: '#d97706' } as const;
 
-const INTENT_LABEL: Record<string, string> = {
-  pricing: 'ราคา',
-  pricing_plan_detail: 'รายละเอียดแพ็กเกจ',
-  trial: 'ทดลองใช้',
-  trial_demo: 'ลองเล่น demo',
-  line_setup: 'วิธีเชื่อม LINE',
-  line_setup_step: 'ขั้นตอนเชื่อม LINE',
-  line_setup_check: 'ตรวจร้าน',
-  human: 'ติดต่อเจ้าหน้าที่',
-  human_cancel: 'กลับไปคุยกับบอท',
-  secret_warning: 'ส่งรหัสลับในแชท',
-  menu: 'เมนู / ทักทาย',
-  unknown: 'ตอบไม่ได้',
+/** Dictionary key of each bot intent in the stats line. */
+const INTENT_KEY: Record<string, string> = {
+  pricing: 'bot.intent_pricing',
+  pricing_plan_detail: 'bot.intent_pricing_plan_detail',
+  trial: 'bot.intent_trial',
+  trial_demo: 'bot.intent_trial_demo',
+  line_setup: 'bot.intent_line_setup',
+  line_setup_step: 'bot.intent_line_setup_step',
+  line_setup_check: 'bot.intent_line_setup_check',
+  human: 'bot.intent_human',
+  human_cancel: 'bot.intent_human_cancel',
+  secret_warning: 'bot.intent_secret_warning',
+  menu: 'bot.intent_menu',
+  unknown: 'bot.intent_unknown',
 };
 
-/** "2 พ.ย. 14:05" in Bangkok time. */
-function formatTime(iso: string | null): string {
+/**
+ * "2 พ.ย. 14:05" in Bangkok time (Thai), or the short English date + time.
+ * @param iso Timestamp, or null.
+ * @param lang Display language.
+ */
+function formatTime(iso: string | null, lang: Lang): string {
   if (!iso) return '-';
+  if (lang !== 'th') return formatDateTime(iso, lang, 'short');
   return new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+/** GET a `{ data }` answer; null on any failure. */
 async function getJson<T>(url: string): Promise<T | null> {
   try {
     const res = await fetch(url, { cache: 'no-store' });
@@ -76,9 +86,11 @@ async function getJson<T>(url: string): Promise<T | null> {
   }
 }
 
+/** Bot of the platform OA: rich menu, people waiting for staff, 30-day stats. */
 export function PlatformOaBotCard() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalAdmin');
   const [menu, setMenu] = useState<RichMenuState | null>(null);
   const [handoffs, setHandoffs] = useState<Handoff[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -104,21 +116,21 @@ export function PlatformOaBotCard() {
     const oaLabel = menu?.oa ? [menu.oa.display_name, menu.oa.basic_id].filter(Boolean).join(' · ') : null;
     await confirm({
       tone: publish ? 'primary' : 'warning',
-      title: publish ? 'เผยแพร่ Rich menu ของ OA QueueBooking?' : 'ยกเลิก Rich menu ของ OA QueueBooking?',
+      title: publish ? t('bot.publish_title') : t('bot.unpublish_title'),
       description: publish
-        ? 'เพื่อนทุกคนของ OA จะเห็นเมนู 4 ปุ่มนี้ทันที เมนูเดิมที่ระบบเคยเผยแพร่จะถูกลบ'
-        : 'เพื่อนของ OA จะไม่เห็นเมนู 4 ปุ่ม บอทยังตอบข้อความที่พิมพ์ได้ตามปกติ',
-      context: { primary: oaLabel ? `LINE OA: ${oaLabel}` : 'LINE OA: ไม่ทราบ', secondary: (menu?.buttons ?? []).join(' · ') || undefined },
-      acknowledge: publish ? 'ตรวจแล้วว่าชื่อ LINE OA ด้านบนคือ OA ของ QueueBooking ไม่ใช่ของร้านลูกค้า' : undefined,
-      confirmLabel: publish ? 'เผยแพร่เมนู' : 'ยกเลิกเมนู',
-      cancelLabel: publish ? undefined : 'ไม่ยกเลิก',
+        ? t('bot.publish_desc')
+        : t('bot.unpublish_desc'),
+      context: { primary: `LINE OA: ${oaLabel ?? t('bot.oa_unknown')}`, secondary: (menu?.buttons ?? []).join(' · ') || undefined },
+      acknowledge: publish ? t('bot.publish_ack') : undefined,
+      confirmLabel: publish ? t('bot.publish') : t('bot.unpublish'),
+      cancelLabel: publish ? undefined : t('link.unlink_keep_menu'),
       onConfirm: async () => {
         const res = await fetch('/api/admin/platform-oa/rich-menu', { method });
         if (!res.ok) {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(json.error ?? 'ทำรายการไม่สำเร็จ');
+          throw new Error(json.error ?? t('link.action_failed'));
         }
-        push(publish ? 'เผยแพร่ Rich menu แล้ว' : 'ยกเลิก Rich menu แล้ว');
+        push(publish ? t('bot.published_toast') : t('bot.unpublished_toast'));
         await reload();
       },
     });
@@ -127,10 +139,10 @@ export function PlatformOaBotCard() {
   async function closeCase(h: Handoff) {
     await confirm({
       tone: 'primary',
-      title: 'ปิดเคสและคืนให้บอท?',
-      description: 'บอทจะกลับมาตอบคนนี้อัตโนมัติ ปิดเมื่อทีมงานตอบใน LINE OA Manager เรียบร้อยแล้ว',
-      context: { primary: h.display_name ?? 'ไม่ทราบชื่อ LINE', secondary: h.last_text ?? undefined },
-      confirmLabel: 'ปิดเคส',
+      title: t('bot.close_title'),
+      description: t('bot.close_desc'),
+      context: { primary: h.display_name ?? t('link.unknown_name'), secondary: h.last_text ?? undefined },
+      confirmLabel: t('bot.close_case'),
       onConfirm: async () => {
         const res = await fetch('/api/admin/platform-oa/handoffs', {
           method: 'PATCH',
@@ -139,9 +151,9 @@ export function PlatformOaBotCard() {
         });
         if (!res.ok) {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(json.error ?? 'ปิดเคสไม่สำเร็จ');
+          throw new Error(json.error ?? t('bot.close_failed'));
         }
-        push('ปิดเคสแล้ว บอทกลับมาตอบคนนี้');
+        push(t('bot.closed_toast'));
         await reload();
       },
     });
@@ -155,17 +167,17 @@ export function PlatformOaBotCard() {
     <div className="mt-3 rounded-xl border p-3 text-xs" style={{ borderColor: 'var(--line)', color: 'var(--muted)' }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-medium" style={{ color: 'var(--text)' }}>
-          บอทตอบอัตโนมัติของ OA QueueBooking
+          {t('bot.title')}
         </span>
         {stats ? (
           <span style={{ color: stats.bot_enabled ? TONE.ok : TONE.warn }}>
-            {stats.bot_enabled ? 'เปิดอยู่' : 'ปิดอยู่ (PLATFORM_BOT_ENABLED=false) รับเฉพาะรหัสผูกร้าน'}
+            {stats.bot_enabled ? t('bot.on') : t('bot.off')}
           </span>
         ) : null}
-        {notMigrated ? <span style={{ color: TONE.warn }}>ยังไม่ได้รัน migration 202612210002 — บอทตอบได้ แต่ไม่มีสถิติและโหมดติดต่อเจ้าหน้าที่</span> : null}
-        {waiting > 0 ? <span style={{ color: TONE.warn }}>รอทีมงานตอบ {waiting} คน</span> : null}
+        {notMigrated ? <span style={{ color: TONE.warn }}>{t('bot.not_migrated')}</span> : null}
+        {waiting > 0 ? <span style={{ color: TONE.warn }}>{t('bot.waiting_badge', undefined, { count: waiting })}</span> : null}
         <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => setOpen((v) => !v)}>
-          {open ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด'}
+          {open ? t('bot.hide') : t('bot.show')}
         </button>
       </div>
 
@@ -176,75 +188,81 @@ export function PlatformOaBotCard() {
               Rich menu ({(menu?.buttons ?? []).join(' / ')})
             </p>
             {!menu?.configured ? (
-              <p style={{ color: TONE.warn }}>ยังไม่ได้ตั้งค่า token ของ OA QueueBooking</p>
+              <p style={{ color: TONE.warn }}>{t('bot.no_token')}</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="w-full" style={{ color: menu.oa ? 'var(--text)' : TONE.warn }}>
                   {menu.oa
-                    ? `เมนูจะไปที่ LINE OA: ${[menu.oa.display_name, menu.oa.basic_id].filter(Boolean).join(' · ')} (จาก token ใน env ไม่ใช้ token ของร้านลูกค้า)`
-                    : 'ถาม LINE ไม่ได้ว่า token ใน env เป็นของ OA ไหน จึงยังเผยแพร่ไม่ได้ ตรวจ LINE_CHANNEL_ACCESS_TOKEN'}
+                    ? t('bot.menu_target', undefined, { oa: [menu.oa.display_name, menu.oa.basic_id].filter(Boolean).join(' · ') })
+                    : t('bot.menu_target_unknown')}
                 </p>
                 <span style={{ color: menu.rich_menu_id ? TONE.ok : undefined }}>
-                  {menu.rich_menu_id ? `✓ เผยแพร่แล้ว ${formatTime(menu.published_at)} · ${menu.rich_menu_id}` : 'ยังไม่ได้เผยแพร่'}
+                  {menu.rich_menu_id ? `✓ ${t('bot.published')} ${formatTime(menu.published_at, lang)} · ${menu.rich_menu_id}` : t('bot.not_published')}
                 </span>
                 <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" disabled={!menu.available || !menu.oa} onClick={() => void changeMenu('POST')}>
-                  {menu.rich_menu_id ? 'เผยแพร่ใหม่' : 'เผยแพร่เมนู'}
+                  {menu.rich_menu_id ? t('bot.republish') : t('bot.publish')}
                 </button>
                 {menu.rich_menu_id ? (
                   <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void changeMenu('DELETE')}>
-                    ยกเลิกเมนู
+                    {t('bot.unpublish')}
                   </button>
                 ) : null}
               </div>
             )}
             <p className="mt-1">
-              ใน LINE OA Manager ตั้ง: แชท เปิด · Webhook เปิด · ข้อความตอบกลับอัตโนมัติ ปิด · ข้อความทักทายเพื่อนใหม่ ปิด (บอทส่งคำทักทายเอง)
+              {t('bot.manager_settings')}
             </p>
           </section>
 
           <section>
             <p className="mb-1 font-medium" style={{ color: 'var(--text)' }}>
-              รอเจ้าหน้าที่ตอบ ({waiting})
+              {t('bot.waiting_title', undefined, { count: waiting })}
             </p>
             {waiting === 0 ? (
-              <p>ไม่มีเคสค้าง</p>
+              <p>{t('bot.no_cases')}</p>
             ) : (
               <ul className="space-y-1.5">
                 {(handoffs ?? []).map((h) => (
                   <li key={h.line_user_id} className="flex flex-wrap items-start justify-between gap-2">
                     <span className="min-w-0">
-                      <span style={{ color: 'var(--text)' }}>{h.display_name ?? 'ไม่ทราบชื่อ LINE'}</span> · ขอเมื่อ {formatTime(h.requested_at)}
-                      {h.last_text ? <span className="block truncate">ล่าสุด: {h.last_text}</span> : null}
+                      <span style={{ color: 'var(--text)' }}>{h.display_name ?? t('link.unknown_name')}</span> · {t('bot.requested_at')} {formatTime(h.requested_at, lang)}
+                      {h.last_text ? <span className="block truncate">{t('bot.last_text')} {h.last_text}</span> : null}
                     </span>
                     <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void closeCase(h)}>
-                      ปิดเคส คืนให้บอท
+                      {t('bot.close_button')}
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-1">ตอบลูกค้าใน LINE OA Manager · ไม่ปิดเคส บอทจะกลับมาตอบเองหลัง 24 ชม.</p>
+            <p className="mt-1">{t('bot.cases_note')}</p>
           </section>
 
           {stats?.available ? (
             <section>
               <p className="mb-1 font-medium" style={{ color: 'var(--text)' }}>
-                {stats.days} วันล่าสุด
+                {t('bot.last_days', undefined, { days: stats.days ?? 30 })}
               </p>
               <p>
-                ข้อความ/ปุ่ม {stats.total ?? 0} · บอทตอบไม่ได้ {stats.unknown ?? 0} ({stats.unknown_rate ?? 0}%) · ขอติดต่อเจ้าหน้าที่ {stats.handoffs ?? 0} · เพื่อนใหม่{' '}
-                {stats.follows ?? 0} · บล็อก {stats.unfollows ?? 0}
+                {t('bot.stats_line', undefined, {
+                  total: stats.total ?? 0,
+                  unknown: stats.unknown ?? 0,
+                  rate: stats.unknown_rate ?? 0,
+                  handoffs: stats.handoffs ?? 0,
+                  follows: stats.follows ?? 0,
+                  unfollows: stats.unfollows ?? 0,
+                })}
               </p>
               {(stats.by_intent?.length ?? 0) > 0 ? (
-                <p className="mt-1">{stats.by_intent!.map((r) => `${INTENT_LABEL[r.intent] ?? r.intent} ${r.count}`).join(' · ')}</p>
+                <p className="mt-1">{stats.by_intent!.map((r) => `${INTENT_KEY[r.intent] ? t(INTENT_KEY[r.intent]) : r.intent} ${r.count}`).join(' · ')}</p>
               ) : null}
               {(stats.unanswered?.length ?? 0) > 0 ? (
                 <details className="mt-1">
-                  <summary className="cursor-pointer">คำถามที่บอทตอบไม่ได้ล่าสุด ({stats.unanswered!.length})</summary>
+                  <summary className="cursor-pointer">{t('bot.unanswered', undefined, { count: stats.unanswered!.length })}</summary>
                   <ul className="mt-1 space-y-0.5">
                     {stats.unanswered!.map((u, i) => (
                       <li key={`${u.created_at}-${i}`}>
-                        {formatTime(u.created_at)} — {u.text}
+                        {formatTime(u.created_at, lang)} — {u.text}
                       </li>
                     ))}
                   </ul>

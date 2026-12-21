@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { EmptyState } from '@/components/ui/empty-state';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
@@ -18,6 +18,7 @@ import { MobileRecordCard } from '@/components/ui/mobile-record-card';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { ImageUploader } from '@/components/forms/image-uploader';
 import type { ShopImageKind } from '@/lib/storage/shop-assets';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type Column = {
   key: string;
@@ -44,6 +45,12 @@ export function SimpleCrud({
   columns: Column[];
   defaults: Record<string, string | number | boolean>;
 }) {
+  const { t: tr, lang } = useTranslation('portalCatalog');
+  /** Latest translator for `load`, which must not re-run when texts reload. */
+  const trRef = useRef(tr);
+  trRef.current = tr;
+  /** `title` inside a sentence: lower case in English, as given in Thai. */
+  const noun = lang === 'en' ? title.toLowerCase() : title;
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
@@ -63,7 +70,7 @@ export function SimpleCrud({
     const res = await fetch(endpoint, { cache: 'no-store' }).catch(() => null);
     if (!res) {
       setLoading(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(trRef.current('network_error'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
@@ -121,7 +128,7 @@ export function SimpleCrud({
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(tr('network_error'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
@@ -134,11 +141,11 @@ export function SimpleCrud({
     }
 
     if (!res.ok) {
-      push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
+      push(json.error ?? tr('save_failed'), 'error');
       return;
     }
 
-    push('บันทึกสำเร็จ');
+    push(tr('saved'));
     form.reset();
     setEditingId(null);
     setFormSeed(defaults);
@@ -150,10 +157,10 @@ export function SimpleCrud({
     const res = await fetch(`${endpoint}?id=${id}`, { method: 'DELETE' });
     if (!res.ok) {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
-      push(json.error ?? 'ลบไม่สำเร็จ', 'error');
+      push(json.error ?? tr('delete_failed'), 'error');
       return;
     }
-    push('ลบสำเร็จ');
+    push(tr('deleted'));
     void load();
   }
 
@@ -163,18 +170,18 @@ export function SimpleCrud({
   async function confirmDelete(row: Record<string, unknown>) {
     const ok = await confirm({
       tone: 'error',
-      title: `ลบ${title}นี้?`,
-      description: 'รายการจะถูกซ่อนจากระบบทันที ข้อมูลที่เกี่ยวข้องยังอยู่ในรายงาน',
+      title: tr('crud_delete_title', undefined, { title: noun }),
+      description: tr('crud_delete_desc'),
       context: { primary: String(row[columns[0]?.key] ?? row.id) },
-      confirmLabel: `ลบ${title}`,
+      confirmLabel: tr('crud_delete', undefined, { title: noun }),
     });
     if (ok) await onDelete(String(row.id));
   }
 
   /** Cell text: times trimmed to HH:MM, dates as DD/MM/YYYY, checkboxes as ใช่/ไม่. */
   function cellText(c: Column, row: Record<string, unknown>) {
-    if (c.type === 'checkbox') return row[c.key] ? 'ใช่' : 'ไม่';
-    if (c.type === 'image') return row[c.key] ? 'มีรูป' : '-';
+    if (c.type === 'checkbox') return row[c.key] ? tr('yes') : tr('no');
+    if (c.type === 'image') return row[c.key] ? tr('has_photo') : '-';
     if (c.type === 'time') return String(row[c.key] ?? '-').slice(0, 5);
     if (c.type === 'date') return formatDateDMY(row[c.key] as string | null | undefined);
     if (c.type === 'datetime') {
@@ -193,22 +200,22 @@ export function SimpleCrud({
       {/* Phones: title row then a full-width 44px button. sm+: title left, button right (unchanged). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-slate-700">รายการ{title}</h3>
-          <p className="text-xs text-slate-500 sm:hidden">{rows.length} รายการ</p>
+          <h3 className="text-sm font-semibold text-slate-700">{tr('crud_list', undefined, { title: noun })}</h3>
+          <p className="text-xs text-slate-500 sm:hidden">{tr('crud_count', undefined, { n: rows.length })}</p>
         </div>
         <button className="btn-primary inline-flex min-h-[44px] items-center gap-1.5 sm:min-h-0" onClick={openCreate}>
           <AddRoundedIcon fontSize="small" />
-          เพิ่ม{title}
+          {tr('crud_add', undefined, { title: noun })}
         </button>
       </div>
 
       <div className="card overflow-hidden">
-        {loading ? <p className="p-4 text-sm">กำลังโหลด...</p> : null}
+        {loading ? <p className="p-4 text-sm">{tr('loading')}</p> : null}
         {!loading && rows.length === 0 ? (
           <EmptyState
-            title={`ยังไม่มี${title}`}
-            description={`เพิ่ม${title}แรกเพื่อให้ลูกค้าเลือกได้ตอนจองคิว`}
-            actionLabel={`เพิ่ม${title}`}
+            title={tr('crud_empty_title', undefined, { title: noun })}
+            description={tr('crud_empty_desc', undefined, { title: noun })}
+            actionLabel={tr('crud_add', undefined, { title: noun })}
             onAction={openCreate}
             icon="🏪"
           />
@@ -286,10 +293,10 @@ export function SimpleCrud({
                             onClick: () => void onDelete(String(row.id)),
                             confirm: {
                               tone: 'error',
-                              title: `ลบ${title}นี้?`,
-                              description: 'รายการจะถูกซ่อนจากระบบทันที ข้อมูลที่เกี่ยวข้องยังอยู่ในรายงาน',
+                              title: tr('crud_delete_title', undefined, { title: noun }),
+                              description: tr('crud_delete_desc'),
                               context: { primary: String(row[columns[0]?.key] ?? row.id) },
-                              confirmLabel: `ลบ${title}`,
+                              confirmLabel: tr('crud_delete', undefined, { title: noun }),
                             },
                           },
                         ]}
@@ -318,7 +325,7 @@ export function SimpleCrud({
           <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">{editingId ? `แก้ไข${title}` : `เพิ่ม${title}`}</h4>
+              <h4 className="text-lg font-semibold">{editingId ? tr('crud_edit', undefined, { title: noun }) : tr('crud_add', undefined, { title: noun })}</h4>
               <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
             </div>
 
@@ -348,8 +355,8 @@ export function SimpleCrud({
                 </label>
               ))}
               <div className="sm:col-span-2 flex gap-2 pt-2">
-                <button className="btn-primary" disabled={saving}>{saving ? 'กำลังบันทึก...' : editingId ? `บันทึก${title}` : `เพิ่ม${title}`}</button>
-                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>ยกเลิก</button>
+                <button className="btn-primary" disabled={saving}>{saving ? tr('saving') : editingId ? tr('crud_save', undefined, { title: noun }) : tr('crud_add', undefined, { title: noun })}</button>
+                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>{tr('cancel')}</button>
               </div>
             </form>
           </aside>

@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Alert, Box, Button, Card, CardContent, Grid, Skeleton, Stack, TextField, Typography } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
-import { BUSINESS_TYPE_LABELS, type BusinessType } from '@/lib/line/rich-menu/business-types';
+import type { BusinessType } from '@/lib/line/rich-menu/business-types';
+import { localeTag } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { canvasToBlobUnderCap, downloadBlob, ensureFontsLoaded, loadSvgImage, resolveFontStack } from '@/lib/line/rich-menu/canvas';
 import { LAYOUTS, type LayoutKey } from '@/lib/line/rich-menu/layouts';
 import { renderRichMenu } from '@/lib/line/rich-menu/render';
@@ -66,7 +68,7 @@ async function exportImage(config: RichMenuConfig, shopName: string) {
   canvas.width = layout.width;
   canvas.height = layout.height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('เบราว์เซอร์ไม่รองรับ canvas');
+  if (!ctx) throw new Error('canvas_unsupported');
   await renderRichMenu(ctx, config, { scale: 1, fontStack, loadImage: loadSvgImage, shopName });
   return canvasToBlobUnderCap(canvas);
 }
@@ -94,6 +96,10 @@ export function RichMenuBuilder() {
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall, openUpgrade } = useUpgrade();
+  const { t, lang } = useTranslation('portalSettings');
+  /** Translator for the load effect (never a dependency). */
+  const tRef = useRef(t);
+  tRef.current = t;
   const [state, setState] = useState<BuilderState>(EMPTY);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -102,10 +108,10 @@ export function RichMenuBuilder() {
       try {
         const res = await fetch('/api/rich-menu', { cache: 'no-store' });
         const json = (await res.json()) as ApiResponse;
-        if (!res.ok || !json.data) throw new Error(json.error ?? 'โหลดข้อมูลไม่สำเร็จ');
+        if (!res.ok || !json.data) throw new Error(json.error ?? tRef.current('guide.load_failed'));
         setState(stateFromServer(json.data));
       } catch (e) {
-        setLoadError(e instanceof Error ? e.message : 'โหลดข้อมูลไม่สำเร็จ');
+        setLoadError(e instanceof Error ? e.message : tRef.current('guide.load_failed'));
       }
     })();
   }, []);
@@ -118,16 +124,16 @@ export function RichMenuBuilder() {
     if (isDirty(state)) {
       const ok = await confirm({
         tone: 'warning',
-        title: 'เปลี่ยนประเภทธุรกิจ?',
-        description: 'การแก้ไขเมนูที่ยังไม่บันทึกจะหายไป และแทนที่ด้วยเทมเพลตของประเภทใหม่',
-        context: { primary: BUSINESS_TYPE_LABELS[type] },
-        confirmLabel: 'เปลี่ยนและทิ้งการแก้ไข',
-        cancelLabel: 'กลับไปบันทึกก่อน',
+        title: t('rm.switch_title'),
+        description: t('rm.switch_desc'),
+        context: { primary: t(`biz.${type}`) },
+        confirmLabel: t('rm.switch_confirm'),
+        cancelLabel: t('rm.switch_cancel'),
       });
       if (!ok) return;
     }
     setState((prev) => ({ ...prev, config: templateForBusiness(type) }));
-  }, [confirm, state]);
+  }, [confirm, state, t]);
 
   const setLayout = useCallback((layout: LayoutKey) => {
     setState((prev) => ({ ...prev, config: { ...prev.config, layout, buttons: refitButtonsForLayout(prev.config, layout) } }));
@@ -147,23 +153,23 @@ export function RichMenuBuilder() {
       try {
         await fn();
       } catch (e) {
-        push(e instanceof Error ? e.message : 'เกิดข้อผิดพลาด', 'error');
+        push(e instanceof Error && e.message !== 'canvas_unsupported' ? e.message : e instanceof Error ? t('rm.canvas_unsupported') : t('rm.error'), 'error');
       } finally {
         setState((prev) => ({ ...prev, busy: null }));
       }
     },
-    [push],
+    [push, t],
   );
 
   const validate = useCallback((): RichMenuConfig | null => {
     const parsed = RichMenuConfigSchema.safeParse(state.config);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      push(issue?.message ?? 'ข้อมูลไม่ถูกต้อง', 'error');
+      push(issue?.message ?? t('rm.invalid'), 'error');
       return null;
     }
     return parsed.data;
-  }, [push, state.config]);
+  }, [push, state.config, t]);
 
   const save = useCallback(async () => {
     const config = validate();
@@ -178,11 +184,11 @@ export function RichMenuBuilder() {
       // "สั่งอาหาร" button on a plan below Professional.
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      if (!res.ok || !json.data) throw new Error(json.error ?? 'บันทึกไม่สำเร็จ');
+      if (!res.ok || !json.data) throw new Error(json.error ?? t('save_failed'));
       setState((prev) => ({ ...stateFromServer(json.data as RichMenuState), config: prev.config }));
-      push('บันทึกการตั้งค่าแล้ว');
+      push(t('rm.saved'));
     });
-  }, [openPaywall, push, run, validate]);
+  }, [openPaywall, push, run, t, validate]);
 
   const download = useCallback(async () => {
     const config = validate();
@@ -191,9 +197,9 @@ export function RichMenuBuilder() {
       const { blob, mime } = await exportImage(config, state.shopName);
       const layout = LAYOUTS[config.layout];
       downloadBlob(blob, `richmenu-${config.businessType ?? 'custom'}-${layout.width}x${layout.height}.${mime === 'image/png' ? 'png' : 'jpg'}`);
-      push(`ดาวน์โหลดแล้ว (${Math.round(blob.size / 1024)} KB${mime === 'image/jpeg' ? ' · แปลงเป็น JPEG ให้ต่ำกว่า 1 MB' : ''})`);
+      push(`${t('rm.downloaded')} (${Math.round(blob.size / 1024)} KB${mime === 'image/jpeg' ? ` · ${t('rm.as_jpeg')}` : ''})`);
     });
-  }, [push, run, state.shopName, validate]);
+  }, [push, run, state.shopName, t, validate]);
 
   const upload = useCallback(async () => {
     const config = validate();
@@ -204,26 +210,26 @@ export function RichMenuBuilder() {
       form.append('image', new File([blob], mime === 'image/png' ? 'richmenu.png' : 'richmenu.jpg', { type: mime }));
       const res = await fetch('/api/rich-menu/image', { method: 'POST', body: form });
       const json = (await res.json()) as { data?: { image_url: string; bytes: number }; error?: string };
-      if (!res.ok || !json.data) throw new Error(json.error ?? 'บันทึกรูปไม่สำเร็จ');
+      if (!res.ok || !json.data) throw new Error(json.error ?? t('rm.image_failed'));
       const imageUrl = json.data.image_url;
       setState((prev) => ({ ...prev, imageUrl }));
-      push(`บันทึกรูปลงระบบแล้ว (${Math.round(json.data.bytes / 1024)} KB${mime === 'image/jpeg' ? ' · JPEG' : ''})`);
+      push(`${t('rm.image_saved')} (${Math.round(json.data.bytes / 1024)} KB${mime === 'image/jpeg' ? ' · JPEG' : ''})`);
     });
-  }, [push, run, state.shopName, validate]);
+  }, [push, run, state.shopName, t, validate]);
 
   const publish = useCallback(async () => {
     const ok = await confirm({
       tone: 'primary',
-      title: 'เผยแพร่ Rich Menu ไป LINE OA?',
-      description: 'ลูกค้าทุกคนที่แอดร้านจะเห็นเมนูนี้เป็นเมนูเริ่มต้นภายในไม่กี่วินาที',
+      title: t('rm.publish_title'),
+      description: t('rm.publish_desc'),
       context: {
         primary: state.shopName || 'LINE OA',
-        secondary: [state.config.businessType ? BUSINESS_TYPE_LABELS[state.config.businessType] : null, LAYOUTS[state.config.layout].label].filter(Boolean).join(' · '),
+        secondary: [state.config.businessType ? t(`biz.${state.config.businessType}`) : null, t(`layout.${state.config.layout}`)].filter(Boolean).join(' · '),
         avatar: 'LINE',
         avatarSquare: true,
       },
-      acknowledge: 'เข้าใจแล้วว่าเมนูเดิมที่ระบบเผยแพร่ไว้จะถูกแทนที่ และเมนูนี้จะไม่แสดงใน LINE OA Manager',
-      confirmLabel: 'เผยแพร่เมนู',
+      acknowledge: t('rm.publish_ack'),
+      confirmLabel: t('rm.publish_confirm'),
     });
     if (!ok) return;
     await run('publish', async () => {
@@ -231,41 +237,41 @@ export function RichMenuBuilder() {
       const json = (await res.json()) as ApiResponse;
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      if (!res.ok || !json.data) throw new Error(json.error ?? 'เผยแพร่ไม่สำเร็จ');
+      if (!res.ok || !json.data) throw new Error(json.error ?? t('rm.publish_failed'));
       setState((prev) => stateFromServer(json.data as RichMenuState, prev));
-      push('เผยแพร่ไป LINE แล้ว');
+      push(t('rm.published_toast'));
     });
-  }, [confirm, openPaywall, push, run, state.config.businessType, state.config.layout, state.shopName]);
+  }, [confirm, openPaywall, push, run, state.config.businessType, state.config.layout, state.shopName, t]);
 
   const unpublish = useCallback(async () => {
     const ok = await confirm({
       tone: 'warning',
-      title: 'ยกเลิกการเผยแพร่?',
-      description: 'ลูกค้าจะไม่เห็น Rich Menu นี้อีก จนกว่าจะเผยแพร่ใหม่',
+      title: t('rm.unpublish_title'),
+      description: t('rm.unpublish_desc'),
       context: state.lineRichMenuId
         ? {
             primary: state.lineRichMenuId,
-            secondary: state.publishedAt ? `เผยแพร่เมื่อ ${new Date(state.publishedAt).toLocaleString('th-TH')}` : undefined,
+            secondary: state.publishedAt ? t('rm.published_at', undefined, { time: new Date(state.publishedAt).toLocaleString(localeTag(lang)) }) : undefined,
             avatar: 'LINE',
             avatarSquare: true,
           }
         : undefined,
-      confirmLabel: 'ยกเลิกการเผยแพร่',
-      cancelLabel: 'เก็บเมนูไว้',
+      confirmLabel: t('rm.unpublish'),
+      cancelLabel: t('rm.unpublish_keep'),
     });
     if (!ok) return;
     await run('unpublish', async () => {
       const res = await fetch('/api/rich-menu/publish', { method: 'DELETE' });
       const json = (await res.json()) as ApiResponse;
-      if (!res.ok || !json.data) throw new Error(json.error ?? 'ยกเลิกไม่สำเร็จ');
+      if (!res.ok || !json.data) throw new Error(json.error ?? t('rm.unpublish_failed'));
       setState((prev) => stateFromServer(json.data as RichMenuState, prev));
-      push('ยกเลิกการเผยแพร่แล้ว');
+      push(t('rm.unpublished'));
     });
-  }, [confirm, push, run, state.lineRichMenuId, state.publishedAt]);
+  }, [confirm, lang, push, run, state.lineRichMenuId, state.publishedAt, t]);
 
   if (loadError) {
     return (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => window.location.reload()}>ลองใหม่</Button>}>
+      <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => window.location.reload()}>{t('retry')}</Button>}>
         {loadError}
       </Alert>
     );
@@ -285,24 +291,24 @@ export function RichMenuBuilder() {
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="h5" fontWeight={800}>สร้าง Rich Menu ให้ตรงกับธุรกิจ</Typography>
+        <Typography variant="h5" fontWeight={800}>{t('rm.title')}</Typography>
         <Typography variant="body2" color="text.secondary">
-          เลือกประเภทธุรกิจ ระบบจัดเลย์เอาต์ ไอคอน ข้อความ และสีให้ แก้ได้ทุกจุด แล้วดาวน์โหลดหรือเผยแพร่เข้า LINE OA ได้เลย
+          {t('rm.subtitle')}
         </Typography>
       </Box>
 
       <Grid container spacing={2} alignItems="flex-start">
         <Grid size={{ xs: 12, lg: 8 }}>
           <Stack spacing={2}>
-            <Section title="1. ธุรกิจของคุณ" hint="ค่านี้ดึงมาจากตอนสมัคร แก้ได้">
+            <Section title={t('rm.s1')} hint={t('rm.s1_hint')}>
               <BusinessTypePicker value={config.businessType} onChange={pickBusiness} />
             </Section>
 
-            <Section title="2. เลย์เอาต์" hint={`${LAYOUTS[config.layout].width} × ${LAYOUTS[config.layout].height} px`}>
+            <Section title={t('rm.s2')} hint={`${LAYOUTS[config.layout].width} × ${LAYOUTS[config.layout].height} px`}>
               <LayoutPicker value={config.layout} onChange={setLayout} />
             </Section>
 
-            <Section title="3. สไตล์และสี">
+            <Section title={t('rm.s3')}>
               <Stack spacing={2}>
                 <StylePicker
                   style={config.style}
@@ -312,7 +318,7 @@ export function RichMenuBuilder() {
                 />
                 <TextField
                   size="small"
-                  label={`ข้อความแถบเมนู (chat bar, ≤${RICH_MENU_CHAT_BAR_MAX} ตัว)`}
+                  label={t('rm.chat_bar', undefined, { max: RICH_MENU_CHAT_BAR_MAX })}
                   value={config.chatBarText}
                   inputProps={{ maxLength: RICH_MENU_CHAT_BAR_MAX }}
                   onChange={(e) => updateConfig({ chatBarText: e.target.value })}
@@ -321,11 +327,11 @@ export function RichMenuBuilder() {
               </Stack>
             </Section>
 
-            <Section title="4. ปุ่มและลิงก์" hint="ตามจำนวนช่องของเลย์เอาต์ · ★ = ช่องใหญ่">
+            <Section title={t('rm.s4')} hint={t('rm.s4_hint')}>
               <ButtonEditor config={config} caps={state.caps} onChange={updateButton} onUpgrade={() => openUpgrade('portal')} />
             </Section>
 
-            <Section title="5. บันทึกและเผยแพร่">
+            <Section title={t('rm.s5')}>
               <ExportBar state={state} onSave={save} onDownload={download} onUpload={upload} onPublish={publish} onUnpublish={unpublish} />
             </Section>
           </Stack>
@@ -337,8 +343,8 @@ export function RichMenuBuilder() {
       </Grid>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-        <Button component={Link} href="/portal/line-settings" variant="outlined">ไปหน้า LINE Settings</Button>
-        <Button component={Link} href="/portal/rich-menu-guide" variant="text">คู่มือ Rich Menu</Button>
+        <Button component={Link} href="/portal/line-settings" variant="outlined">{t('go_line_settings')}</Button>
+        <Button component={Link} href="/portal/rich-menu-guide" variant="text">{t('rm.guide')}</Button>
       </Stack>
     </Stack>
   );

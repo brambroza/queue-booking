@@ -10,6 +10,8 @@
  * loading slots so the crowd is spread over a few seconds instead of one.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const NOT_RELEASED_CODE = 'not_released';
@@ -64,15 +66,16 @@ export function releaseJitterMs(random: () => number = Math.random): number {
 }
 
 /**
- * Thai message for a refused early request, e.g. "เปิดให้จองวันที่ 25 ต.ค. 2569 เวลา 19:00 น.".
+ * Message for a refused early request, e.g. "เปิดให้จองวันที่ 25 ต.ค. 2569 เวลา 19:00 น.".
  *
  * @param releaseAt - ISO timestamp.
+ * @param lang - Display language (default Thai; English shows the Gregorian year).
  */
-export function notReleasedMessage(releaseAt: string): string {
+export function notReleasedMessage(releaseAt: string, lang: Lang = 'th'): string {
   const at = new Date(releaseAt);
-  const date = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' }).format(at);
+  const date = new Intl.DateTimeFormat(lang === 'th' ? 'th-TH' : 'en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' }).format(at);
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(at);
-  return `ยังไม่เปิดให้จอง เปิดให้จองวันที่ ${date} เวลา ${time} น.`;
+  return serverT(lang, 'api.not_released', { date, time });
 }
 
 /**

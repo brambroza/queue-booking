@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { applyBranchScope, assertBranchAllowed } from '@/lib/auth/branch-scope';
@@ -54,6 +56,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     // Creating a branch is an owner-level act: a branch_manager is bound to the
     // branches assigned to them and could not see a branch they created.
@@ -131,7 +134,7 @@ export async function POST(req: Request) {
 
     const payload = parsed.data;
     if (findForeignAssetUrl([payload.layout_image_url], targetShopId)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
     const { count: branchCount } = await createAdminClient()
       .from('branches')
@@ -183,7 +186,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ data: true });
   } catch (e) {
-    const quota = subscriptionErrorResponse(e);
+    const quota = subscriptionErrorResponse(e, lang);
     if (quota) return quota;
     console.log("error : branch :>>> " , e);
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
@@ -191,6 +194,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const body = await req.json();
@@ -199,7 +203,7 @@ export async function PATCH(req: Request) {
     if (!id || !parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
     assertBranchAllowed(branchScope, id);
     if (findForeignAssetUrl([parsed.data.layout_image_url], profile.shop_id)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
 
     const hasImage = 'layout_image_url' in body;

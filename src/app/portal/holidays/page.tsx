@@ -1,10 +1,10 @@
 import { HolidaysCrud } from '@/components/forms/holidays-crud';
-import { PageShell } from '@/components/ui/page-shell';
+import { CatalogPageShell } from '@/components/forms/catalog-page-shell';
 
 export default function HolidaysPage() {
   return (
-    <PageShell title="Holidays" description="กำหนดวันหยุดของร้านและรายสาขา">
+    <CatalogPageShell page="holidays" title="Holidays">
       <HolidaysCrud />
-    </PageShell>
+    </CatalogPageShell>
   );
 }

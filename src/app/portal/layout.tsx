@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { readAdminShopCookie, resolveActingShop } from '@/lib/auth/admin-shop-cookie';
 import { PortalFrame } from '@/components/layout/portal-frame';
+import { I18nRequestBoundary } from '@/components/i18n/i18n-request-boundary';
+import { PortalLanguageSync } from '@/components/i18n/portal-language-sync';
 
 type ShellShop = { id: string; name: string | null; logo_url: string | null; demo_mode_enabled: boolean | null };
 
@@ -65,6 +67,8 @@ export default async function PortalLayout({ children }: { children: React.React
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'v0.1.0';
 
   return (
+    <I18nRequestBoundary>
+    <PortalLanguageSync />
     <PortalFrame
       logoUrl={logoUrl}
       shopName={shop?.name}
@@ -77,5 +81,6 @@ export default async function PortalLayout({ children }: { children: React.React
     >
       {children}
     </PortalFrame>
+    </I18nRequestBoundary>
   );
 }

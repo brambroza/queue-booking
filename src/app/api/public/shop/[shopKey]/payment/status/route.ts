@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -35,13 +37,14 @@ function bankAppName(method: string | null, provider: string | null): string | n
  * POST because the caller identifies itself with a body, same as cancel-booking.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json());
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
   const owner = await resolveBookingForLineUser(admin, shopKey, parsed.data.line_user_id, parsed.data.booking_id, parsed.data.id_token);
-  if (isOwnerLookupFailure(owner)) return NextResponse.json({ error: owner.error }, { status: owner.status });
+  if (isOwnerLookupFailure(owner)) return apiCallerError(lang, owner);
 
   let { booking } = owner;
   const { shop } = owner;

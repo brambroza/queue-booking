@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -149,6 +151,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const contentType = req.headers.get('content-type') ?? '';
@@ -210,12 +213,12 @@ export async function POST(req: Request) {
 
     if (mediaFile) {
       if (mediaFile.size > MEDIA_MAX_BYTES) {
-        return NextResponse.json({ error: 'ไฟล์ใหญ่เกิน 20MB' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'file_over_20mb') }, { status: 400 });
       }
       const bytes = Buffer.from(await mediaFile.arrayBuffer());
       const mime = safeMediaMime(new Uint8Array(bytes), mediaFile.type);
       if (!mime) {
-        return NextResponse.json({ error: 'รองรับเฉพาะรูป วิดีโอ MP4/MOV หรือ PDF' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'chat_media_types') }, { status: 400 });
       }
 
       await ensureBucket(admin);

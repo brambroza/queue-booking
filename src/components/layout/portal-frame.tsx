@@ -131,7 +131,7 @@ function SidebarContent({
   const { t } = useI18n();
 
   const closeButton = !onToggle && onClose ? (
-    <IconButton size="small" onClick={onClose} aria-label={t('common.close', 'ปิด')} sx={sidebarHeaderButtonSx}>
+    <IconButton size="small" onClick={onClose} aria-label={t('portalShell.close', 'ปิด')} sx={sidebarHeaderButtonSx}>
       <CloseRoundedIcon fontSize="small" />
     </IconButton>
   ) : null;
@@ -306,7 +306,7 @@ function PortalFrameInner({
             <IconButton
               sx={{ display: { md: 'none' }, mr: 1 }}
               onClick={() => setOpen(true)}
-              aria-label={t('menu.open_menu', 'เปิดเมนู')}
+              aria-label={t('portalShell.open_menu', 'เปิดเมนู')}
             >
               <MenuRoundedIcon />
             </IconButton>

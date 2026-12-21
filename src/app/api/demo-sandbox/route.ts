@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -55,7 +57,7 @@ async function resolveTenant(userId: string, profile: { company_id: string | nul
   throw new Error('Missing shop context');
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const tenant = await resolveTenant(user.id, profile);
@@ -97,6 +99,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
 
@@ -109,16 +112,16 @@ export async function POST(req: Request) {
       }
       const file = form.get('file');
       if (!(file instanceof File)) {
-        return NextResponse.json({ error: 'ไม่พบไฟล์สลิป' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'slip_file_missing') }, { status: 400 });
       }
       if (file.size > SLIP_MAX_BYTES) {
-        return NextResponse.json({ error: 'ไฟล์สลิปใหญ่เกินไป' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'slip_file_too_big') }, { status: 400 });
       }
       // Trust the bytes, not the client-declared type.
       const bytes = await file.arrayBuffer();
       const mime = sniffImageMime(new Uint8Array(bytes));
       if (!mime || !(SLIP_ALLOWED_MIME as readonly string[]).includes(mime)) {
-        return NextResponse.json({ error: 'รองรับเฉพาะไฟล์ JPG, PNG หรือ WebP' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'jpg_png_webp_only') }, { status: 400 });
       }
 
       const slipTenant = await resolveTenant(user.id, profile);

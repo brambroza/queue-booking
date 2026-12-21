@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { localeTag } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type LinkedPerson = { id: string; display_name: string | null; linked_at: string | null; blocked: boolean };
 
@@ -24,8 +27,8 @@ type LinkCode = {
 };
 
 /** "2 พ.ย. 14:05" in Bangkok time. */
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function formatTime(iso: string, lang: Lang): string {
+  return new Date(iso).toLocaleString(localeTag(lang), { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 /** "14:32" left of a code, or null once it has run out. */
@@ -46,6 +49,7 @@ function remaining(expiresAt: string, now: number): string | null {
 export function PlatformLineLinksCard() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalSettings');
   const [status, setStatus] = useState<LinksStatus | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [linkCode, setLinkCode] = useState<LinkCode | null>(null);
@@ -92,11 +96,11 @@ export function PlatformLineLinksCard() {
         body: JSON.stringify({ action: 'create_code' }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: LinkCode; error?: string };
-      if (!res.ok || !json.data) return push(json.error ?? 'สร้างรหัสไม่สำเร็จ', 'error');
+      if (!res.ok || !json.data) return push(json.error ?? t('plink.code_failed'), 'error');
       setNow(Date.now());
       setLinkCode(json.data);
     } catch {
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('network_error'), 'error');
     } finally {
       setBusy(false);
     }
@@ -111,10 +115,10 @@ export function PlatformLineLinksCard() {
         body: JSON.stringify({ action: 'test', link_id: person.id }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) return push(json.error ?? 'ส่งข้อความไม่สำเร็จ', 'error');
-      push(`ส่งข้อความทดสอบถึง ${person.display_name ?? 'LINE นี้'} แล้ว`);
+      if (!res.ok) return push(json.error ?? t('plink.test_failed'), 'error');
+      push(t('plink.test_sent', undefined, { name: person.display_name ?? t('plink.this_line') }));
     } catch {
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('network_error'), 'error');
     } finally {
       setBusy(false);
     }
@@ -123,11 +127,11 @@ export function PlatformLineLinksCard() {
   async function unlink(person: LinkedPerson) {
     await confirm({
       tone: 'error',
-      title: 'ยกเลิกการผูก LINE นี้?',
-      description: 'คนนี้จะไม่ได้รับแจ้งเตือนของร้านทาง LINE และบอท QueueBooking จะไม่ตรวจการตั้งค่าของร้านนี้ให้อีก ผูกใหม่ได้ด้วยรหัสใหม่',
-      context: { primary: person.display_name ?? 'LINE ที่ผูกไว้', secondary: person.linked_at ? `ผูกเมื่อ ${formatTime(person.linked_at)}` : undefined },
-      confirmLabel: 'ยกเลิกการผูก',
-      cancelLabel: 'ไม่ยกเลิก',
+      title: t('plink.unlink_title'),
+      description: t('plink.unlink_desc'),
+      context: { primary: person.display_name ?? t('plink.linked_line'), secondary: person.linked_at ? t('plink.linked_at', undefined, { time: formatTime(person.linked_at, lang) }) : undefined },
+      confirmLabel: t('plink.unlink'),
+      cancelLabel: t('owner.unlink_keep'),
       onConfirm: async () => {
         const res = await fetch('/api/platform-line-links', {
           method: 'DELETE',
@@ -136,9 +140,9 @@ export function PlatformLineLinksCard() {
         });
         if (!res.ok) {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
-          throw new Error(json.error ?? 'ยกเลิกการผูกไม่สำเร็จ');
+          throw new Error(json.error ?? t('plink.unlink_failed'));
         }
-        push('ยกเลิกการผูกแล้ว');
+        push(t('plink.unlinked'));
         await load();
       },
     });
@@ -148,9 +152,9 @@ export function PlatformLineLinksCard() {
     if (!linkCode) return;
     try {
       await navigator.clipboard.writeText(linkCode.message);
-      push('คัดลอกรหัสแล้ว');
+      push(t('owner.code_copied'));
     } catch {
-      push('คัดลอกไม่สำเร็จ กรุณาพิมพ์รหัสเอง', 'warning');
+      push(t('owner.code_copy_failed'), 'warning');
     }
   }
 
@@ -159,18 +163,18 @@ export function PlatformLineLinksCard() {
   if (loadError) {
     return (
       <section id="platform-line" className={`${shell} text-sm text-slate-600`}>
-        โหลดรายชื่อ LINE ของทีมร้านไม่สำเร็จ{' '}
+        {t('plink.load_failed')}{' '}
         <button type="button" className="underline" onClick={() => void load()}>
-          ลองใหม่
+          {t('retry')}
         </button>
       </section>
     );
   }
-  if (!status) return <section id="platform-line" className={`${shell} text-sm text-slate-500`}>กำลังโหลด…</section>;
+  if (!status) return <section id="platform-line" className={`${shell} text-sm text-slate-500`}>{t('loading')}</section>;
   if (!status.available) {
     return (
       <section id="platform-line" className={`${shell} text-sm text-slate-600`}>
-        การผูก LINE ของทีมร้านกับ LINE OA ของ QueueBooking ยังไม่พร้อมใช้งาน (รอผู้ดูแลระบบอัปเดตฐานข้อมูล)
+        {t('plink.not_ready')}
       </section>
     );
   }
@@ -185,40 +189,39 @@ export function PlatformLineLinksCard() {
   return (
     <section id="platform-line" className={`${shell} space-y-3`}>
       <div className="border-b border-slate-100 pb-3">
-        <h3 className="text-sm font-semibold text-slate-800">LINE ของทีมร้านบน QueueBooking</h3>
+        <h3 className="text-sm font-semibold text-slate-800">{t('plink.title')}</h3>
         <p className="mt-1 text-xs text-slate-500">
-          ผูก LINE ของเจ้าของร้านหรือผู้จัดการกับ LINE OA ของ QueueBooking ได้สูงสุด {limit} คน ทุกคนที่ผูกจะได้รับแจ้งเตือนเรื่องสำคัญของร้าน
-          และกดให้บอท QueueBooking ตรวจการเชื่อมต่อ LINE ของร้านนี้ได้ ข้อความแจ้งเตือนช่องนี้ไม่ใช้โควต้าข้อความของ LINE OA ร้าน
+          {t('plink.subtitle', undefined, { limit })}
         </p>
       </div>
 
-      {!oaReady && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">LINE OA ของ QueueBooking ยังไม่พร้อมใช้งาน กรุณาติดต่อทีมงาน</p>}
+      {!oaReady && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{t('plink.oa_not_ready')}</p>}
 
       {people.length === 0 ? (
-        <p className="text-sm text-slate-600">ยังไม่มีใครผูก LINE กับร้านนี้</p>
+        <p className="text-sm text-slate-600">{t('plink.empty')}</p>
       ) : (
         <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
           {people.map((person) => (
             <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-slate-800">
-                  {person.display_name ?? 'ไม่ทราบชื่อ LINE'}
+                  {person.display_name ?? t('plink.unknown_name')}
                   {person.blocked && (
-                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">บล็อก OA อยู่</span>
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-800">{t('plink.blocked')}</span>
                   )}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {person.linked_at ? `ผูกเมื่อ ${formatTime(person.linked_at)}` : 'ผูกแล้ว'}
-                  {person.blocked ? ' · ไม่ได้รับแจ้งเตือนจนกว่าจะเลิกบล็อก' : ''}
+                  {person.linked_at ? t('plink.linked_at', undefined, { time: formatTime(person.linked_at, lang) }) : t('plink.linked')}
+                  {person.blocked ? ` · ${t('plink.blocked_note')}` : ''}
                 </p>
               </div>
               {canManage && (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn-outline" disabled={busy || !oaReady} onClick={() => void sendTest(person)}>
-                    ทดสอบส่ง
+                    {t('plink.test')}
                   </button>
                   <button type="button" className="btn-outline" onClick={() => void unlink(person)}>
-                    ยกเลิกการผูก
+                    {t('plink.unlink')}
                   </button>
                 </div>
               )}
@@ -230,53 +233,53 @@ export function PlatformLineLinksCard() {
       {canManage && !linkCode && (
         <div className="space-y-1">
           <button type="button" className="btn-primary" disabled={busy || full || !oaReady} onClick={() => void createCode()}>
-            {busy ? 'กำลังสร้างรหัส…' : 'เพิ่มคน'}
+            {busy ? t('owner.creating_code') : t('plink.add')}
           </button>
-          {full && <p className="text-xs text-slate-500">ผูกครบ {limit} คนแล้ว ยกเลิกการผูกของคนเดิมก่อนจึงเพิ่มได้</p>}
+          {full && <p className="text-xs text-slate-500">{t('plink.full', undefined, { limit })}</p>}
         </div>
       )}
-      {!canManage && <p className="text-xs text-slate-500">เฉพาะเจ้าของร้านเพิ่มหรือลบรายชื่อได้</p>}
+      {!canManage && <p className="text-xs text-slate-500">{t('plink.owner_only')}</p>}
 
       {linkCode && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
           <p>
-            1. ให้คนที่จะผูก แอดเพื่อน LINE OA ของ QueueBooking จากมือถือของตัวเอง
+            {t('plink.step1')}
             {linkCode.add_friend_url && (
               <>
                 {' '}
                 <a className="underline" href={linkCode.add_friend_url} target="_blank" rel="noopener noreferrer">
-                  เปิดลิงก์แอดเพื่อน
+                  {t('plink.add_friend')}
                 </a>
               </>
             )}
             <br />
-            2. ส่งข้อความนี้เข้าแชทของ LINE OA QueueBooking
+            {t('plink.step2')}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <code className="rounded-lg bg-white px-3 py-2 text-base font-semibold tracking-wider text-slate-900">{linkCode.message}</code>
             <button type="button" className="btn-outline" onClick={() => void copyMessage()}>
-              คัดลอก
+              {t('copy')}
             </button>
             {linkCode.oa_message_url && (
               <a className="btn-primary" href={linkCode.oa_message_url} target="_blank" rel="noopener noreferrer">
-                เปิด LINE แล้วส่งรหัส
+                {t('owner.open_line')}
               </a>
             )}
           </div>
           <p className={timeLeft ? 'text-xs text-slate-500' : 'text-xs text-rose-700'}>
-            {timeLeft ? `รหัสหมดอายุใน ${timeLeft} นาที · ใช้ได้ครั้งเดียว ต่อ 1 คน` : 'รหัสหมดอายุแล้ว สร้างรหัสใหม่'}
+            {timeLeft ? t('plink.code_left', undefined, { time: timeLeft }) : t('plink.code_expired')}
           </p>
           <p className="text-xs text-slate-500">
-            รหัสนี้ใช้ผูกบัญชีเท่านั้น อย่าส่ง Channel secret หรือ Access token ของร้านในแชท LINE · รายชื่อด้านบนจะเพิ่มเองเมื่อระบบได้รับข้อความ
+            {t('plink.code_note')}
           </p>
           <div className="flex flex-wrap gap-2">
             {!timeLeft && (
               <button type="button" className="btn-primary" disabled={busy} onClick={() => void createCode()}>
-                สร้างรหัสใหม่
+                {t('plink.new_code')}
               </button>
             )}
             <button type="button" className="btn-outline" onClick={() => setLinkCode(null)}>
-              ปิด
+              {t('close')}
             </button>
           </div>
         </div>

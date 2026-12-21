@@ -10,6 +10,7 @@ import { safePushOwnerLine } from '@/lib/line/owner-line-server';
 import { sendCustomerEmail } from '@/lib/notifications/customer-email';
 import { sendSalesEmail } from '@/lib/notifications/sales-email';
 import { FALLBACK_OWNER_NAME, resolveShopOwnerContact } from '@/lib/notifications/shop-owner-contact';
+import { getShopOwnerLanguage } from '@/lib/notifications/owner-language';
 import { buildAdminQuotaEmail, buildOwnerQuotaEmail, nextPlanCode } from '@/lib/notifications/quota-emails';
 import { createUpgradeRequest } from '@/lib/subscription/upgrade-request';
 import { bangkokMonthStartIso } from '@/lib/automation/cap';
@@ -109,6 +110,8 @@ async function sendThresholdMessages(
     admin.from('shops').select('name,shop_key,phone').eq('id', args.shopId).maybeSingle(),
     resolveShopOwnerContact(admin, args.shopId).catch(() => ({ name: FALLBACK_OWNER_NAME, email: null })),
   ]);
+  // Language the owner reads in the portal; Thai when none is stored. The team email below stays Thai.
+  const ownerLang = owner.email ? await getShopOwnerLanguage(admin, args.shopId) : 'th';
   const shop = (shopRow as { name?: string | null; shop_key?: string | null; phone?: string | null } | null) ?? {};
   const name = shop.name ?? 'ร้านของคุณ';
   const emailInput = {
@@ -126,7 +129,7 @@ async function sendThresholdMessages(
   const [line, ownerEmail] = await Promise.all([
     safePushOwnerLine(admin, args.shopId, ownerQuotaLineText(args.text, name, appUrl)),
     owner.email
-      ? sendCustomerEmail({ to: owner.email, ...buildOwnerQuotaEmail(emailInput) })
+      ? sendCustomerEmail({ to: owner.email, ...buildOwnerQuotaEmail(emailInput, ownerLang) })
       : Promise.resolve(null),
   ]);
   if (ownerEmail && !ownerEmail.ok) console.warn('[quota-alert] owner email failed:', ownerEmail.reason);

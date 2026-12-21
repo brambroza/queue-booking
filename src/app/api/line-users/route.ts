@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -58,6 +60,7 @@ async function loadCustomersOf(admin: Admin, shopId: string, lineUserIds: string
  * Always scoped to the caller's shop.
  */
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const shopId = profile.shop_id as string;
@@ -66,7 +69,7 @@ export async function GET(req: Request) {
       q: searchParams.get('q') ?? undefined,
       limit: searchParams.get('limit') ?? undefined,
     });
-    if (!parsed.success) return NextResponse.json({ error: 'คำค้นไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'search_invalid') }, { status: 400 });
     const { limit } = parsed.data;
     const safeQ = escapePostgrestSearch(parsed.data.q);
 
@@ -95,6 +98,6 @@ export async function GET(req: Request) {
   } catch (e) {
     console.error('[line_users_search_failed]', e);
     const status = getErrorStatus(e);
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'ไม่มีสิทธิ์ใช้งาน' : 'ค้นหา LINE User ไม่สำเร็จ' }, { status });
+    return NextResponse.json({ error: status === 401 || status === 403 ? staffText(lang, 'forbidden') : staffText(lang, 'line_user_search_failed') }, { status });
   }
 }

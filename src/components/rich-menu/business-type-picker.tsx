@@ -2,6 +2,7 @@
 
 import { alpha, Box, ButtonBase, Typography } from '@mui/material';
 import { BUSINESS_TYPE_LABELS, BUSINESS_TYPES, type BusinessType } from '@/lib/line/rich-menu/business-types';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { iconDataUrl } from '@/lib/line/rich-menu/icons';
 import { LAYOUTS } from '@/lib/line/rich-menu/layouts';
 import { templateForBusiness } from '@/lib/line/rich-menu/templates';
@@ -13,6 +14,7 @@ type Props = {
 
 /** Grid of every business type; picking one applies its master template. */
 export function BusinessTypePicker({ value, onChange }: Props) {
+  const { t: tr } = useTranslation('portalSettings');
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 1 }}>
       {BUSINESS_TYPES.map((type) => {
@@ -41,8 +43,8 @@ export function BusinessTypePicker({ value, onChange }: Props) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img alt="" width={28} height={28} src={iconDataUrl(template.buttons[0].iconKey, template.palette.primary, '#ffffff', 28)} />
-            <Typography variant="body2" fontWeight={600} lineHeight={1.3}>{BUSINESS_TYPE_LABELS[type]}</Typography>
-            <Typography variant="caption" color="text.secondary">{LAYOUTS[template.layout].label} · {template.style}</Typography>
+            <Typography variant="body2" fontWeight={600} lineHeight={1.3}>{tr(`biz.${type}`, BUSINESS_TYPE_LABELS[type])}</Typography>
+            <Typography variant="caption" color="text.secondary">{tr(`layout.${template.layout}`, LAYOUTS[template.layout].label)} · {template.style}</Typography>
           </ButtonBase>
         );
       })}

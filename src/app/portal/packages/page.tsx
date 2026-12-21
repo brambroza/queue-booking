@@ -1,10 +1,14 @@
 import { Suspense } from 'react';
 import { PageShell } from '@/components/ui/page-shell';
 import { PackagesPageClient } from '@/components/packages/packages-page-client';
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 
-export default function PackagesPage() {
+/** `/portal/packages`: prepaid hour packages, in the language of the request. */
+export default async function PackagesPage() {
+  const lang = await getRequestLang();
   return (
-    <PageShell title="แพ็กเกจชั่วโมง" description="ขายชั่วโมงล่วงหน้า (เช่น 10 ชม.) แล้วตัดทีละรอบตอนลูกค้าจองคิว ลูกค้าซื้อเองใน LINE หรือขายที่หน้าร้านก็ได้">
+    <PageShell title={serverT(lang, 'portalSettings.page.packages_title')} description={serverT(lang, 'portalSettings.page.packages_desc')}>
       {/* useSearchParams (?id= from a notification) needs a Suspense boundary. */}
       <Suspense fallback={null}>
         <PackagesPageClient />

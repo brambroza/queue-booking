@@ -54,8 +54,13 @@ type SettingsPayload = {
 
 const ALL_BRANCHES = '';
 
+/**
+ * True when two configs hold the same settings. Keys of both sides are compared
+ * and a missing value equals null, so an unset display language (Thai) is not a change.
+ */
 function isSameConfig(a: SignageConfig, b: SignageConfig): boolean {
-  return (Object.keys(a) as Array<keyof SignageConfig>).every((k) => a[k] === b[k]);
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof SignageConfig>;
+  return [...keys].every((k) => (k === 'language' ? (a[k] ?? 'th') === (b[k] ?? 'th') : a[k] === b[k]));
 }
 
 /**
@@ -64,6 +69,7 @@ function isSameConfig(a: SignageConfig, b: SignageConfig): boolean {
  */
 export function SignageDesignerClient() {
   const { t } = useTranslation('signage');
+  const { t: to } = useTranslation('portalOps');
   const { push } = useToast();
   const confirm = useConfirm();
 
@@ -144,14 +150,14 @@ export function SignageDesignerClient() {
   // Branch switch (after initial load).
   const switchBranch = useCallback(async (next: string) => {
     if (dirty) {
-      const nameOf = (id: string) => (id === ALL_BRANCHES ? t('all_branches', 'ทุกสาขา') : branches.find((b) => b.id === id)?.branch_name ?? id);
+      const nameOf = (id: string) => (id === ALL_BRANCHES ? to('all_branches') : branches.find((b) => b.id === id)?.branch_name ?? id);
       const ok = await confirm({
         tone: 'warning',
-        title: t('discard_confirm_title', 'เปลี่ยนสาขาโดยไม่บันทึก?'),
+        title: to('sgd_discard_title'),
         description: t('discard_confirm', 'การแก้ไขหน้าจอที่ยังไม่บันทึกจะหายไป'),
         context: { primary: `${nameOf(branchId)} → ${nameOf(next)}`, avatar: '⇄', avatarSquare: true },
-        confirmLabel: t('discard_and_switch', 'เปลี่ยนสาขา'),
-        cancelLabel: t('back_to_save', 'กลับไปบันทึกก่อน'),
+        confirmLabel: to('sgd_discard_confirm'),
+        cancelLabel: to('sgd_back_to_save'),
       });
       if (!ok) return;
     }
@@ -165,7 +171,7 @@ export function SignageDesignerClient() {
     } catch (e) {
       push(e instanceof Error ? e.message : 'load failed', 'error');
     }
-  }, [branchId, branches, confirm, dirty, loadLive, loadSettings, push, t]);
+  }, [branchId, branches, confirm, dirty, loadLive, loadSettings, push, t, to]);
 
   // Live preview polling at the draft's refresh interval.
   useEffect(() => {
@@ -326,6 +332,10 @@ export function SignageDesignerClient() {
                 show_qr: t('show_qr', 'แสดง QR จองคิวผ่าน LINE'),
                 show_qr_hint: t('show_qr_hint', 'ต้องตั้งค่า LIFF ID ก่อนจึงจะแสดง QR ได้'),
                 enabled: t('enabled', 'เปิดใช้งานจอแสดงคิว'),
+                language: t('designer_language'),
+                language_th: t('designer_language_th'),
+                language_en: t('designer_language_en'),
+                language_hint: t('designer_language_hint'),
                 customer_name_mode: t('customer_name_mode', 'ชื่อลูกค้าบนจอ'),
                 name_hidden: t('name_hidden', 'ซ่อน'),
                 name_masked: t('name_masked', 'ปิดบางส่วน'),
@@ -365,8 +375,8 @@ export function SignageDesignerClient() {
         {live?.data_source === 'google_sheet' ? (
           <Alert severity={live.sheet_error ? 'error' : 'info'} sx={{ mb: 1.5 }}>
             {live.sheet_error
-              ? `${t('sheet_source_error', 'อ่าน Google Sheet ไม่สำเร็จ')}: ${live.sheet_error}`
-              : t('sheet_source_active', 'จอนี้แสดงคิวจาก Google Sheet (แก้คิวใน Sheet แล้วจออัปเดตเองภายในไม่กี่วินาที)')}
+              ? `${to('sgd_sheet_error')}: ${live.sheet_error}`
+              : to('sgd_sheet_active')}
           </Alert>
         ) : null}
         <PreviewPanel

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -25,6 +25,8 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ImageUploader } from '@/components/forms/image-uploader';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
+import { formatMoney } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { FnbOptionsCard } from '@/components/fnb/fnb-options-card';
 import { FnbEmenuLinkCard, type EmenuSignInfo } from '@/components/fnb/fnb-emenu-link-card';
 
@@ -69,13 +71,17 @@ type Draft = {
   is_bestseller: boolean;
 };
 
-const EMPTY_DRAFT: Draft = { id: null, category: 'ทั่วไป', item_name: '', description: '', price: '', image_url: '', sort_order: '0', active: true, is_recommended: false, is_bestseller: false };
+const EMPTY_DRAFT: Draft = { id: null, category: '', item_name: '', description: '', price: '', image_url: '', sort_order: '0', active: true, is_recommended: false, is_bestseller: false };
 
 /**
  * Portal: F&B on/off switch (Professional+) and the menu editor.
  * The switch saves on its own; menu rows save through the drawer.
  */
 export function FnbMenuManager() {
+  const { t, lang } = useTranslation('portalOps');
+  // Read inside callbacks that must not change identity when texts reload.
+  const tRef = useRef(t);
+  tRef.current = t;
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall, openUpgrade } = useUpgrade();
@@ -96,7 +102,7 @@ export function FnbMenuManager() {
     const [a, m] = await Promise.all([resAccess.json(), resMenu.json()]);
     if (resAccess.ok) setAccess(a.data as Access);
     if (resMenu.ok) setItems((m.data ?? []) as MenuItem[]);
-    else push(m.error ?? 'โหลดเมนูไม่สำเร็จ', 'error');
+    else push(m.error ?? tRef.current('fnbm_load_failed'), 'error');
     setLoading(false);
   }, [push]);
 
@@ -123,14 +129,14 @@ export function FnbMenuManager() {
     if (!res.ok) {
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      return push(json.error ?? 'บันทึกการตั้งค่าไม่สำเร็จ', 'error');
+      return push(json.error ?? t('fnb_save_settings_failed'), 'error');
     }
     setAccess((prev) => (prev ? { ...prev, fnb_enabled: next, enabled: next && prev.plan_allowed } : prev));
-    push(next ? 'เปิดสั่งอาหารผ่าน LINE แล้ว' : 'ปิดสั่งอาหารผ่าน LINE แล้ว');
+    push(next ? t('fnbm_switch_on') : t('fnbm_switch_off'));
   }
 
   function openCreate() {
-    setDraft({ ...EMPTY_DRAFT, category: grouped[grouped.length - 1]?.[0] ?? 'ทั่วไป' });
+    setDraft({ ...EMPTY_DRAFT, category: grouped[grouped.length - 1]?.[0] ?? t('fnbm_category_default') });
     setDrawerOpen(true);
   }
 
@@ -182,9 +188,9 @@ export function FnbMenuManager() {
     if (!res.ok) {
       const paywall = readPaywallDetail(res, json);
       if (paywall) return openPaywall(paywall);
-      return push(json.error ?? 'บันทึกเมนูไม่สำเร็จ', 'error');
+      return push(json.error ?? t('fnbm_save_failed'), 'error');
     }
-    push(json.warning ?? 'บันทึกเมนูแล้ว', json.warning ? 'info' : undefined);
+    push(json.warning ?? t('fnbm_saved'), json.warning ? 'info' : undefined);
     setDrawerOpen(false);
     await load();
   }
@@ -200,23 +206,23 @@ export function FnbMenuManager() {
     if (!res.ok) {
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, is_available: !next } : i)));
       const json = await res.json().catch(() => ({}));
-      push((json as { error?: string }).error ?? 'บันทึกไม่สำเร็จ', 'error');
+      push((json as { error?: string }).error ?? t('save_failed'), 'error');
     }
   }
 
   async function onDelete(item: MenuItem) {
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบเมนูนี้?',
-      description: 'ลูกค้าจะสั่งเมนูนี้ไม่ได้อีก ออเดอร์ที่สั่งไปแล้วยังอยู่ครบ',
-      context: { primary: item.item_name, secondary: `${item.price.toLocaleString('th-TH')} บาท` },
-      confirmLabel: 'ลบเมนู',
+      title: t('fnbm_delete_title'),
+      description: t('fnbm_delete_desc'),
+      context: { primary: item.item_name, secondary: formatMoney(item.price, lang) },
+      confirmLabel: t('fnbm_delete_confirm'),
     });
     if (!ok) return;
     const res = await fetch(`/api/fnb-menu?id=${item.id}`, { method: 'DELETE' });
     const json = await res.json();
-    if (!res.ok) return push(json.error ?? 'ลบเมนูไม่สำเร็จ', 'error');
-    push('ลบเมนูแล้ว');
+    if (!res.ok) return push(json.error ?? t('fnbm_delete_failed'), 'error');
+    push(t('fnbm_deleted'));
     await load();
   }
 
@@ -229,11 +235,11 @@ export function FnbMenuManager() {
           severity="info"
           action={
             <Button color="inherit" size="small" onClick={() => openUpgrade('portal')}>
-              ดูแพ็กเกจ
+              {t('view_plans')}
             </Button>
           }
         >
-          สั่งอาหารเครื่องดื่มผ่าน LINE ใช้ได้ตั้งแต่แพ็กเกจ Professional ขึ้นไป
+          {t('fnbm_locked')}
         </Alert>
       ) : null}
 
@@ -247,10 +253,10 @@ export function FnbMenuManager() {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => void onToggleSwitch(e.target.checked)}
               />
             }
-            label="เปิดให้ลูกค้าสั่งอาหารเครื่องดื่มผ่าน LINE"
+            label={t('fnbm_switch_label')}
           />
           <Typography variant="caption" color="text.secondary" display="block">
-            เมื่อเปิด ลูกค้าที่เช็คอินแล้วจะเห็นปุ่ม “สั่งอาหาร” ในหน้าคิวของฉัน และพนักงานเห็นออเดอร์ที่หน้า “ออเดอร์อาหาร” (ตั้งค่านี้ใช้ทั้งร้าน)
+            {t('fnbm_switch_hint')}
           </Typography>
         </CardContent>
       </Card>
@@ -265,20 +271,20 @@ export function FnbMenuManager() {
         <CardContent>
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
             <Box>
-              <Typography variant="subtitle1" fontWeight={600}>เมนู ({items.length})</Typography>
-              <Typography variant="caption" color="text.secondary">กดสวิตช์ “พร้อมขาย” เพื่อปิดเมนูที่หมดวันนี้ได้ทันที</Typography>
+              <Typography variant="subtitle1" fontWeight={600}>{t('fnbm_list_title', undefined, { count: items.length })}</Typography>
+              <Typography variant="caption" color="text.secondary">{t('fnbm_list_hint')}</Typography>
             </Box>
             <Button startIcon={<AddRoundedIcon />} variant="contained" onClick={openCreate} disabled={locked} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>
-              เพิ่มเมนู
+              {t('fnbm_add')}
             </Button>
           </Stack>
         </CardContent>
       </Card>
 
       {loading ? (
-        <Typography color="text.secondary">กำลังโหลด…</Typography>
+        <Typography color="text.secondary">{t('loading')}</Typography>
       ) : items.length === 0 ? (
-        <EmptyState title="ยังไม่มีเมนู" description="เพิ่มเมนูแรกเพื่อเริ่มรับออเดอร์จากลูกค้า" />
+        <EmptyState title={t('fnbm_empty_title')} description={t('fnbm_empty_desc')} />
       ) : (
         grouped.map(([category, list]) => (
           <Card key={category}>
@@ -293,20 +299,20 @@ export function FnbMenuManager() {
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                         <Typography fontWeight={600} noWrap>{item.item_name}</Typography>
-                        {item.is_bestseller ? <Chip size="small" color="error" label="ขายดี" /> : null}
-                        {item.auto_bestseller && !item.is_bestseller ? <Chip size="small" color="error" variant="outlined" label="ขายดี · อัตโนมัติ" /> : null}
-                        {item.is_recommended ? <Chip size="small" color="primary" label="แนะนำ" /> : null}
-                        {!item.active ? <Chip size="small" label="ซ่อน" /> : null}
+                        {item.is_bestseller ? <Chip size="small" color="error" label={t('fnbm_badge_best')} /> : null}
+                        {item.auto_bestseller && !item.is_bestseller ? <Chip size="small" color="error" variant="outlined" label={t('fnbm_badge_best_auto')} /> : null}
+                        {item.is_recommended ? <Chip size="small" color="primary" label={t('fnbm_badge_recommended')} /> : null}
+                        {!item.active ? <Chip size="small" label={t('fnbm_badge_hidden')} /> : null}
                       </Stack>
-                      <Typography variant="body2" color="text.secondary">{item.price.toLocaleString('th-TH')} บาท</Typography>
+                      <Typography variant="body2" color="text.secondary">{formatMoney(item.price, lang)}</Typography>
                     </Box>
                     <FormControlLabel
                       sx={{ m: 0 }}
                       control={<Switch size="small" checked={item.is_available} onChange={(e) => void onToggleAvailable(item, e.target.checked)} />}
-                      label={<Typography variant="caption">พร้อมขาย</Typography>}
+                      label={<Typography variant="caption">{t('fnbm_available')}</Typography>}
                     />
-                    <IconButton aria-label="แก้ไข" onClick={() => openEdit(item)} disabled={locked}><EditOutlinedIcon fontSize="small" /></IconButton>
-                    <IconButton aria-label="ลบ" onClick={() => void onDelete(item)}><DeleteOutlineIcon fontSize="small" /></IconButton>
+                    <IconButton aria-label={t('edit')} onClick={() => openEdit(item)} disabled={locked}><EditOutlinedIcon fontSize="small" /></IconButton>
+                    <IconButton aria-label={t('delete')} onClick={() => void onDelete(item)}><DeleteOutlineIcon fontSize="small" /></IconButton>
                   </Stack>
                 ))}
               </Stack>
@@ -318,33 +324,33 @@ export function FnbMenuManager() {
       <Drawer anchor="right" open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         <Box component="form" onSubmit={onSubmit} sx={{ width: { xs: '100vw', sm: 420 }, p: 3 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-            <Typography variant="h6">{draft.id ? 'แก้ไขเมนู' : 'เพิ่มเมนู'}</Typography>
-            <IconButton aria-label="ปิด" onClick={() => setDrawerOpen(false)}><CloseRoundedIcon /></IconButton>
+            <Typography variant="h6">{draft.id ? t('fnbm_edit') : t('fnbm_add')}</Typography>
+            <IconButton aria-label={t('close')} onClick={() => setDrawerOpen(false)}><CloseRoundedIcon /></IconButton>
           </Stack>
           <Stack spacing={2}>
-            <TextField label="ชื่อเมนู" required value={draft.item_name} onChange={(e) => setDraft({ ...draft, item_name: e.target.value })} inputProps={{ maxLength: 120 }} />
-            <TextField label="หมวด" required value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} helperText="เช่น เครื่องดื่ม, อาหารจานเดียว, ของทานเล่น" inputProps={{ maxLength: 60 }} />
-            <TextField label="ราคา (บาท)" required type="number" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} inputProps={{ min: 0, step: '0.01' }} />
-            <TextField label="รายละเอียด" multiline minRows={2} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} inputProps={{ maxLength: 500 }} />
-            <TextField label="ลำดับแสดง" type="number" value={draft.sort_order} onChange={(e) => setDraft({ ...draft, sort_order: e.target.value })} inputProps={{ min: 0 }} helperText="เลขน้อยแสดงก่อน" />
+            <TextField label={t('fnbm_f_name')} required value={draft.item_name} onChange={(e) => setDraft({ ...draft, item_name: e.target.value })} inputProps={{ maxLength: 120 }} />
+            <TextField label={t('fnbm_f_category')} required value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} helperText={t('fnbm_f_category_hint')} inputProps={{ maxLength: 60 }} />
+            <TextField label={t('fnbm_f_price')} required type="number" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} inputProps={{ min: 0, step: '0.01' }} />
+            <TextField label={t('fnbm_f_desc')} multiline minRows={2} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} inputProps={{ maxLength: 500 }} />
+            <TextField label={t('fnbm_f_sort')} type="number" value={draft.sort_order} onChange={(e) => setDraft({ ...draft, sort_order: e.target.value })} inputProps={{ min: 0 }} helperText={t('fnbm_f_sort_hint')} />
             <ImageUploader
               kind="menu"
               value={draft.image_url ? [draft.image_url] : []}
               onChange={(next) => setDraft({ ...draft, image_url: next[0] ?? '' })}
-              label="รูปเมนู"
-              hint="ลูกค้าเห็นรูปนี้ตอนเลือกสั่งใน LINE"
+              label={t('fnbm_f_image')}
+              hint={t('fnbm_f_image_hint')}
             />
             <Box>
-              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>ป้ายบนเมนู</Typography>
+              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>{t('fnbm_badges')}</Typography>
               <Stack direction="row" spacing={2} flexWrap="wrap">
-                <FormControlLabel control={<Switch checked={draft.is_recommended} onChange={(e) => setDraft({ ...draft, is_recommended: e.target.checked })} />} label="แนะนำ" />
-                <FormControlLabel control={<Switch checked={draft.is_bestseller} onChange={(e) => setDraft({ ...draft, is_bestseller: e.target.checked })} />} label="ขายดี" />
+                <FormControlLabel control={<Switch checked={draft.is_recommended} onChange={(e) => setDraft({ ...draft, is_recommended: e.target.checked })} />} label={t('fnbm_badge_recommended')} />
+                <FormControlLabel control={<Switch checked={draft.is_bestseller} onChange={(e) => setDraft({ ...draft, is_bestseller: e.target.checked })} />} label={t('fnbm_badge_best')} />
               </Stack>
-              <Typography variant="caption" color="text.secondary" display="block">ลูกค้าเห็นป้ายนี้ข้างชื่อเมนูหรือบนรูป ร้านเป็นคนเลือกเอง ระบบไม่ได้คำนวณจากยอดขาย</Typography>
+              <Typography variant="caption" color="text.secondary" display="block">{t('fnbm_badges_hint')}</Typography>
             </Box>
-            <FormControlLabel control={<Switch checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} />} label="แสดงในเมนู" />
+            <FormControlLabel control={<Switch checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} />} label={t('fnbm_f_active')} />
             <Button type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
-              {saving ? 'กำลังบันทึก…' : 'บันทึก'}
+              {saving ? t('saving') : t('save')}
             </Button>
           </Stack>
         </Box>

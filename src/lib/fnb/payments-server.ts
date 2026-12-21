@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { serverT } from '@/lib/i18n/server-text';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
 import { signBookingToken, verifyBookingToken } from '@/lib/payments/tokens';
@@ -219,8 +222,13 @@ async function markOrdersPaid(admin: AdminClient, args: { shopId: string; paymen
 /**
  * Tells the customer on LINE. Never throws: a customer without LINE, a shop
  * without a token or a LINE API failure must not undo what staff just did.
+ *
+ * @param args.text - The text, or a function that words it in the customer's stored language.
  */
-export async function safeNotifyFnbPayment(admin: AdminClient, args: { shopId: string; lineUserPk: string | null; text: string }): Promise<boolean> {
+export async function safeNotifyFnbPayment(
+  admin: AdminClient,
+  args: { shopId: string; lineUserPk: string | null; text: string | ((lang: Lang) => string) },
+): Promise<boolean> {
   try {
     if (!args.lineUserPk) return false;
     const [{ data: lineUser }, { data: shop }] = await Promise.all([
@@ -230,8 +238,10 @@ export async function safeNotifyFnbPayment(admin: AdminClient, args: { shopId: s
     const to = (lineUser as { line_user_id?: string | null } | null)?.line_user_id;
     const token = (shop as { line_channel_access_token?: string | null } | null)?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!to || !token) return false;
-    const shopName = (shop as { name?: string | null } | null)?.name ?? 'ร้าน';
-    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${args.text}` }]);
+    const lang = await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: to });
+    const shopName = (shop as { name?: string | null } | null)?.name ?? serverT(lang, 'linePay.shop_fallback');
+    const text = typeof args.text === 'function' ? args.text(lang) : args.text;
+    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${text}` }]);
     return true;
   } catch (e) {
     console.error('[fnb_payment_notify_failed]', e instanceof Error ? e.message : e);
@@ -284,7 +294,10 @@ export async function approveFnbPayment(admin: AdminClient, args: { shopId: stri
   const notified = await safeNotifyFnbPayment(admin, {
     shopId: args.shopId,
     lineUserPk: payment.line_user_id,
-    text: `ร้านยืนยันการชำระค่าอาหาร ${Number(payment.amount).toLocaleString('th-TH')} บาทแล้ว ขอบคุณค่ะ`,
+    text: (lang) =>
+      serverT(lang, 'linePay.fnb_pay_confirmed', {
+        amount: Number(payment.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US'),
+      }),
   });
   return { ok: true, payment: updated as FnbPaymentRow, notified };
 }
@@ -327,7 +340,7 @@ export async function rejectFnbPayment(
   const notified = await safeNotifyFnbPayment(admin, {
     shopId: args.shopId,
     lineUserPk: payment.line_user_id,
-    text: `สลิปค่าอาหารยังไม่ผ่านการตรวจสอบ: ${args.reason}\nกรุณาส่งสลิปใหม่ในหน้าสั่งอาหาร`,
+    text: (lang) => serverT(lang, 'linePay.fnb_slip_rejected', { reason: args.reason }),
   });
   return { ok: true, payment: updated as FnbPaymentRow, notified };
 }

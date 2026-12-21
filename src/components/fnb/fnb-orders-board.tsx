@@ -5,6 +5,8 @@ import { Alert, Box, Button, Card, CardContent, Chip, Stack, TextField, ToggleBu
 import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { formatDate, formatNumber, formatTime } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { formatDateDMY } from '@/lib/utils/date-format';
 import { FNB_OPTIONS_OFF, type FnbOptions } from '@/lib/fnb/options';
 import { kitchenStartTime } from '@/lib/fnb/preorder';
@@ -57,7 +59,6 @@ type ServiceRequest = {
   booking_resources: Order['booking_resources'];
 };
 
-const STATUS_LABEL: Record<OrderStatus, string> = { scheduled: 'สั่งล่วงหน้า', new: 'ใหม่', preparing: 'กำลังทำ', served: 'เสิร์ฟแล้ว', cancelled: 'ยกเลิก' };
 const STATUS_COLOR: Record<OrderStatus, 'warning' | 'info' | 'success' | 'default'> = { scheduled: 'default', new: 'warning', preparing: 'info', served: 'success', cancelled: 'default' };
 /** The board refreshes itself so a new order shows up without staff reloading. */
 const POLL_MS = 10_000;
@@ -73,6 +74,7 @@ function whereLabel(o: Pick<Order, 'bookings'> & { booking_resources?: Order['bo
 
 /** Portal: live order board for staff (new → preparing → served). */
 export function FnbOrdersBoard() {
+  const { t, lang } = useTranslation('portalOps');
   const { push } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
@@ -131,10 +133,10 @@ export function FnbOrdersBoard() {
     const json = await res.json();
     setBusyId(null);
     if (!res.ok) {
-      push(json.error ?? 'อัปเดตสถานะไม่สำเร็จ', 'error');
+      push(json.error ?? t('fnbb_status_failed'), 'error');
       return void load();
     }
-    if (json.data?.notified === false && status !== 'cancelled') push('อัปเดตแล้ว (ส่ง LINE ถึงลูกค้าไม่ได้)', 'info');
+    if (json.data?.notified === false && status !== 'cancelled') push(t('fnbb_updated_no_line'), 'info');
     await load();
   }
 
@@ -145,20 +147,20 @@ export function FnbOrdersBoard() {
     const json = await res.json().catch(() => ({}));
     setBusyId(null);
     if (!res.ok) {
-      push((json as { error?: string }).error ?? 'บันทึกไม่สำเร็จ', 'error');
+      push((json as { error?: string }).error ?? t('save_failed'), 'error');
       return void load();
     }
     if (body.action === 'reject') setRejecting(null);
-    push(body.action === 'approve' ? 'ยืนยันการชำระแล้ว' : body.action === 'reject' ? 'แจ้งลูกค้าให้ส่งสลิปใหม่แล้ว' : 'บันทึกรับเงินแล้ว');
+    push(body.action === 'approve' ? t('fnbb_pay_approved') : body.action === 'reject' ? t('fnbb_pay_rejected') : t('fnbb_pay_counter'));
     await load();
   }
 
   async function counterPaid(order: Order) {
     const ok = await confirm({
       tone: 'warning',
-      title: `รับเงินค่าอาหารของ ${whereLabel(order)} แล้ว?`,
-      description: 'ออเดอร์ที่ยังไม่ชำระทั้งหมดของคิวนี้จะถูกบันทึกว่าชำระแล้ว (เงินสด/บัตรที่ร้าน) และ QR ที่ลูกค้าเปิดค้างไว้จะถูกยกเลิก',
-      confirmLabel: 'บันทึกรับเงิน',
+      title: t('fnbb_counter_title', undefined, { where: whereLabel(order) }),
+      description: t('fnbb_counter_desc'),
+      confirmLabel: t('fnbb_counter_confirm'),
     });
     if (ok) await payAction({ action: 'counter_paid', booking_id: order.booking_id }, order.id);
   }
@@ -173,10 +175,10 @@ export function FnbOrdersBoard() {
     const json = await res.json();
     setBusyId(null);
     if (!res.ok) {
-      push(json.error ?? 'อัปเดตคำขอไม่สำเร็จ', 'error');
+      push(json.error ?? t('fnbb_request_failed'), 'error');
       return void load();
     }
-    if (status === 'acknowledged' && json.data?.notified === false) push('รับทราบแล้ว (ส่ง LINE ถึงลูกค้าไม่ได้)', 'info');
+    if (status === 'acknowledged' && json.data?.notified === false) push(t('fnbb_ack_no_line'), 'info');
     await load();
   }
 
@@ -189,26 +191,26 @@ export function FnbOrdersBoard() {
               <Box>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                   <Typography variant="h6" fontWeight={700}>{whereLabel(r)}</Typography>
-                  <Chip size="small" color={r.request_type === 'bill' ? 'secondary' : 'error'} label={r.request_type === 'bill' ? 'ขอเช็คบิล' : 'เรียกพนักงาน'} />
+                  <Chip size="small" color={r.request_type === 'bill' ? 'secondary' : 'error'} label={r.request_type === 'bill' ? t('fnbb_req_bill') : t('fnbb_req_staff')} />
                 </Stack>
                 <Typography variant="caption" color="text.secondary">
-                  {[customerLabel(r), new Date(r.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                  {[customerLabel(r), formatTime(r.created_at)].filter(Boolean).join(' · ')}
                 </Typography>
               </Box>
-              <Chip size="small" color={r.status === 'open' ? 'warning' : 'info'} label={r.status === 'open' ? 'รอรับทราบ' : 'รับทราบแล้ว'} />
+              <Chip size="small" color={r.status === 'open' ? 'warning' : 'info'} label={r.status === 'open' ? t('fnbb_req_open') : t('fnbb_req_acked')} />
             </Stack>
             {r.request_type === 'bill' && r.total_amount !== null ? (
               <Typography sx={{ mt: 1.5 }}>
-                ค่าบูทที่ยังไม่จ่าย {Number(r.booking_amount ?? 0).toLocaleString('th-TH')} + อาหาร {Number(r.fnb_amount ?? 0).toLocaleString('th-TH')} ={' '}
-                <b>{Number(r.total_amount).toLocaleString('th-TH')} บาท</b>
-                <Typography component="span" variant="caption" color="text.secondary" display="block">ยอดโดยประมาณ ณ ตอนที่ลูกค้ากด กรุณายืนยันยอดจริงที่บูท (ยังไม่รวมเวลาที่ใช้เกิน)</Typography>
+                {t('fnbb_bill_sum', undefined, { booking: formatNumber(Number(r.booking_amount ?? 0)), food: formatNumber(Number(r.fnb_amount ?? 0)) })}{' '}
+                <b>{t('amount_baht', undefined, { amount: formatNumber(Number(r.total_amount)) })}</b>
+                <Typography component="span" variant="caption" color="text.secondary" display="block">{t('fnbb_bill_note')}</Typography>
               </Typography>
             ) : null}
             <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
               {r.status === 'open' ? (
-                <Button variant="contained" disabled={busyId === r.id} onClick={() => void moveRequest(r, 'acknowledged')} sx={{ minHeight: 44 }}>รับทราบ</Button>
+                <Button variant="contained" disabled={busyId === r.id} onClick={() => void moveRequest(r, 'acknowledged')} sx={{ minHeight: 44 }}>{t('fnbb_ack')}</Button>
               ) : null}
-              <Button variant={r.status === 'open' ? 'text' : 'contained'} color="success" disabled={busyId === r.id} onClick={() => void moveRequest(r, 'closed')} sx={{ minHeight: 44 }}>เสร็จแล้ว</Button>
+              <Button variant={r.status === 'open' ? 'text' : 'contained'} color="success" disabled={busyId === r.id} onClick={() => void moveRequest(r, 'closed')} sx={{ minHeight: 44 }}>{t('fnbb_done')}</Button>
             </Stack>
           </CardContent>
         </Card>
@@ -222,23 +224,23 @@ export function FnbOrdersBoard() {
                 <Box>
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                     <Typography variant="h6" fontWeight={700}>{whereLabel(p)}</Typography>
-                    <Chip size="small" color="warning" label="สลิปค่าอาหารรอตรวจ" />
+                    <Chip size="small" color="warning" label={t('fnbb_slip_waiting')} />
                   </Stack>
                   <Typography variant="caption" color="text.secondary">
-                    {[customerLabel(p), new Date(p.updated_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                    {[customerLabel(p), formatTime(p.updated_at)].filter(Boolean).join(' · ')}
                   </Typography>
                 </Box>
-                <Typography variant="h6" fontWeight={800}>{Number(p.amount).toLocaleString('th-TH')} บาท</Typography>
+                <Typography variant="h6" fontWeight={800}>{t('amount_baht', undefined, { amount: formatNumber(Number(p.amount)) })}</Typography>
               </Stack>
               {p.slip_url ? (
-                <Button component="a" href={p.slip_url} target="_blank" rel="noopener noreferrer" variant="outlined" size="small" sx={{ mt: 1.5 }}>เปิดดูสลิป</Button>
+                <Button component="a" href={p.slip_url} target="_blank" rel="noopener noreferrer" variant="outlined" size="small" sx={{ mt: 1.5 }}>{t('fnbb_open_slip')}</Button>
               ) : (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>เปิดรูปสลิปไม่ได้ กรุณารีเฟรช</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{t('fnbb_slip_unavailable')}</Typography>
               )}
               {rejecting?.id === p.id ? (
                 <Stack spacing={1} sx={{ mt: 2 }}>
                   <TextField
-                    label="เหตุผลที่ไม่ผ่าน (ลูกค้าจะเห็น)"
+                    label={t('fnbb_reject_reason')}
                     size="small"
                     value={rejecting.reason}
                     onChange={(e) => setRejecting({ id: p.id, reason: e.target.value })}
@@ -246,32 +248,32 @@ export function FnbOrdersBoard() {
                     autoFocus
                   />
                   <Stack direction="row" spacing={1}>
-                    <Button variant="contained" color="error" disabled={busyId === p.id || !rejecting.reason.trim()} onClick={() => void payAction({ action: 'reject', id: p.id, reason: rejecting.reason.trim() }, p.id)} sx={{ minHeight: 44 }}>ยืนยันไม่ผ่าน</Button>
-                    <Button onClick={() => setRejecting(null)} sx={{ minHeight: 44 }}>กลับ</Button>
+                    <Button variant="contained" color="error" disabled={busyId === p.id || !rejecting.reason.trim()} onClick={() => void payAction({ action: 'reject', id: p.id, reason: rejecting.reason.trim() }, p.id)} sx={{ minHeight: 44 }}>{t('fnbb_reject_confirm')}</Button>
+                    <Button onClick={() => setRejecting(null)} sx={{ minHeight: 44 }}>{t('back')}</Button>
                   </Stack>
                 </Stack>
               ) : (
                 <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-                  <Button variant="contained" color="success" disabled={busyId === p.id} onClick={() => void payAction({ action: 'approve', id: p.id }, p.id)} sx={{ minHeight: 44 }}>ยืนยันเงินเข้า</Button>
-                  <Button color="error" disabled={busyId === p.id} onClick={() => setRejecting({ id: p.id, reason: '' })} sx={{ minHeight: 44 }}>สลิปไม่ผ่าน</Button>
+                  <Button variant="contained" color="success" disabled={busyId === p.id} onClick={() => void payAction({ action: 'approve', id: p.id }, p.id)} sx={{ minHeight: 44 }}>{t('fnbb_approve')}</Button>
+                  <Button color="error" disabled={busyId === p.id} onClick={() => setRejecting({ id: p.id, reason: '' })} sx={{ minHeight: 44 }}>{t('fnbb_reject')}</Button>
                 </Stack>
               )}
             </CardContent>
           </Card>
         ))}
-      {fnbOff ? <Alert severity="warning">ตอนนี้ปิดการสั่งอาหารผ่าน LINE อยู่ — ออเดอร์เก่ายังจัดการได้ตามปกติ เปิดได้ที่หน้า “เมนูอาหาร”</Alert> : null}
+      {fnbOff ? <Alert severity="warning">{t('fnbb_off')}</Alert> : null}
       <ToggleButtonGroup size="small" exclusive value={filter} onChange={(_, v: 'open' | 'scheduled' | 'all' | null) => v && setFilter(v)}>
-        <ToggleButton value="open">ที่ต้องทำ</ToggleButton>
-        {takesPreorders ? <ToggleButton value="scheduled">สั่งล่วงหน้า</ToggleButton> : null}
-        <ToggleButton value="all">ย้อนหลัง 24 ชม.</ToggleButton>
+        <ToggleButton value="open">{t('fnbb_tab_open')}</ToggleButton>
+        {takesPreorders ? <ToggleButton value="scheduled">{t('fnbb_status_scheduled')}</ToggleButton> : null}
+        <ToggleButton value="all">{t('fnbb_tab_all')}</ToggleButton>
       </ToggleButtonGroup>
 
       {loading ? (
-        <Typography color="text.secondary">กำลังโหลด…</Typography>
+        <Typography color="text.secondary">{t('loading')}</Typography>
       ) : orders.length === 0 ? (
         <EmptyState
-          title={filter === 'scheduled' ? 'ยังไม่มีออเดอร์ล่วงหน้า' : 'ยังไม่มีออเดอร์'}
-          description={filter === 'scheduled' ? 'ออเดอร์ที่ลูกค้าสั่งไว้ก่อนมาถึงจะรออยู่ที่นี่ และย้ายไป "ที่ต้องทำ" เองเมื่อถึงเวลา' : 'ออเดอร์จากลูกค้าจะขึ้นที่นี่อัตโนมัติ'}
+          title={filter === 'scheduled' ? t('fnbb_empty_scheduled') : t('fnbb_empty')}
+          description={filter === 'scheduled' ? t('fnbb_empty_scheduled_desc') : t('fnbb_empty_desc')}
         />
       ) : (
         orders.map((o) => (
@@ -281,25 +283,26 @@ export function FnbOrdersBoard() {
                 <Box>
                   <Typography variant="h6" fontWeight={700}>{whereLabel(o)}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {[customerLabel(o), new Date(o.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ')}
+                    {[customerLabel(o), formatTime(o.created_at)].filter(Boolean).join(' · ')}
                   </Typography>
                 </Box>
                 <Stack direction="row" spacing={0.5} alignItems="center">
                   {tracksPayment && o.status !== 'cancelled' ? (
-                    <Chip size="small" variant="outlined" color={o.paid_at ? 'success' : 'default'} label={o.paid_at ? 'ชำระแล้ว' : 'ยังไม่ชำระ'} />
+                    <Chip size="small" variant="outlined" color={o.paid_at ? 'success' : 'default'} label={o.paid_at ? t('fnbb_paid') : t('fnbb_unpaid')} />
                   ) : null}
-                  <Chip size="small" color={STATUS_COLOR[o.status] ?? 'default'} label={STATUS_LABEL[o.status] ?? o.status} />
+                  <Chip size="small" color={STATUS_COLOR[o.status] ?? 'default'} label={t(`fnbb_status_${o.status}`, o.status)} />
                 </Stack>
               </Stack>
               {o.status === 'scheduled' && o.bookings?.start_time ? (
                 <Alert severity={o.paid_at ? 'success' : 'warning'} sx={{ mt: 1.5 }}>
-                  นัด {formatDateDMY(o.bookings.booking_date)} {String(o.bookings.start_time).slice(0, 5)} น.
-                  {options.pickupEnabled && o.bookings.service_id === options.pickupServiceId ? ' · ลูกค้ามารับเอง' : ''}
+                  {t('fnbb_appt', undefined, { date: lang === 'th' ? formatDateDMY(o.bookings.booking_date) : formatDate(o.bookings.booking_date, lang), time: String(o.bookings.start_time).slice(0, 5) })}
+                  {options.pickupEnabled && o.bookings.service_id === options.pickupServiceId ? ` · ${t('fnbb_pickup')}` : ''}
+                  {' · '}
                   {o.paid_at
-                    ? ` · เข้าครัวอัตโนมัติ ${kitchenStartTime(String(o.bookings.start_time), options.leadMinutes)} น.`
+                    ? t('fnbb_kitchen_auto', undefined, { time: kitchenStartTime(String(o.bookings.start_time), options.leadMinutes) })
                     : options.requirePrepay
-                      ? ' · รอลูกค้าชำระเงิน ยังไม่เข้าครัว'
-                      : ' · ยังไม่ชำระ จะเข้าครัวเมื่อลูกค้าเช็คอิน'}
+                      ? t('fnbb_wait_pay')
+                      : t('fnbb_wait_checkin')}
                 </Alert>
               ) : null}
 
@@ -307,30 +310,30 @@ export function FnbOrdersBoard() {
                 {(o.fnb_order_items ?? []).map((i) => (
                   <Stack key={i.id} direction="row" justifyContent="space-between">
                     <Typography>{i.quantity} × {i.item_name}{i.note ? ` (${i.note})` : ''}</Typography>
-                    <Typography color="text.secondary">{(i.unit_price * i.quantity).toLocaleString('th-TH')}</Typography>
+                    <Typography color="text.secondary">{formatNumber(i.unit_price * i.quantity)}</Typography>
                   </Stack>
                 ))}
               </Stack>
               {o.note ? <Alert severity="info" sx={{ mt: 1.5 }}>{o.note}</Alert> : null}
-              <Typography fontWeight={700} sx={{ mt: 1.5 }}>รวม {Number(o.total_amount).toLocaleString('th-TH')} บาท</Typography>
+              <Typography fontWeight={700} sx={{ mt: 1.5 }}>{t('fnbb_total', undefined, { amount: formatNumber(Number(o.total_amount)) })}</Typography>
 
               {o.status === 'new' || o.status === 'preparing' ? (
                 <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                   {o.status === 'new' ? (
-                    <Button variant="contained" disabled={busyId === o.id} onClick={() => void move(o, 'preparing')} sx={{ minHeight: 44 }}>รับออเดอร์</Button>
+                    <Button variant="contained" disabled={busyId === o.id} onClick={() => void move(o, 'preparing')} sx={{ minHeight: 44 }}>{t('fnbb_accept')}</Button>
                   ) : null}
-                  <Button variant="contained" color="success" disabled={busyId === o.id} onClick={() => void move(o, 'served')} sx={{ minHeight: 44 }}>เสิร์ฟแล้ว</Button>
-                  <Button color="error" disabled={busyId === o.id} onClick={() => void move(o, 'cancelled')} sx={{ minHeight: 44 }}>ยกเลิก</Button>
+                  <Button variant="contained" color="success" disabled={busyId === o.id} onClick={() => void move(o, 'served')} sx={{ minHeight: 44 }}>{t('fnbb_served')}</Button>
+                  <Button color="error" disabled={busyId === o.id} onClick={() => void move(o, 'cancelled')} sx={{ minHeight: 44 }}>{t('fnbb_cancel')}</Button>
                 </Stack>
               ) : null}
               {o.status === 'scheduled' ? (
                 <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-                  <Button variant="contained" disabled={busyId === o.id} onClick={() => void move(o, 'preparing')} sx={{ minHeight: 44 }}>เริ่มทำตอนนี้</Button>
-                  <Button color="error" disabled={busyId === o.id} onClick={() => void move(o, 'cancelled')} sx={{ minHeight: 44 }}>ยกเลิก</Button>
+                  <Button variant="contained" disabled={busyId === o.id} onClick={() => void move(o, 'preparing')} sx={{ minHeight: 44 }}>{t('fnbb_start_now')}</Button>
+                  <Button color="error" disabled={busyId === o.id} onClick={() => void move(o, 'cancelled')} sx={{ minHeight: 44 }}>{t('fnbb_cancel')}</Button>
                 </Stack>
               ) : null}
               {tracksPayment && !o.paid_at && o.status !== 'cancelled' ? (
-                <Button variant="outlined" size="small" disabled={busyId === o.id} onClick={() => void counterPaid(o)} sx={{ mt: 1.5 }}>รับเงินที่ร้านแล้ว</Button>
+                <Button variant="outlined" size="small" disabled={busyId === o.id} onClick={() => void counterPaid(o)} sx={{ mt: 1.5 }}>{t('fnbb_counter_paid')}</Button>
               ) : null}
             </CardContent>
           </Card>

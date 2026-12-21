@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushMessage } from '@/lib/line/client';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
@@ -5,7 +7,7 @@ import { formatPackageMinutes } from './rules';
 
 /**
  * Tell a customer about their package on LINE (activated / slip rejected).
- * One push from the shop's own OA; never throws. Customers without LINE get nothing.
+ * One push from the shop's own OA, in the customer's stored language; never throws. Customers without LINE get nothing.
  *
  * @returns Whether a push was sent.
  */
@@ -44,12 +46,25 @@ export async function safeNotifyPackageCustomer(
         })
       : null;
 
-    const text =
+    const lang = await getLineUserLanguage(admin, { shopId: opts.shopId, lineUserId: to });
+    const lines =
       opts.kind === 'activated'
-        ? `แพ็กเกจ "${opts.packageName}" พร้อมใช้แล้ว\nคงเหลือ ${formatPackageMinutes(opts.remainingMinutes ?? 0)}${
-            opts.expiresOn ? `\nใช้ได้ถึง ${opts.expiresOn.split('-').reverse().join('/')}` : ''
-          }\nเลือก "ใช้แพ็กเกจ" ตอนจองคิวได้เลย${url ? `\n${url}` : ''}`
-        : `สลิปซื้อแพ็กเกจ "${opts.packageName}" ยังไม่ผ่านการตรวจ${opts.reason ? `\nเหตุผล: ${opts.reason}` : ''}\nกรุณาส่งสลิปใหม่ที่หน้าสมาชิก${url ? `\n${url}` : ''}`;
+        ? [
+            serverT(lang, 'linePay.package_activated', {
+              name: opts.packageName,
+              remaining: formatPackageMinutes(opts.remainingMinutes ?? 0, lang),
+            }),
+            ...(opts.expiresOn
+              ? [serverT(lang, 'linePay.package_valid_until', { date: opts.expiresOn.split('-').reverse().join('/') })]
+              : []),
+            serverT(lang, 'linePay.package_use_hint'),
+          ]
+        : [
+            serverT(lang, 'linePay.package_rejected', { name: opts.packageName }),
+            ...(opts.reason ? [serverT(lang, 'linePay.package_reason', { reason: opts.reason })] : []),
+            serverT(lang, 'linePay.package_resend'),
+          ];
+    const text = [...lines, ...(url ? [url] : [])].join('\n');
     await pushMessage(token, to, [{ type: 'text', text }]);
     return true;
   } catch (e) {

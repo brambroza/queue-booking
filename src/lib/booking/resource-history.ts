@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 /**
  * "Which court did I book last time?" — derived from the customer's own booking
  * history so the LIFF picker can flag and surface familiar resources.
@@ -68,12 +70,17 @@ export function sortResourcesByHistory<T extends { id: string }>(resources: Read
     .map((x) => x.resource);
 }
 
-/** Short Thai badge for a resource card, or `undefined` when the customer never booked it. */
-export function resourceHistoryBadge(resourceId: string, history: ResourceHistory): string | undefined {
+/**
+ * Short badge for a resource card, or `undefined` when the customer never booked it.
+ * @param resourceId Resource of the card.
+ * @param history Result of `summarizeResourceHistory`.
+ * @param lang Display language (Thai when omitted, as before).
+ */
+export function resourceHistoryBadge(resourceId: string, history: ResourceHistory, lang: Lang = 'th'): string | undefined {
   const entry = history.byResource.get(resourceId);
   if (!entry) return undefined;
   if (history.latestResourceId === resourceId) {
-    return entry.count > 1 ? `จองล่าสุด • เคยจอง ${entry.count} ครั้ง` : 'จองล่าสุด';
+    return entry.count > 1 ? serverT(lang, 'liff.history_latest_count', { n: entry.count }) : serverT(lang, 'liff.history_latest');
   }
-  return `เคยจอง ${entry.count} ครั้ง`;
+  return serverT(lang, 'liff.history_count', { n: entry.count });
 }

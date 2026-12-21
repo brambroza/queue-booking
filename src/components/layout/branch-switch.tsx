@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import StorefrontRoundedIcon from '@mui/icons-material/StorefrontRounded';
 import { Button, Chip, IconButton, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useBranchScope } from '@/components/layout/branch-scope-provider';
 
 /**
@@ -13,6 +14,7 @@ import { useBranchScope } from '@/components/layout/branch-scope-provider';
  */
 export function BranchSwitch() {
   const { loading, scope, branches, branchId, setBranchId } = useBranchScope();
+  const { t } = useTranslation('portalShell');
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
   if (loading || branches.length < 2) {
@@ -30,7 +32,7 @@ export function BranchSwitch() {
     return null;
   }
 
-  const allLabel = scope === 'shop' ? 'ทุกสาขา' : 'ทุกสาขาของฉัน';
+  const allLabel = scope === 'shop' ? t('all_branches') : t('my_branches');
   const current = branches.find((b) => b.id === branchId);
   const currentLabel = current?.branch_name ?? allLabel;
 
@@ -41,7 +43,7 @@ export function BranchSwitch() {
         <IconButton
           size="small"
           color="primary"
-          aria-label={`เลือกสาขา: ${currentLabel}`}
+          aria-label={t('pick_branch', undefined, { name: currentLabel })}
           onClick={(e) => setAnchorEl(e.currentTarget)}
           sx={{ display: { xs: 'inline-flex', sm: 'none' }, border: '1px solid', borderColor: 'divider' }}
         >

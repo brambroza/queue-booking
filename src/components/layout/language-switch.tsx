@@ -8,7 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { toPublicLocalizedPath } from '@/lib/i18n/public-routes';
 
 export function LanguageSwitch() {
-  const { lang, setLang, languages } = useI18n();
+  const { lang, setLang, languages, t } = useI18n();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const pathname = usePathname();
   const router = useRouter();
@@ -24,9 +24,9 @@ export function LanguageSwitch() {
 
   return (
     <>
-      <Tooltip title={`Language: ${String(active.code).toUpperCase()}`}>
+      <Tooltip title={t('lang.current', undefined, { name: String(active.code).toUpperCase() })}>
         <IconButton
-          aria-label="Switch language"
+          aria-label={t('lang.switch')}
           onClick={(e) => setAnchorEl(e.currentTarget)}
           sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}
         >
@@ -47,7 +47,7 @@ export function LanguageSwitch() {
             key={String(l.code)}
             selected={l.code === lang}
             onClick={() => {
-              const nextLang = ((l.code as 'th' | 'en') ?? 'th');
+              const nextLang = l.code === 'th' ? 'th' : 'en';
               setLang(nextLang);
 
               // Public pages are language-routed (/ and /en/*) where an English page exists;

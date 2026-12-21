@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushMessage } from '@/lib/line/client';
 import { bookingPaymentExpiredFlex } from '@/lib/line/messages';
+import { cardDateLabel } from '@/lib/line/messages-date';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
 import { PAYMENT_EXPIRED_LOG_ACTION, PAYMENT_HOLD_UNPAID_STATUSES, appendPaymentExpiredNote } from './payment-hold';
 import { grantPendingCancelCredits, safeReturnBookingCredit } from '@/lib/credits/credits-server';
 
@@ -259,6 +260,7 @@ async function safeNotifyPaymentExpired(
     const token = shopRow?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!externalLineId || !token) return false;
 
+    const lang = await getLineUserLanguage(admin, { shopId: opts.shopId, lineUserId: externalLineId });
     const liffUrl = resolveCustomerLiffUrl({
       shopKey: shopRow?.shop_key,
       liffId: shopRow?.liff_id,
@@ -270,9 +272,10 @@ async function safeNotifyPaymentExpired(
       bookingPaymentExpiredFlex({
         shopName: shopRow?.name ?? 'Queue Booking',
         queueNumber: opts.queueLabel,
-        date: formatThaiDateLabel(String(booking.booking_date)),
+        date: cardDateLabel(String(booking.booking_date), lang),
         time: String(booking.start_time).slice(0, 5),
         liffUrl,
+        lang,
       }),
     ]);
     return true;

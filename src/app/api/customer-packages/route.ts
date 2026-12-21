@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -32,8 +35,8 @@ const LIST_COLUMNS_BASE = `${CUSTOMER_PACKAGE_COLUMNS},customers(full_name,nickn
 /** With the staff memo name (ชื่อจำ); falls back to the base list before migration `202612080001`. */
 const LIST_COLUMNS = `${CUSTOMER_PACKAGE_COLUMNS},customers(full_name,nickname,memo_name,phone)`;
 
-function errorResponse(e: unknown) {
-  const subscription = subscriptionErrorResponse(e);
+function errorResponse(e: unknown, lang: Lang) {
+  const subscription = subscriptionErrorResponse(e, lang);
   if (subscription) return subscription;
   return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
 }
@@ -45,6 +48,7 @@ async function loadOne(admin: ReturnType<typeof createAdminClient>, shopId: stri
 }
 
 export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { profile } = await requireAuthContext({ roles: [...READ_ROLES] });
     const admin = createAdminClient();
@@ -59,7 +63,7 @@ export async function GET(req: Request) {
       const { error } = rowResult;
       const row = rowResult.data as unknown as Record<string, unknown> | null;
       if (error) return NextResponse.json({ error: PACKAGES_NOT_READY }, { status: 503 });
-      if (!row) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
+      if (!row) return NextResponse.json({ error: staffText(lang, 'package_not_found') }, { status: 404 });
       const [{ data: ledger }, { data: slips }] = await Promise.all([
         admin
           .from('package_ledger')
@@ -114,15 +118,16 @@ export async function GET(req: Request) {
     });
     return NextResponse.json({ data: rows, ready: true });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const parsed = sellPackageSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const sub = await getSubscriptionState(profile.shop_id);
     if (!sub.active || !planAllowsPackages(sub.planCode)) {
       throw new SubscriptionFeatureLockedError('แพ็กเกจชั่วโมงแบบจ่ายล่วงหน้า', sub.planCode, 'packages');
@@ -140,8 +145,8 @@ export async function POST(req: Request) {
         .maybeSingle(),
     ]);
     if (templateError) return NextResponse.json({ error: PACKAGES_NOT_READY }, { status: 503 });
-    if (!customer) return NextResponse.json({ error: 'ไม่พบลูกค้า' }, { status: 404 });
-    if (!template || !template.active) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ หรือแพ็กเกจปิดขายอยู่' }, { status: 404 });
+    if (!customer) return NextResponse.json({ error: staffText(lang, 'customer_not_found') }, { status: 404 });
+    if (!template || !template.active) return NextResponse.json({ error: staffText(lang, 'package_not_on_sale') }, { status: 404 });
 
     const { data: created, error } = await admin
       .from('customer_packages')
@@ -167,7 +172,7 @@ export async function POST(req: Request) {
       .single();
     if (error || !created) {
       console.error('[customer-packages] sell failed:', error?.message);
-      return NextResponse.json({ error: 'บันทึกการขายไม่สำเร็จ' }, { status: 500 });
+      return NextResponse.json({ error: staffText(lang, 'package_sell_failed') }, { status: 500 });
     }
     const { error: actError } = await admin.rpc('activate_customer_package', {
       p_shop_id: profile.shop_id,
@@ -177,7 +182,7 @@ export async function POST(req: Request) {
     });
     if (actError) {
       console.error('[customer-packages] activate failed:', actError.message);
-      return NextResponse.json({ error: 'บันทึกการขายแล้ว แต่เปิดใช้แพ็กเกจไม่สำเร็จ กรุณากดอนุมัติอีกครั้ง' }, { status: 500 });
+      return NextResponse.json({ error: staffText(lang, 'package_activate_failed') }, { status: 500 });
     }
 
     await writeAuditLog({
@@ -202,19 +207,20 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ data: row });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const parsed = customerPackageActionSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     const body = parsed.data;
     const admin = createAdminClient();
     const row = await loadOne(admin, profile.shop_id, body.id);
-    if (!row) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
+    if (!row) return NextResponse.json({ error: staffText(lang, 'package_not_found') }, { status: 404 });
     const now = new Date().toISOString();
 
     if (body.action === 'approve') {
@@ -225,7 +231,7 @@ export async function PATCH(req: Request) {
         p_note: 'payment approved',
       });
       if (error) throw error;
-      if (!ok) return NextResponse.json({ error: 'แพ็กเกจนี้อนุมัติไปแล้วหรือไม่อยู่ในสถานะรออนุมัติ' }, { status: 409 });
+      if (!ok) return NextResponse.json({ error: staffText(lang, 'package_not_pending') }, { status: 409 });
       await admin
         .from('package_slips')
         .update({ status: 'approved', reviewed_by: user.id, reviewed_at: now })
@@ -243,7 +249,7 @@ export async function PATCH(req: Request) {
       });
     } else if (body.action === 'reject') {
       if (!['awaiting_verification', 'pending_payment'].includes(row.status)) {
-        return NextResponse.json({ error: 'แพ็กเกจนี้ไม่ได้รอตรวจสลิป' }, { status: 409 });
+        return NextResponse.json({ error: staffText(lang, 'package_not_awaiting_slip') }, { status: 409 });
       }
       const { error } = await admin
         .from('customer_packages')
@@ -268,12 +274,12 @@ export async function PATCH(req: Request) {
       });
       if (error) {
         const code = packageDbErrorCode(error.message);
-        if (code === 'package_negative') return NextResponse.json({ error: 'ปรับแล้วยอดคงเหลือติดลบไม่ได้' }, { status: 400 });
-        if (code === 'package_unavailable') return NextResponse.json({ error: 'ปรับยอดได้เฉพาะแพ็กเกจที่ใช้งานอยู่' }, { status: 409 });
+        if (code === 'package_negative') return NextResponse.json({ error: staffText(lang, 'package_negative') }, { status: 400 });
+        if (code === 'package_unavailable') return NextResponse.json({ error: staffText(lang, 'package_adjust_active_only') }, { status: 409 });
         throw error;
       }
     } else {
-      if (row.status === 'cancelled') return NextResponse.json({ error: 'แพ็กเกจนี้ยกเลิกไปแล้ว' }, { status: 409 });
+      if (row.status === 'cancelled') return NextResponse.json({ error: staffText(lang, 'package_already_cancelled') }, { status: 409 });
       const { data: cancelled, error } = await admin
         .from('customer_packages')
         .update({ status: 'cancelled', remaining_minutes: 0, reject_reason: body.reason, updated_at: now })
@@ -308,6 +314,6 @@ export async function PATCH(req: Request) {
     });
     return NextResponse.json({ data: await loadOne(admin, profile.shop_id, row.id) });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }

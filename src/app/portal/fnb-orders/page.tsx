@@ -1,9 +1,13 @@
 import { PageShell } from '@/components/ui/page-shell';
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 import { FnbOrdersBoard } from '@/components/fnb/fnb-orders-board';
 
-export default function FnbOrdersPage() {
+/** Portal page; title and description follow the request language. */
+export default async function FnbOrdersPage() {
+  const lang = await getRequestLang();
   return (
-    <PageShell title="ออเดอร์อาหาร" description="ออเดอร์ที่ลูกค้าสั่งจากบูท/โต๊ะ — กดรับ เสิร์ฟ หรือยกเลิก ลูกค้าจะได้รับแจ้งทาง LINE">
+    <PageShell title={serverT(lang, 'portalOps.page_fnb_orders_title')} description={serverT(lang, 'portalOps.page_fnb_orders_desc')}>
       <FnbOrdersBoard />
     </PageShell>
   );

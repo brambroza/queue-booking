@@ -2,8 +2,11 @@
 
 import Link from 'next/link';
 import { Alert, AlertTitle, Button, Stack } from '@mui/material';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
+/** Warning strip on every portal page while the shop is in demo mode. */
 export function DemoModeBanner({ show = false }: { show?: boolean }) {
+  const { t } = useTranslation('portalAdmin');
   if (!show) return null;
 
   return (
@@ -18,7 +21,7 @@ export function DemoModeBanner({ show = false }: { show?: boolean }) {
       action={
         <Stack direction="row" spacing={1} sx={{ mr: 1 }}>
           <Button component={Link} href="/portal/line-settings" size="small" variant="contained" color="warning">
-            เชื่อม LINE OA
+            {t('demo.banner_connect')}
           </Button>
           <Button component={Link} href="/portal/demo-sandbox" size="small" variant="outlined" color="warning">
             Demo Sandbox
@@ -26,8 +29,8 @@ export function DemoModeBanner({ show = false }: { show?: boolean }) {
         </Stack>
       }
     >
-      <AlertTitle sx={{ mb: 0.4 }}>โหมดทดลองใช้งาน</AlertTitle>
-      คุณกำลังใช้งานโหมดตัวอย่าง ข้อมูลนี้ใช้สำหรับทดลองเท่านั้น
+      <AlertTitle sx={{ mb: 0.4 }}>{t('demo.banner_title')}</AlertTitle>
+      {t('demo.banner_body')}
     </Alert>
   );
 }

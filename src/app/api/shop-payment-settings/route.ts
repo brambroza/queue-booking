@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -62,6 +64,7 @@ export async function GET(_req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = await req.json();
@@ -78,7 +81,7 @@ export async function PATCH(req: Request) {
     if (d.omise_secret_key && !d.omise_secret_key.includes('...')) {
       const key = d.omise_secret_key.trim();
       if (!/^skey_(test_)?[A-Za-z0-9]+$/.test(key)) {
-        return NextResponse.json({ error: 'Omise Secret Key ไม่ถูกต้อง (ต้องขึ้นต้นด้วย skey_)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'omise_key_invalid') }, { status: 400 });
       }
       // Stored encrypted (AES-256-GCM via PAYMENT_CREDENTIALS_KEY), never in plain text.
       updates.omise_secret_key = sealOmiseSecretKey(key);
@@ -102,7 +105,7 @@ export async function PATCH(req: Request) {
         const target = normalizePromptPayTarget(d.promptpay_id);
         if (!target) {
           return NextResponse.json(
-            { error: 'PromptPay ID ไม่ถูกต้อง — ใช้เบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน/เลขผู้เสียภาษี 13 หลัก' },
+            { error: staffText(lang, 'promptpay_invalid') },
             { status: 400 },
           );
         }
@@ -120,7 +123,7 @@ export async function PATCH(req: Request) {
             ).data?.promptpay_id ?? null;
       if (!promptpayAfter) {
         return NextResponse.json(
-          { error: 'ต้องกรอก PromptPay ID ก่อนเปิดรับชำระด้วยการโอน' },
+          { error: staffText(lang, 'promptpay_required') },
           { status: 400 },
         );
       }
@@ -137,7 +140,7 @@ export async function PATCH(req: Request) {
             ).data?.omise_secret_key ?? process.env.OMISE_SECRET_KEY ?? null;
       if (!keyAfter) {
         return NextResponse.json(
-          { error: 'ต้องกรอก Omise Secret Key ก่อนเปิดรับชำระผ่าน Omise' },
+          { error: staffText(lang, 'omise_key_required') },
           { status: 400 },
         );
       }

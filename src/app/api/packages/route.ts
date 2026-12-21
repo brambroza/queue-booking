@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -40,13 +43,14 @@ async function servicesBelongToShop(admin: ReturnType<typeof createAdminClient>,
   return (data ?? []).length === new Set(ids).size;
 }
 
-function errorResponse(e: unknown) {
-  const subscription = subscriptionErrorResponse(e);
+function errorResponse(e: unknown, lang: Lang) {
+  const subscription = subscriptionErrorResponse(e, lang);
   if (subscription) return subscription;
   return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { profile } = await requireAuthContext({ roles: [...WRITE_ROLES, 'staff'] });
     const admin = createAdminClient();
@@ -57,19 +61,20 @@ export async function GET() {
     if (error) return NextResponse.json({ data: [], ready: false, plan_allowed: plan.allowed });
     return NextResponse.json({ data: data ?? [], ready: true, plan_allowed: plan.allowed });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const parsed = creditPackageSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลแพ็กเกจไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'package_invalid') }, { status: 400 });
     await assertPlan(profile.shop_id);
     const admin = createAdminClient();
     if (!(await servicesBelongToShop(admin, profile.shop_id, parsed.data.service_ids))) {
-      return NextResponse.json({ error: 'บริการไม่ถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'service_invalid') }, { status: 400 });
     }
     const { data, error } = await admin
       .from('credit_packages')
@@ -91,22 +96,23 @@ export async function POST(req: Request) {
     await invalidateCache([`meta:${profile.shop_id}`, `packages-flag:${profile.shop_id}`]);
     return NextResponse.json({ data });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const parsed = creditPackagePatchSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลแพ็กเกจไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'package_invalid') }, { status: 400 });
     const { id, ...patch } = parsed.data;
     // Switching a package off for sale is always allowed; anything else needs the plan.
     const onlyDeactivate = Object.keys(patch).every((k) => k === 'active' || k === 'sell_online') && patch.active !== true && patch.sell_online !== true;
     if (!onlyDeactivate) await assertPlan(profile.shop_id);
     const admin = createAdminClient();
     if (!(await servicesBelongToShop(admin, profile.shop_id, patch.service_ids))) {
-      return NextResponse.json({ error: 'บริการไม่ถูกต้อง' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'service_invalid') }, { status: 400 });
     }
     const update: Record<string, unknown> = { ...patch, updated_by: user.id, updated_at: new Date().toISOString() };
     if ('service_ids' in patch) update.service_ids = patch.service_ids && patch.service_ids.length > 0 ? patch.service_ids : null;
@@ -119,16 +125,17 @@ export async function PATCH(req: Request) {
       .select(COLUMNS)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
+    if (!data) return NextResponse.json({ error: staffText(lang, 'package_not_found') }, { status: 404 });
     await writeAuditLog({ companyId: profile.company_id, shopId: profile.shop_id, userId: user.id, action: 'data_updated', targetTable: 'credit_packages', targetId: id, payload: patch });
     await invalidateCache([`meta:${profile.shop_id}`, `packages-flag:${profile.shop_id}`]);
     return NextResponse.json({ data });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const id = new URL(req.url).searchParams.get('id');
@@ -142,11 +149,11 @@ export async function DELETE(req: Request) {
       .select('id,name')
       .maybeSingle();
     if (error) throw error;
-    if (!data) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
+    if (!data) return NextResponse.json({ error: staffText(lang, 'package_not_found') }, { status: 404 });
     await writeAuditLog({ companyId: profile.company_id, shopId: profile.shop_id, userId: user.id, action: 'data_deleted', targetTable: 'credit_packages', targetId: id, payload: { name: data.name } });
     await invalidateCache([`meta:${profile.shop_id}`, `packages-flag:${profile.shop_id}`]);
     return NextResponse.json({ data: true });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }

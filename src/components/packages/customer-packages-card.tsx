@@ -1,6 +1,6 @@
 'use client';
 
-import { ChangeEvent, useCallback, useEffect, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -31,7 +31,9 @@ import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 import { formatDateDMY } from '@/lib/utils/date-format';
-import { PACKAGE_STATUS_LABEL, formatPackageMinutes, parseUsageWindows, usageWindowsLabel, type PackageStatus } from '@/lib/packages/rules';
+import { formatPackageMinutes, packageStatusLabel, parseUsageWindows, usageWindowsLabel, type PackageStatus } from '@/lib/packages/rules';
+import { localeTag } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { MEMO_NAME_MAX, customerPickLabel } from '@/lib/booking/customer-label';
 import type { PackageTemplate } from './package-templates-card';
 
@@ -77,11 +79,13 @@ const STATUS_COLOR: Record<string, 'default' | 'success' | 'warning' | 'error' |
   rejected: 'error',
   cancelled: 'default',
 };
-const LEDGER_LABEL: Record<string, string> = { grant: 'เปิดใช้', redeem: 'ใช้จอง', refund: 'คืน (ยกเลิกคิว)', adjust: 'ปรับยอด', void: 'ยกเลิกแพ็กเกจ' };
-const FILTERS: Array<{ value: string; label: string }> = [
-  { value: 'awaiting_verification', label: 'รอตรวจสลิป' },
-  { value: 'active', label: 'ใช้งานได้' },
-  { value: '', label: 'ทั้งหมด' },
+/** Ledger kinds that have a text (`pkg.ledger_<kind>`). */
+const LEDGER_KINDS = ['grant', 'redeem', 'refund', 'adjust', 'void'];
+/** Status filters of the list; `labelKey` is a `portalSettings` key. */
+const FILTERS: Array<{ value: string; labelKey: string }> = [
+  { value: 'awaiting_verification', labelKey: 'pkg.filter_awaiting' },
+  { value: 'active', labelKey: 'pkg.filter_active' },
+  { value: '', labelKey: 'pkg.filter_all' },
 ];
 
 function customerLabel(c: CustomerRef): string {
@@ -110,11 +114,12 @@ function CustomerAvatar({ customer, size = 28 }: { customer: Customer; size?: nu
  * name staff know in bold with the other name in brackets, details below.
  */
 function CustomerOptionRow({ customer }: { customer: Customer }) {
+  const { t: tr } = useTranslation('portalSettings');
   const lead = customer.memo_name || customer.nickname || customer.full_name;
   const rest = lead !== customer.full_name ? customer.full_name : '';
   const details = [
-    customer.memo_name && customer.nickname && customer.nickname !== customer.full_name ? `ชื่อเล่น ${customer.nickname}` : '',
-    customer.phone ?? 'ไม่มีเบอร์',
+    customer.memo_name && customer.nickname && customer.nickname !== customer.full_name ? tr('pkg.nickname', undefined, { name: customer.nickname }) : '',
+    customer.phone ?? tr('pkg.no_phone'),
     customer.line_name && customer.line_name !== customer.full_name ? `LINE: ${customer.line_name}` : '',
   ].filter(Boolean).join(' · ');
   return (
@@ -126,7 +131,7 @@ function CustomerOptionRow({ customer }: { customer: Customer }) {
         </Typography>
         <Typography variant="caption" color="text.secondary" noWrap component="div">{details}</Typography>
       </Box>
-      <Chip size="small" variant="outlined" color={customer.has_line ? 'success' : 'default'} label={customer.has_line ? 'LINE' : 'ไม่ผูก LINE'} />
+      <Chip size="small" variant="outlined" color={customer.has_line ? 'success' : 'default'} label={customer.has_line ? 'LINE' : tr('pkg.no_line')} />
     </Stack>
   );
 }
@@ -160,6 +165,12 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
+  const { t: tr, lang } = useTranslation('portalSettings');
+  /** Translator read inside callbacks that must not change identity with the language. */
+  const trRef = useRef(tr);
+  trRef.current = tr;
+  /** Amount with the currency word, e.g. "1,500 บาท" / "THB 1,500". */
+  const baht = (amount: number) => tr('baht', undefined, { amount: Number(amount).toLocaleString(localeTag(lang)) });
   const [status, setStatus] = useState('awaiting_verification');
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -193,7 +204,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
     const res = await fetch(`/api/customer-packages?${params}`, { cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
     setLoading(false);
-    if (!res.ok) return push(json.error ?? 'โหลดไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? trRef.current('load_failed'), 'error');
     setRows(json.data ?? []);
   }, [status, q, push]);
 
@@ -205,7 +216,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
   const openDetail = useCallback(async (id: string) => {
     const res = await fetch(`/api/customer-packages?id=${id}`, { cache: 'no-store' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'โหลดไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? trRef.current('load_failed'), 'error');
     setAdjust({ hours: '', reason: '' });
     setDetail(json.data);
   }, [push]);
@@ -236,13 +247,13 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
     }).catch(() => null);
     const json = res ? await res.json().catch(() => ({})) : {};
     setMemoSaving(false);
-    if (!res || !res.ok) return push(json.error ?? 'บันทึกชื่อจำไม่สำเร็จ', 'error');
+    if (!res || !res.ok) return push(json.error ?? tr('pkg.memo_save_failed'), 'error');
     const memoName = (json.data?.memo_name as string | null) ?? null;
     const updated = { ...customer, memo_name: memoName };
     setSell((s) => (s.customer?.id === customer.id ? { ...s, customer: updated } : s));
     setCustomerOptions((list) => list.map((c) => (c.id === customer.id ? updated : c)));
     setMemoDraft(memoName ?? '');
-    push(memoName ? 'บันทึกชื่อจำแล้ว' : 'ลบชื่อจำแล้ว');
+    push(memoName ? tr('pkg.memo_saved') : tr('pkg.memo_removed'));
     void load();
   }
 
@@ -252,7 +263,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
     const json = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      push(json.error ?? 'ทำรายการไม่สำเร็จ', 'error');
+      push(json.error ?? tr('action_failed'), 'error');
       return false;
     }
     push(success);
@@ -264,43 +275,43 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
   async function approve(row: Detail) {
     const ok = await confirm({
       tone: 'primary',
-      title: 'อนุมัติแพ็กเกจนี้?',
-      description: 'ตรวจยอดในสลิปให้ตรงกับราคาก่อน เมื่ออนุมัติ ลูกค้าใช้ชั่วโมงได้ทันทีและได้ข้อความแจ้งทาง LINE',
-      context: { primary: `${row.name} · ${Number(row.price_paid).toLocaleString('th-TH')} บาท`, secondary: customerLabel(row.customers) },
-      confirmLabel: 'อนุมัติแพ็กเกจ',
+      title: tr('pkg.approve_title'),
+      description: tr('pkg.approve_desc'),
+      context: { primary: `${row.name} · ${baht(row.price_paid)}`, secondary: customerLabel(row.customers) },
+      confirmLabel: tr('pkg.approve_confirm'),
     });
-    if (ok) await action({ id: row.id, action: 'approve' }, 'อนุมัติแล้ว');
+    if (ok) await action({ id: row.id, action: 'approve' }, tr('pkg.approved'));
   }
 
   async function reject(row: Detail) {
-    const reason = await askReason('สลิปไม่ผ่าน', 'เหตุผล (ลูกค้าเห็นข้อความนี้)', 'ยอดเงินไม่ตรง');
+    const reason = await askReason(tr('pkg.reject'), tr('pkg.reject_reason_label'), tr('pkg.reject_reason_default'));
     if (!reason) return;
-    await action({ id: row.id, action: 'reject', reason }, 'แจ้งลูกค้าให้ส่งสลิปใหม่แล้ว');
+    await action({ id: row.id, action: 'reject', reason }, tr('pkg.rejected'));
   }
 
   async function cancelPackage(row: Detail) {
-    const reason = await askReason('ยกเลิกแพ็กเกจ', 'เหตุผล (เช่น คืนเงินแล้ว)');
+    const reason = await askReason(tr('pkg.cancel'), tr('pkg.cancel_reason_label'));
     if (!reason) return;
     const ok = await confirm({
       tone: 'error',
-      title: 'ยกเลิกแพ็กเกจนี้?',
-      description: `ชั่วโมงที่เหลือ ${formatPackageMinutes(row.remaining_minutes)} จะถูกตัดทิ้ง คิวที่จองด้วยแพ็กเกจนี้ไปแล้วยังอยู่ ระบบไม่คืนเงินให้อัตโนมัติ`,
+      title: tr('pkg.cancel_title'),
+      description: tr('pkg.cancel_desc', undefined, { left: formatPackageMinutes(row.remaining_minutes, lang) }),
       context: { primary: row.name, secondary: customerLabel(row.customers) },
-      confirmLabel: 'ยกเลิกแพ็กเกจ',
-      cancelLabel: 'ไม่ยกเลิก',
+      confirmLabel: tr('pkg.cancel'),
+      cancelLabel: tr('pkg.cancel_keep'),
     });
-    if (ok) await action({ id: row.id, action: 'cancel', reason }, 'ยกเลิกแพ็กเกจแล้ว');
+    if (ok) await action({ id: row.id, action: 'cancel', reason }, tr('pkg.cancelled'));
   }
 
   async function submitAdjust(row: Detail) {
     const minutes = Math.round(Number(adjust.hours) * 60);
-    if (!minutes) return push('ใส่จำนวนชั่วโมง (+ เพิ่ม / − ลด)', 'error');
-    if (!adjust.reason.trim()) return push('ใส่เหตุผล', 'error');
-    if (await action({ id: row.id, action: 'adjust', minutes, reason: adjust.reason.trim() }, 'ปรับยอดแล้ว')) setAdjust({ hours: '', reason: '' });
+    if (!minutes) return push(tr('pkg.adjust_need_hours'), 'error');
+    if (!adjust.reason.trim()) return push(tr('pkg.adjust_need_reason'), 'error');
+    if (await action({ id: row.id, action: 'adjust', minutes, reason: adjust.reason.trim() }, tr('pkg.adjusted'))) setAdjust({ hours: '', reason: '' });
   }
 
   async function submitSell() {
-    if (!sell.customer || !sell.packageId) return push('เลือกลูกค้าและแพ็กเกจ', 'error');
+    if (!sell.customer || !sell.packageId) return push(tr('pkg.sell_need'), 'error');
     setBusy(true);
     const res = await fetch('/api/customer-packages', {
       method: 'POST',
@@ -317,8 +328,8 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
     setBusy(false);
     const paywall = readPaywallDetail(res, json);
     if (paywall) return openPaywall(paywall);
-    if (!res.ok) return push(json.error ?? 'ขายไม่สำเร็จ', 'error');
-    push('ขายแพ็กเกจแล้ว ลูกค้าใช้ได้ทันที');
+    if (!res.ok) return push(json.error ?? tr('pkg.sell_failed'), 'error');
+    push(tr('pkg.sold'));
     setSellOpen(false);
     setStatus('active');
     await load();
@@ -331,8 +342,8 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
       <CardContent>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={1.5} mb={2}>
           <Box>
-            <Typography variant="h6" fontWeight={700}>แพ็กเกจของลูกค้า</Typography>
-            <Typography variant="body2" color="text.secondary">ตรวจสลิปที่ลูกค้าซื้อใน LINE หรือขายที่หน้าร้าน (รับเงินแล้วใช้ได้ทันที)</Typography>
+            <Typography variant="h6" fontWeight={700}>{tr('pkg.title')}</Typography>
+            <Typography variant="body2" color="text.secondary">{tr('pkg.subtitle')}</Typography>
           </Box>
           <Button
             variant="contained"
@@ -345,17 +356,17 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
               setSellOpen(true);
             }}
           >
-            ขายแพ็กเกจที่ร้าน
+            {tr('pkg.sell_button')}
           </Button>
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} mb={1.5}>
           <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v !== null && setStatus(v)}>
-            {FILTERS.map((f) => <ToggleButton key={f.value || 'all'} value={f.value}>{f.label}</ToggleButton>)}
+            {FILTERS.map((f) => <ToggleButton key={f.value || 'all'} value={f.value}>{tr(f.labelKey)}</ToggleButton>)}
           </ToggleButtonGroup>
-          <TextField size="small" placeholder="ค้นหาชื่อ / ชื่อจำ / ชื่อเล่น / เบอร์ / แพ็กเกจ" value={q} onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} sx={{ flex: 1 }} />
+          <TextField size="small" placeholder={tr('pkg.search')} value={q} onChange={(e: ChangeEvent<HTMLInputElement>) => setQ(e.target.value)} sx={{ flex: 1 }} />
         </Stack>
         {loading ? <LinearProgress sx={{ mb: 1 }} /> : null}
-        {!loading && rows.length === 0 ? <Typography variant="body2" color="text.secondary">ไม่มีรายการ</Typography> : null}
+        {!loading && rows.length === 0 ? <Typography variant="body2" color="text.secondary">{tr('pkg.empty')}</Typography> : null}
         <Stack spacing={1}>
           {rows.map((r) => (
             <Box
@@ -367,11 +378,11 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
                 <Box sx={{ minWidth: 0 }}>
                   <Typography fontWeight={600} noWrap>{customerLabel(r.customers)}</Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {r.name} · เหลือ {formatPackageMinutes(r.remaining_minutes)} / {formatPackageMinutes(r.total_minutes)}
-                    {r.expires_on ? ` · ถึง ${formatDateDMY(r.expires_on)}` : ''}
+                    {r.name} · {tr('pkg.left', undefined, { left: formatPackageMinutes(r.remaining_minutes, lang) })} / {formatPackageMinutes(r.total_minutes, lang)}
+                    {r.expires_on ? ` · ${tr('pkg.until', undefined, { date: formatDateDMY(r.expires_on) })}` : ''}
                   </Typography>
                 </Box>
-                <Chip size="small" color={STATUS_COLOR[r.status] ?? 'default'} label={PACKAGE_STATUS_LABEL[r.status] ?? r.status} />
+                <Chip size="small" color={STATUS_COLOR[r.status] ?? 'default'} label={packageStatusLabel(r.status, lang)} />
               </Stack>
             </Box>
           ))}
@@ -379,10 +390,10 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
       </CardContent>
 
       <Dialog open={sellOpen} onClose={() => setSellOpen(false)} fullWidth maxWidth="sm">
-        <DialogTitle>ขายแพ็กเกจที่ร้าน</DialogTitle>
+        <DialogTitle>{tr('pkg.sell_button')}</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            <Alert severity="info">ใช้เมื่อรับเงินแล้ว (เงินสด / โอน) — แพ็กเกจเปิดใช้ทันที</Alert>
+            <Alert severity="info">{tr('pkg.sell_info')}</Alert>
             <Autocomplete
               options={customerOptions}
               value={sell.customer}
@@ -394,7 +405,7 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
               getOptionLabel={(c) => customerPickLabel(c)}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               filterOptions={(x) => x}
-              noOptionsText="ไม่พบลูกค้า ลองพิมพ์ชื่อจำ ชื่อ ชื่อเล่น หรือเบอร์"
+              noOptionsText={tr('pkg.customer_none')}
               openOnFocus
               slotProps={{ listbox: { sx: { maxHeight: 360 } } }}
               renderOption={(props, c) => {
@@ -408,9 +419,9 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
               renderInput={(params) => (
                 <TextField
                   {...params}
-                  label="ลูกค้า"
+                  label={tr('pkg.customer')}
                   size="small"
-                  placeholder="พิมพ์ชื่อจำ ชื่อ ชื่อเล่น หรือเบอร์"
+                  placeholder={tr('pkg.customer_placeholder')}
                   slotProps={{
                     input: {
                       ...params.InputProps,
@@ -426,16 +437,16 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
             {sell.customer ? (
               <Stack spacing={1}>
                 {!sell.customer.has_line ? (
-                  <Alert severity="warning">ลูกค้านี้ยังไม่ผูก LINE จึงไม่เห็นและใช้แพ็กเกจจองใน LINE ไม่ได้ ตรวจว่าเลือกถูกคน</Alert>
+                  <Alert severity="warning">{tr('pkg.no_line_warning')}</Alert>
                 ) : null}
                 <Stack direction="row" spacing={1} alignItems="flex-start">
                   <TextField
                     size="small"
-                    label="ชื่อจำ (ร้านตั้งเอง ลูกค้าไม่เห็น)"
-                    placeholder="เช่น พี่ต้น ตีทุกเสาร์"
+                    label={tr('pkg.memo_label')}
+                    placeholder={tr('pkg.memo_placeholder')}
                     value={memoDraft}
                     onChange={(e) => setMemoDraft(e.target.value)}
-                    helperText="ตั้งไว้เพื่อค้นหาลูกค้าคนนี้ได้เร็วในครั้งหน้า"
+                    helperText={tr('pkg.memo_help')}
                     slotProps={{ htmlInput: { maxLength: MEMO_NAME_MAX } }}
                     sx={{ flex: 1 }}
                   />
@@ -445,39 +456,39 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
                     onClick={() => void saveMemoName()}
                     sx={{ whiteSpace: 'nowrap', mt: 0.25 }}
                   >
-                    บันทึกชื่อจำ
+                    {tr('pkg.memo_save')}
                   </Button>
                 </Stack>
               </Stack>
             ) : null}
-            <TextField select size="small" label="แพ็กเกจ" value={sell.packageId} onChange={(e) => setSell((s) => ({ ...s, packageId: e.target.value, price: '' }))}>
+            <TextField select size="small" label={tr('pkg.package')} value={sell.packageId} onChange={(e) => setSell((s) => ({ ...s, packageId: e.target.value, price: '' }))}>
               {sellable.map((t) => (
-                <MenuItem key={t.id} value={t.id}>{t.name} — {formatPackageMinutes(t.credit_minutes)} · {Number(t.price).toLocaleString('th-TH')} บาท</MenuItem>
+                <MenuItem key={t.id} value={t.id}>{t.name} — {formatPackageMinutes(t.credit_minutes, lang)} · {baht(t.price)}</MenuItem>
               ))}
             </TextField>
             <Stack direction="row" spacing={1.5}>
               <TextField
                 size="small"
                 type="number"
-                label="ราคาที่รับจริง (บาท)"
+                label={tr('pkg.price_received')}
                 value={sell.price}
                 placeholder={String(sellable.find((t) => t.id === sell.packageId)?.price ?? '')}
                 onChange={(e) => setSell((s) => ({ ...s, price: e.target.value }))}
-                helperText="ว่าง = ราคาแพ็กเกจ"
+                helperText={tr('pkg.price_blank')}
                 sx={{ flex: 1 }}
               />
-              <TextField select size="small" label="รับเงินโดย" value={sell.method} onChange={(e) => setSell((s) => ({ ...s, method: e.target.value }))} sx={{ flex: 1 }}>
-                <MenuItem value="cash">เงินสด</MenuItem>
-                <MenuItem value="bank_transfer">โอนเงิน</MenuItem>
-                <MenuItem value="other">อื่น ๆ</MenuItem>
+              <TextField select size="small" label={tr('pkg.paid_by')} value={sell.method} onChange={(e) => setSell((s) => ({ ...s, method: e.target.value }))} sx={{ flex: 1 }}>
+                <MenuItem value="cash">{tr('pkg.method_cash')}</MenuItem>
+                <MenuItem value="bank_transfer">{tr('pkg.method_transfer')}</MenuItem>
+                <MenuItem value="other">{tr('pkg.method_other')}</MenuItem>
               </TextField>
             </Stack>
-            <TextField size="small" label="หมายเหตุ (ไม่บังคับ)" value={sell.note} onChange={(e) => setSell((s) => ({ ...s, note: e.target.value }))} />
+            <TextField size="small" label={tr('pkg.note_optional')} value={sell.note} onChange={(e) => setSell((s) => ({ ...s, note: e.target.value }))} />
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSellOpen(false)}>ยกเลิก</Button>
-          <Button variant="contained" onClick={() => void submitSell()} disabled={busy}>บันทึกการขาย</Button>
+          <Button onClick={() => setSellOpen(false)}>{tr('cancel')}</Button>
+          <Button variant="contained" onClick={() => void submitSell()} disabled={busy}>{tr('pkg.sell_save')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -495,8 +506,8 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => closeReason(null)}>ปิด</Button>
-          <Button variant="contained" disabled={!reasonAsk?.value.trim()} onClick={() => closeReason(reasonAsk?.value ?? null)}>ถัดไป</Button>
+          <Button onClick={() => closeReason(null)}>{tr('close')}</Button>
+          <Button variant="contained" disabled={!reasonAsk?.value.trim()} onClick={() => closeReason(reasonAsk?.value ?? null)}>{tr('next')}</Button>
         </DialogActions>
       </Dialog>
 
@@ -505,32 +516,32 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
           <Stack spacing={2}>
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography variant="h6" fontWeight={700}>{detail.name}</Typography>
-              <IconButton aria-label="ปิด" onClick={() => setDetail(null)}><CloseRoundedIcon /></IconButton>
+              <IconButton aria-label={tr('close')} onClick={() => setDetail(null)}><CloseRoundedIcon /></IconButton>
             </Stack>
             <Stack direction="row" spacing={1} alignItems="center">
-              <Chip size="small" color={STATUS_COLOR[detail.status] ?? 'default'} label={PACKAGE_STATUS_LABEL[detail.status] ?? detail.status} />
-              <Typography variant="body2" color="text.secondary">{detail.source === 'liff' ? 'ลูกค้าซื้อใน LINE' : 'ขายที่ร้าน'}</Typography>
+              <Chip size="small" color={STATUS_COLOR[detail.status] ?? 'default'} label={packageStatusLabel(detail.status, lang)} />
+              <Typography variant="body2" color="text.secondary">{detail.source === 'liff' ? tr('pkg.source_liff') : tr('pkg.source_staff')}</Typography>
             </Stack>
             <Box>
-              <Typography variant="body2">ลูกค้า: {customerLabel(detail.customers)}</Typography>
-              <Typography variant="body2">ราคา: {Number(detail.price_paid).toLocaleString('th-TH')} บาท{detail.payment_note ? ` · ${detail.payment_note}` : ''}</Typography>
-              <Typography variant="body2">คงเหลือ: <b>{formatPackageMinutes(detail.remaining_minutes)}</b> จาก {formatPackageMinutes(detail.total_minutes)}</Typography>
-              <Typography variant="body2">ใช้ได้ถึง: {detail.expires_on ? formatDateDMY(detail.expires_on) : detail.status === 'active' ? 'ไม่หมดอายุ' : 'นับจากวันที่อนุมัติ'}</Typography>
-              <Typography variant="caption" color="text.secondary">{usageWindowsLabel(parseUsageWindows(detail.usage_windows))}</Typography>
+              <Typography variant="body2">{tr('pkg.d_customer')}: {customerLabel(detail.customers)}</Typography>
+              <Typography variant="body2">{tr('pkg.d_price')}: {baht(detail.price_paid)}{detail.payment_note ? ` · ${detail.payment_note}` : ''}</Typography>
+              <Typography variant="body2">{tr('pkg.d_left')}: <b>{formatPackageMinutes(detail.remaining_minutes, lang)}</b> {tr('pkg.d_of')} {formatPackageMinutes(detail.total_minutes, lang)}</Typography>
+              <Typography variant="body2">{tr('pkg.d_valid_until')}: {detail.expires_on ? formatDateDMY(detail.expires_on) : detail.status === 'active' ? tr('no_expiry') : tr('pkg.d_from_approval')}</Typography>
+              <Typography variant="caption" color="text.secondary">{usageWindowsLabel(parseUsageWindows(detail.usage_windows), lang)}</Typography>
               {detail.reject_reason ? <Alert severity="warning" sx={{ mt: 1 }}>{detail.reject_reason}</Alert> : null}
             </Box>
 
             {detail.slips.length > 0 ? (
               <Box>
-                <Typography variant="subtitle2" mb={1}>สลิป</Typography>
+                <Typography variant="subtitle2" mb={1}>{tr('pkg.slips')}</Typography>
                 <Stack spacing={1}>
                   {detail.slips.map((s) => (
                     <Box key={s.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1 }}>
-                      <Typography variant="caption" color="text.secondary">{new Date(s.created_at).toLocaleString('th-TH')} · {s.status}</Typography>
+                      <Typography variant="caption" color="text.secondary">{new Date(s.created_at).toLocaleString(localeTag(lang))} · {s.status}</Typography>
                       {s.url ? (
                         <a href={s.url} target="_blank" rel="noreferrer">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={s.url} alt="สลิป" style={{ display: 'block', width: '100%', maxHeight: 360, objectFit: 'contain', marginTop: 4 }} />
+                          <img src={s.url} alt={tr('pkg.slips')} style={{ display: 'block', width: '100%', maxHeight: 360, objectFit: 'contain', marginTop: 4 }} />
                         </a>
                       ) : null}
                     </Box>
@@ -541,46 +552,46 @@ export function CustomerPackagesCard({ templates, initialId }: { templates: Pack
 
             {['awaiting_verification', 'pending_payment'].includes(detail.status) ? (
               <Stack direction="row" spacing={1}>
-                <Button variant="contained" color="success" disabled={busy} onClick={() => void approve(detail)}>อนุมัติ (รับเงินแล้ว)</Button>
-                <Button variant="outlined" color="error" disabled={busy} onClick={() => void reject(detail)}>สลิปไม่ผ่าน</Button>
+                <Button variant="contained" color="success" disabled={busy} onClick={() => void approve(detail)}>{tr('pkg.approve_button')}</Button>
+                <Button variant="outlined" color="error" disabled={busy} onClick={() => void reject(detail)}>{tr('pkg.reject')}</Button>
               </Stack>
             ) : null}
 
             {detail.status === 'active' ? (
               <Box>
-                <Typography variant="subtitle2" mb={1}>ปรับยอดชั่วโมง</Typography>
+                <Typography variant="subtitle2" mb={1}>{tr('pkg.adjust_title')}</Typography>
                 <Stack direction="row" spacing={1}>
-                  <TextField size="small" type="number" label="ชั่วโมง (+/−)" value={adjust.hours} onChange={(e) => setAdjust((a) => ({ ...a, hours: e.target.value }))} sx={{ width: 130 }} slotProps={{ htmlInput: { step: 0.5 } }} />
-                  <TextField size="small" label="เหตุผล" value={adjust.reason} onChange={(e) => setAdjust((a) => ({ ...a, reason: e.target.value }))} sx={{ flex: 1 }} />
-                  <Button variant="outlined" disabled={busy} onClick={() => void submitAdjust(detail)}>ปรับ</Button>
+                  <TextField size="small" type="number" label={tr('pkg.adjust_hours')} value={adjust.hours} onChange={(e) => setAdjust((a) => ({ ...a, hours: e.target.value }))} sx={{ width: 130 }} slotProps={{ htmlInput: { step: 0.5 } }} />
+                  <TextField size="small" label={tr('pkg.reason')} value={adjust.reason} onChange={(e) => setAdjust((a) => ({ ...a, reason: e.target.value }))} sx={{ flex: 1 }} />
+                  <Button variant="outlined" disabled={busy} onClick={() => void submitAdjust(detail)}>{tr('pkg.adjust_button')}</Button>
                 </Stack>
               </Box>
             ) : null}
 
             {detail.status !== 'cancelled' ? (
               <Box>
-                <Button color="error" size="small" disabled={busy} onClick={() => void cancelPackage(detail)}>ยกเลิกแพ็กเกจ</Button>
+                <Button color="error" size="small" disabled={busy} onClick={() => void cancelPackage(detail)}>{tr('pkg.cancel')}</Button>
               </Box>
             ) : null}
 
             <Divider />
-            <Typography variant="subtitle2">ประวัติการใช้</Typography>
-            {detail.ledger.length === 0 ? <Typography variant="body2" color="text.secondary">ยังไม่มี</Typography> : null}
+            <Typography variant="subtitle2">{tr('pkg.history')}</Typography>
+            {detail.ledger.length === 0 ? <Typography variant="body2" color="text.secondary">{tr('pkg.history_empty')}</Typography> : null}
             <Stack spacing={0.75}>
               {detail.ledger.map((l) => (
                 <Stack key={l.id} direction="row" justifyContent="space-between" spacing={1}>
                   <Box sx={{ minWidth: 0 }}>
                     <Typography variant="body2">
-                      {LEDGER_LABEL[l.kind] ?? l.kind}
-                      {l.bookings?.queue_number ? ` · คิว ${l.bookings.queue_number} ${l.bookings.booking_date ? formatDateDMY(l.bookings.booking_date) : ''} ${String(l.bookings.start_time ?? '').slice(0, 5)}` : ''}
+                      {LEDGER_KINDS.includes(l.kind) ? tr(`pkg.ledger_${l.kind}`) : l.kind}
+                      {l.bookings?.queue_number ? ` · ${tr('pkg.queue')} ${l.bookings.queue_number} ${l.bookings.booking_date ? formatDateDMY(l.bookings.booking_date) : ''} ${String(l.bookings.start_time ?? '').slice(0, 5)}` : ''}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{new Date(l.created_at).toLocaleString('th-TH')}{l.note ? ` · ${l.note}` : ''}</Typography>
+                    <Typography variant="caption" color="text.secondary">{new Date(l.created_at).toLocaleString(localeTag(lang))}{l.note ? ` · ${l.note}` : ''}</Typography>
                   </Box>
                   <Box sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Typography variant="body2" fontWeight={700} color={l.minutes < 0 ? 'error.main' : 'success.main'}>
-                      {l.minutes < 0 ? '−' : '+'}{formatPackageMinutes(Math.abs(l.minutes))}
+                      {l.minutes < 0 ? '−' : '+'}{formatPackageMinutes(Math.abs(l.minutes), lang)}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">เหลือ {formatPackageMinutes(l.balance_after)}</Typography>
+                    <Typography variant="caption" color="text.secondary">{tr('pkg.left', undefined, { left: formatPackageMinutes(l.balance_after, lang) })}</Typography>
                   </Box>
                 </Stack>
               ))}

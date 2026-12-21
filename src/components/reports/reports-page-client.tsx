@@ -39,7 +39,7 @@ function readFilter(params: URLSearchParams): ReportFilter {
  * so a view can be shared or refreshed.
  */
 export function ReportsPageClient() {
-  const { t } = useTranslation('reports');
+  const { t, lang } = useTranslation('reports');
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

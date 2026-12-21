@@ -16,6 +16,8 @@
  * `time_to` exclusive; the most specific rule wins.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** `code` sent with the 400 when a customer asks for a round outside the rules. */
@@ -23,6 +25,14 @@ export const SLOT_NOT_OFFERED_CODE = 'slot_not_offered';
 
 /** Customer-facing message for {@link SLOT_NOT_OFFERED_CODE}. */
 export const SLOT_NOT_OFFERED_MESSAGE = 'ร้านไม่ได้เปิดรับจองในช่วงเวลานี้ กรุณาเลือกเวลาอื่น';
+
+/**
+ * Customer-facing message for {@link SLOT_NOT_OFFERED_CODE} in the display language.
+ * @param lang - Display language (default Thai, same text as `SLOT_NOT_OFFERED_MESSAGE`).
+ */
+export function slotNotOfferedMessage(lang: Lang = 'th'): string {
+  return serverT(lang, 'api.slot_not_offered');
+}
 
 /** One time-range rule, as much of it as this file needs. */
 export type RuleWindow = {

@@ -4,6 +4,7 @@ import { Box, Card, CardActionArea, Chip, Stack, Typography } from '@mui/materia
 import type { SignageConfig, SignageData, SignageTemplate } from '@/lib/signage/types';
 import { SignageBoard } from '@/components/signage/signage-board';
 import { SIGNAGE_TEMPLATE_LIST } from '@/components/signage/templates';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { normalizeBusinessType } from '@/lib/line/rich-menu/business-types';
 
 export function TemplatePicker({
@@ -21,6 +22,7 @@ export function TemplatePicker({
   recommendedLabel: string;
   onChange: (template: SignageTemplate) => void;
 }) {
+  const { t, lang } = useTranslation('portalOps');
   // `best_for` holds normalized business types; legacy demo keys (e.g. `barber`) map through the normalizer.
   const businessKey = normalizeBusinessType(recommendedFor) ?? recommendedFor ?? null;
   return (
@@ -57,11 +59,11 @@ export function TemplatePicker({
                 </Box>
               </Box>
               <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mt: 1 }}>
-                <Typography variant="subtitle2" fontWeight={700}>{tpl.label_th}</Typography>
+                <Typography variant="subtitle2" fontWeight={700}>{lang === 'th' ? tpl.label_th : tpl.label_en}</Typography>
                 {recommended ? <Chip size="small" color="success" label={recommendedLabel} /> : null}
               </Stack>
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.3 }}>
-                {tpl.description_th}
+                {lang === 'th' ? tpl.description_th : t(`sgt_desc_${tpl.id}`, tpl.description_th)}
               </Typography>
             </CardActionArea>
           </Card>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
 import { track } from '@/lib/analytics/track';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { guideFileName, isHexColor, type GuideService } from '@/lib/line/customer-guide';
 import { drawGuideImage, guideCanvasToBlob, loadGuideAssets, type GuideAssets } from '@/lib/line/customer-guide-render';
 import { downloadBlob, ensureFontsLoaded, resolveFontStack } from '@/lib/line/rich-menu/canvas';
@@ -41,7 +42,7 @@ function loadImage(src: string, remote: boolean): Promise<HTMLImageElement> {
     const img = new Image();
     if (remote) img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('โหลดโลโก้ไม่สำเร็จ'));
+    img.onerror = () => reject(new Error('logo_load_failed'));
     img.src = src;
   });
 }
@@ -56,6 +57,10 @@ function loadImage(src: string, remote: boolean): Promise<HTMLImageElement> {
  */
 export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
   const { push } = useToast();
+  const { t } = useTranslation('portalSettings');
+  /** Translator for effects and stable callbacks (never a dependency). */
+  const tRef = useRef(t);
+  tRef.current = t;
   const [data, setData] = useState<GuideData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [image, setImage] = useState<GuideImage | null>(null);
@@ -76,13 +81,13 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
         const json = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (!res.ok) {
-          setLoadError(json.error ?? 'โหลดข้อมูลไม่สำเร็จ');
+          setLoadError(json.error ?? tRef.current('guide.load_failed'));
           return;
         }
         setLoadError(null);
         setData(json.data as GuideData);
       } catch {
-        if (!cancelled) setLoadError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+        if (!cancelled) setLoadError(tRef.current('guide.network'));
       }
     })();
     return () => {
@@ -139,7 +144,7 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
       const blob = await guideCanvasToBlob(canvas);
       setImage({ blob, url: URL.createObjectURL(blob) });
     } catch (e) {
-      push(e instanceof Error ? e.message : 'สร้างภาพไม่สำเร็จ', 'error');
+      push(e instanceof Error ? e.message : tRef.current('guide.draw_failed'), 'error');
     } finally {
       setBusy(false);
     }
@@ -158,15 +163,15 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!LOGO_TYPES.includes(file.type)) return push('รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP', 'error');
-    if (file.size > LOGO_MAX_BYTES) return push('ไฟล์โลโก้ต้องไม่เกิน 5 MB', 'error');
+    if (!LOGO_TYPES.includes(file.type)) return push(t('guide.logo_type'), 'error');
+    if (file.size > LOGO_MAX_BYTES) return push(t('guide.logo_size'), 'error');
     const url = URL.createObjectURL(file);
     try {
       const img = await loadImage(url, false);
       setFileLogo({ img, name: file.name });
       setLogoChoice('file');
     } catch {
-      push('อ่านไฟล์โลโก้ไม่ได้', 'error');
+      push(t('guide.logo_unreadable'), 'error');
     }
     // The decoded <img> keeps its pixels; the URL is not needed after load.
     URL.revokeObjectURL(url);
@@ -182,11 +187,11 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
     const file = new File([img.blob], guideFileName(data?.shop_key), { type: 'image/png' });
     if (!navigator.canShare?.({ files: [file] })) {
       download(img);
-      push('อุปกรณ์นี้แชร์ไฟล์ตรงไม่ได้ ดาวน์โหลดภาพให้แล้ว', 'info');
+      push(t('guide.share_fallback'), 'info');
       return;
     }
     try {
-      await navigator.share({ files: [file], title: `วิธีจองคิว ${data?.shop_name ?? ''}`.trim() });
+      await navigator.share({ files: [file], title: t('guide.share_title', undefined, { name: data?.shop_name ?? '' }).trim() });
       track('cta_clicked', { cta: 'customer_guide_share' });
     } catch {
       // User closed the share sheet — nothing to do.
@@ -210,10 +215,9 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
   return (
     <section className="mt-4 max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="border-b border-slate-100 pb-3">
-        <h3 className="text-sm font-semibold text-slate-800">ภาพสอนลูกค้าจองคิว (โพสต์ Facebook / ส่ง LINE)</h3>
+        <h3 className="text-sm font-semibold text-slate-800">{t('guide.title')}</h3>
         <p className="mt-1 text-xs text-slate-500">
-          ภาพเดียวสอนลูกค้า 5 ขั้นตอน: สแกน QR → เข้า LINE OA เลือกเมนู → เลือกบริการ → เลือกวันเวลา → ยืนยันการจอง (ข้อความ LINE จริงที่ลูกค้าได้รับ)
-          ใช้ QR, Rich Menu, บริการ และเวลาทำการจริงของร้าน — สร้างในเครื่องนี้ ไม่ถูกเก็บในระบบ
+          {t('guide.subtitle')}
         </p>
       </div>
 
@@ -221,7 +225,7 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
 
       {data && !ready && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          ยังสร้างภาพไม่ได้ — เชื่อมต่อ LINE OA ให้สำเร็จก่อน ({data.line_error ?? 'ไม่พบไอดี LINE ของร้าน'}) แล้วกด &quot;ทดสอบการเชื่อมต่อ&quot;
+          {t('guide.not_ready', undefined, { reason: data.line_error ?? t('guide.no_basic_id') })}
         </p>
       )}
 
@@ -233,25 +237,25 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
           </p>
           {!data.rich_menu.is_saved && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
-              ยังไม่ได้บันทึก Rich Menu — ภาพจะใช้เมนูตัวอย่างตามประเภทร้าน{' '}
-              <Link href="/portal/rich-menu" className="underline">ตั้งค่า Rich Menu</Link>
+              {t('guide.warn_menu_unsaved')}{' '}
+              <Link href="/portal/rich-menu" className="underline">{t('guide.link_menu_setup')}</Link>
             </p>
           )}
           {data.services.length === 0 && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
-              ยังไม่มีบริการที่เปิดใช้ — ขั้นเลือกบริการจะแสดงเป็นตัวอย่าง{' '}
-              <Link href="/portal/services" className="underline">เพิ่มบริการ</Link>
+              {t('guide.warn_no_services')}{' '}
+              <Link href="/portal/services" className="underline">{t('guide.link_add_service')}</Link>
             </p>
           )}
           {data.rich_menu.is_saved && !data.rich_menu.is_published && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
-              Rich Menu ยังไม่ได้เผยแพร่ไป LINE — ลูกค้าจะยังไม่เห็นเมนูตามภาพ{' '}
-              <Link href="/portal/rich-menu" className="underline">เผยแพร่ Rich Menu</Link>
+              {t('guide.warn_menu_unpublished')}{' '}
+              <Link href="/portal/rich-menu" className="underline">{t('guide.link_menu_publish')}</Link>
             </p>
           )}
 
           <div className="space-y-2 rounded-lg bg-slate-50 px-3 py-3">
-            <p className="text-xs font-medium text-slate-700">สีของภาพ</p>
+            <p className="text-xs font-medium text-slate-700">{t('guide.color')}</p>
             <div className="flex flex-wrap items-center gap-2">
               {COLOR_PRESETS.map((preset) => (
                 <button
@@ -273,26 +277,26 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
                   onChange={(e) => isHexColor(e.target.value) && setColor(e.target.value)}
                   className="h-7 w-9 cursor-pointer rounded border border-slate-200 bg-white"
                 />
-                กำหนดเอง
+                {t('guide.color_custom')}
               </label>
               {color && (
                 <button type="button" className="text-xs text-slate-500 underline" onClick={() => setColor(null)}>
-                  ใช้สีเดียวกับ Rich Menu
+                  {t('guide.color_reset')}
                 </button>
               )}
             </div>
 
-            <p className="pt-1 text-xs font-medium text-slate-700">โลโก้</p>
+            <p className="pt-1 text-xs font-medium text-slate-700">{t('guide.logo')}</p>
             <div className="flex flex-wrap items-center gap-2">
-              {logoButton('none', 'ไม่ใส่โลโก้')}
-              {data.logo_url && logoButton('shop', shopLogo ? 'โลโก้ร้าน' : 'โลโก้ร้าน (โหลดไม่ได้)', !shopLogo)}
+              {logoButton('none', t('guide.logo_none'))}
+              {data.logo_url && logoButton('shop', shopLogo ? t('guide.logo_shop') : t('guide.logo_shop_failed'), !shopLogo)}
               {fileLogo && logoButton('file', fileLogo.name.length > 24 ? `${fileLogo.name.slice(0, 24)}…` : fileLogo.name)}
               <button type="button" className="text-xs text-emerald-700 underline" onClick={() => fileInputRef.current?.click()}>
-                เลือกไฟล์โลโก้…
+                {t('guide.logo_pick')}
               </button>
               <input ref={fileInputRef} type="file" accept={LOGO_TYPES.join(',')} className="hidden" onChange={(e) => void onPickLogo(e)} />
             </div>
-            <p className="text-xs text-slate-500">โลโก้แสดงที่หัวภาพและเป็นรูปโปรไฟล์ร้านในข้อความยืนยัน — ไฟล์ที่เลือกใช้เฉพาะในเครื่องนี้ ไม่ถูกอัปโหลด</p>
+            <p className="text-xs text-slate-500">{t('guide.logo_help')}</p>
           </div>
         </div>
       )}
@@ -307,15 +311,15 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
           }}
           disabled={!ready || busy}
         >
-          {busy ? 'กำลังสร้างภาพ...' : image ? 'สร้างภาพใหม่' : 'สร้างภาพ'}
+          {busy ? t('guide.busy') : image ? t('guide.again') : t('guide.create')}
         </button>
         {image && (
           <>
             <button type="button" className="btn-outline" onClick={() => download(image)}>
-              ดาวน์โหลด
+              {t('download')}
             </button>
             <button type="button" className="btn-outline" onClick={() => void share(image)}>
-              แชร์ไป LINE / Facebook
+              {t('guide.share')}
             </button>
           </>
         )}
@@ -324,7 +328,7 @@ export function CustomerGuideCard({ refreshKey = 0 }: { refreshKey?: number }) {
       {image && (
         <div className="mt-4 max-w-sm rounded-xl border border-slate-200 bg-slate-50 p-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- blob URL drawn in the browser */}
-          <img src={image.url} alt="วิธีจองคิวผ่าน LINE" className="w-full rounded-lg bg-white" />
+          <img src={image.url} alt={t('guide.alt')} className="w-full rounded-lg bg-white" />
         </div>
       )}
     </section>

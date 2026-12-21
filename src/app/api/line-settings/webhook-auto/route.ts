@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { writeAuditLog } from '@/lib/audit/activity-log';
@@ -9,6 +11,7 @@ import { provisionWebhook, WebhookProvisionError } from '@/lib/line/webhook-prov
  * replaces a webhook that currently points to another system.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = (await req.json().catch(() => ({}))) as { overwrite?: unknown };
@@ -21,7 +24,7 @@ export async function POST(req: Request) {
       .eq('id', profile.shop_id)
       .single();
     if (error) throw error;
-    if (!shop?.shop_key) return NextResponse.json({ error: 'ร้านนี้ยังไม่มี shop_key' }, { status: 400 });
+    if (!shop?.shop_key) return NextResponse.json({ error: staffText(lang, 'shop_key_missing') }, { status: 400 });
 
     const result = await provisionWebhook({
       token: shop.line_channel_access_token ?? '',

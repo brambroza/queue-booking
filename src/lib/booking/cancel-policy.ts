@@ -10,6 +10,9 @@
  * the LIFF cancel route, the LINE postback and the staff portal.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
 /** Shop cancellation policy as stored on `shops`. */
 export type CancelPolicy = {
   enabled: boolean;
@@ -57,6 +60,7 @@ export type CancelDecision = {
 
 const HOUR_MS = 3_600_000;
 const BANGKOK_OFFSET_MS = 7 * HOUR_MS;
+const ENGLISH_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
 /**
@@ -245,15 +249,17 @@ export function allocateCredit(balance: number, queueAmounts: number[]): { perQu
  *
  * @param deadlineMs - From `cancelDeadlineMs`.
  * @param bookingDate - `YYYY-MM-DD` of the queue.
+ * @param lang - Display language (default Thai): "14:00 on 8 Dec" in English.
  */
-export function formatCancelDeadline(deadlineMs: number, bookingDate: string): string {
+export function formatCancelDeadline(deadlineMs: number, bookingDate: string, lang: Lang = 'th'): string {
   if (!Number.isFinite(deadlineMs)) return '';
   const local = new Date(deadlineMs + BANGKOK_OFFSET_MS);
   const hh = String(local.getUTCHours()).padStart(2, '0');
   const mm = String(local.getUTCMinutes()).padStart(2, '0');
   const iso = `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}-${String(local.getUTCDate()).padStart(2, '0')}`;
   if (iso === bookingDate) return `${hh}:${mm}`;
-  return `${hh}:${mm} ของวันที่ ${local.getUTCDate()} ${THAI_MONTHS_SHORT[local.getUTCMonth()]}`;
+  const months = lang === 'th' ? THAI_MONTHS_SHORT : ENGLISH_MONTHS_SHORT;
+  return serverT(lang, 'api.cancel_deadline_other_day', { time: `${hh}:${mm}`, date: `${local.getUTCDate()} ${months[local.getUTCMonth()]}` });
 }
 
 /**
@@ -262,6 +268,7 @@ export function formatCancelDeadline(deadlineMs: number, bookingDate: string): s
  *
  * @param input.kind - `money` = paid / to be paid online, `package` = paid with package minutes.
  * @param input.multi - The order has several queues (each has its own deadline).
+ * @param input.lang - Display language (default Thai).
  * @returns The sentence, or null when the shop has no policy (nothing is shown).
  */
 export function cancelPolicyNotice(input: {
@@ -271,25 +278,27 @@ export function cancelPolicyNotice(input: {
   nowMs: number;
   kind: 'money' | 'package';
   multi?: boolean;
+  lang?: Lang;
 }): string | null {
   if (!input.policy?.enabled) return null;
+  const lang: Lang = input.lang ?? 'th';
   const hours = normalizeCutoffHours(input.policy.cutoffHours);
-  const gain = input.kind === 'package' ? 'ได้นาทีคืนเข้าแพ็กเกจ' : 'ได้เครดิตไว้ใช้ครั้งถัดไป';
-  const loss = input.kind === 'package' ? 'ไม่คืนนาที' : 'ไม่ได้เครดิตคืน';
+  const gain = serverT(lang, input.kind === 'package' ? 'api.cancel_gain_package' : 'api.cancel_gain_money');
+  const loss = serverT(lang, input.kind === 'package' ? 'api.cancel_loss_package' : 'api.cancel_loss_money');
   if (input.multi) {
     return hours === 0
-      ? `แต่ละคิวยกเลิกก่อนถึงเวลาเริ่ม ${gain} หลังจากนั้น${loss}`
-      : `แต่ละคิวยกเลิกก่อนเวลาเริ่ม ${hours} ชม. ${gain} หลังจากนั้น${loss}`;
+      ? serverT(lang, 'api.cancel_notice_multi_start', { gain, loss })
+      : serverT(lang, 'api.cancel_notice_multi_hours', { hours, gain, loss });
   }
   const deadlineMs = cancelDeadlineMs(input.bookingDate, input.startTime, hours);
   if (!Number.isFinite(deadlineMs)) return null;
   if (input.nowMs > deadlineMs) {
-    return `คิวนี้จองภายใน ${hours} ชม. ก่อนถึงคิว ยกเลิกแล้ว${loss}`;
+    return serverT(lang, 'api.cancel_notice_inside', { hours, loss });
   }
-  const label = formatCancelDeadline(deadlineMs, input.bookingDate);
+  const deadline = formatCancelDeadline(deadlineMs, input.bookingDate, lang);
   return hours === 0
-    ? `ยกเลิกก่อนถึงเวลาคิว (${label}) ${gain} หลังจากนั้น${loss}`
-    : `ยกเลิกก่อน ${label} (${hours} ชม. ก่อนถึงคิว) ${gain} หลังจากนั้น${loss}`;
+    ? serverT(lang, 'api.cancel_notice_start', { deadline, gain, loss })
+    : serverT(lang, 'api.cancel_notice_hours', { deadline, hours, gain, loss });
 }
 
 /**
@@ -298,9 +307,10 @@ export function cancelPolicyNotice(input: {
  * @param deadlineMs - Deadline that passed.
  * @param bookingDate - `YYYY-MM-DD` of the queue.
  * @param kind - What the customer loses.
+ * @param lang - Display language (default Thai).
  */
-export function cancelLateMessage(deadlineMs: number, bookingDate: string, kind: 'money' | 'package'): string {
-  const label = formatCancelDeadline(deadlineMs, bookingDate);
-  const loss = kind === 'package' ? 'ไม่ได้นาทีคืนเข้าแพ็กเกจ' : 'ไม่ได้เครดิตคืน';
-  return `เลยเวลายกเลิกแล้ว${label ? ` (ต้องก่อน ${label})` : ''} ยกเลิกตอนนี้จะ${loss}`;
+export function cancelLateMessage(deadlineMs: number, bookingDate: string, kind: 'money' | 'package', lang: Lang = 'th'): string {
+  const deadline = formatCancelDeadline(deadlineMs, bookingDate, lang);
+  const loss = serverT(lang, kind === 'package' ? 'api.cancel_late_loss_package' : 'api.cancel_late_loss_money');
+  return deadline ? serverT(lang, 'api.cancel_late_deadline', { deadline, loss }) : serverT(lang, 'api.cancel_late', { loss });
 }

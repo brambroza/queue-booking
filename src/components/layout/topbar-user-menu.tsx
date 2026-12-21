@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Box, Drawer } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
 import { ColorModeToggle } from '@/components/theme/color-mode-toggle';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { LanguageSwitch } from '@/components/layout/language-switch';
 
 type Props = {
@@ -28,6 +29,7 @@ function initials(name?: string | null, email?: string | null) {
 export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
   const router = useRouter();
   const { push } = useToast();
+  const { t } = useTranslation('portalShell');
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState(initialName ?? '');
@@ -47,7 +49,7 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
   }, [open, initialName]);
 
   async function saveProfile() {
-    if (!name.trim()) return push('กรุณาระบุชื่อ', 'error');
+    if (!name.trim()) return push(t('name_required'), 'error');
     setSaving(true);
     const res = await fetch('/api/me-profile', {
       method: 'PATCH',
@@ -56,19 +58,19 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('network_error'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
     setSaving(false);
-    if (!res.ok) return push(json.error ?? 'บันทึกโปรไฟล์ไม่สำเร็จ', 'error');
-    push('บันทึกโปรไฟล์แล้ว');
+    if (!res.ok) return push(json.error ?? t('profile_save_failed'), 'error');
+    push(t('profile_saved'));
     router.refresh();
   }
 
   async function logout() {
     const res = await fetch('/api/auth/logout', { method: 'POST' });
-    if (!res.ok) return push('Logout ไม่สำเร็จ', 'error');
+    if (!res.ok) return push(t('logout_failed'), 'error');
     router.replace('/login');
   }
 
@@ -116,18 +118,18 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
               p: 1.5,
             }}
           >
-            <span className="text-sm text-muted">การแสดงผล / ภาษา</span>
+            <span className="text-sm text-muted">{t('display_language')}</span>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <ColorModeToggle />
               <LanguageSwitch />
             </Box>
           </Box>
           <label className="block text-sm">
-            <span className="mb-1 block text-muted">ชื่อ</span>
+            <span className="mb-1 block text-muted">{t('field_name')}</span>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block text-muted">เบอร์โทร</span>
+            <span className="mb-1 block text-muted">{t('field_phone')}</span>
             <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" />
           </label>
           <div className="rounded-xl border bg-surface p-3 text-sm">
@@ -136,7 +138,7 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
           </div>
           <div className="flex flex-wrap gap-2 pt-2">
             <button className="btn-primary" onClick={() => void saveProfile()} disabled={saving}>
-              {saving ? 'กำลังบันทึก...' : 'บันทึกโปรไฟล์'}
+              {saving ? t('saving') : t('save_profile')}
             </button>
             <button className="btn-outline" onClick={() => void logout()}>Logout</button>
           </div>

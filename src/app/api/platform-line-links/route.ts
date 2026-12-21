@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -30,9 +33,10 @@ const PostSchema = z.discriminatedUnion('action', [
 ]);
 const DeleteSchema = z.object({ link_id: z.string().uuid() });
 
-const NOT_READY = 'ระบบยังไม่พร้อม (ยังไม่ได้รัน migration)';
+/** Text in the caller's language. @param lang Request language. */
+const NOT_READY = (lang: Lang) => staffText(lang, 'not_migrated');
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { profile, roles } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const shopId = profile.shop_id as string;
@@ -69,24 +73,25 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = PostSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
 
     const shopId = profile.shop_id as string;
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', `platform:${shopId}`))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', `platform:${shopId}`))) return tooManyRequests(lang);
 
     const token = platformLineToken();
-    if (!token) return NextResponse.json({ error: 'LINE OA ของ QueueBooking ยังไม่พร้อมใช้งาน กรุณาติดต่อทีมงาน' }, { status: 503 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'platform_oa_not_ready') }, { status: 503 });
 
     const { available, links } = await loadShopPlatformLinks(admin, shopId);
-    if (!available) return NextResponse.json({ error: NOT_READY }, { status: 503 });
+    if (!available) return NextResponse.json({ error: NOT_READY(lang) }, { status: 503 });
 
     if (parsed.data.action === 'test') {
       const linkId = parsed.data.link_id;
-      if (!links.some((l) => l.id === linkId)) return NextResponse.json({ error: 'ไม่พบรายการนี้' }, { status: 404 });
+      if (!links.some((l) => l.id === linkId)) return NextResponse.json({ error: staffText(lang, 'item_not_found') }, { status: 404 });
       const result = await safePushOwnerLine(
         admin,
         shopId,
@@ -94,14 +99,14 @@ export async function POST(req: Request) {
         { only: 'platform', linkId },
       );
       if (!result.sent) {
-        return NextResponse.json({ error: 'ส่งข้อความไม่สำเร็จ — คนนี้อาจบล็อกหรือลบเพื่อน LINE OA ของ QueueBooking' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'platform_push_failed') }, { status: 400 });
       }
       return NextResponse.json({ data: { sent: true } });
     }
 
     if (!canAddLink(links.length)) {
       return NextResponse.json(
-        { error: `ผูกครบ ${MAX_PLATFORM_LINKS_PER_SHOP} คนแล้ว ยกเลิกการผูกของคนเดิมก่อน`, code: 'link_limit' },
+        { error: staffText(lang, 'link_limit', { max: MAX_PLATFORM_LINKS_PER_SHOP }), code: 'link_limit' },
         { status: 409 },
       );
     }
@@ -114,7 +119,7 @@ export async function POST(req: Request) {
       .eq('id', shopId);
     if (error) {
       console.error('[platform-line-links] create code failed:', error.message);
-      return NextResponse.json({ error: NOT_READY }, { status: 503 });
+      return NextResponse.json({ error: NOT_READY(lang) }, { status: 503 });
     }
 
     const message = ownerLinkMessage(code);
@@ -143,14 +148,15 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = DeleteSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
 
     const shopId = profile.shop_id as string;
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', `platform:${shopId}`))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', `platform:${shopId}`))) return tooManyRequests(lang);
 
     // Tenant scope: the row must belong to the caller's shop.
     const { data, error } = await admin
@@ -162,9 +168,9 @@ export async function DELETE(req: Request) {
       .maybeSingle();
     if (error) {
       console.error('[platform-line-links] unlink failed:', error.message);
-      return NextResponse.json({ error: NOT_READY }, { status: 503 });
+      return NextResponse.json({ error: NOT_READY(lang) }, { status: 503 });
     }
-    if (!data) return NextResponse.json({ error: 'ไม่พบรายการนี้' }, { status: 404 });
+    if (!data) return NextResponse.json({ error: staffText(lang, 'item_not_found') }, { status: 404 });
     const removed = data as { id: string; line_user_id: string; display_name?: string | null };
 
     // The old single column must not bring this person back if the table is ever unavailable.

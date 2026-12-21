@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -24,16 +27,22 @@ import { PLATFORM_RICH_MENU_BUTTONS, PLATFORM_RICH_MENU_IMAGE_PATH } from '@/lib
  * which OA the token belongs to.
  */
 
-function failure(e: unknown): NextResponse {
+/**
+ * Map a LINE / config error to a response the admin can read.
+ * @param e Thrown error.
+ * @param lang Request language.
+ */
+function failure(e: unknown, lang: Lang): NextResponse {
   if (e instanceof PlatformRichMenuError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof LineApiError) {
     console.error('[platform-oa/rich-menu] LINE:', e.status, e.message);
-    return NextResponse.json({ error: `LINE ปฏิเสธคำขอ (${e.status}) ตรวจ token ของ OA QueueBooking แล้วลองใหม่` }, { status: 502 });
+    return NextResponse.json({ error: staffText(lang, 'line_rejected', { status: e.status }) }, { status: 502 });
   }
   return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     await requireAuthContext({ roles: ['super_admin'] });
     const token = platformLineToken();
@@ -48,21 +57,22 @@ export async function GET() {
       },
     });
   } catch (e) {
-    return failure(e);
+    return failure(e, lang);
   }
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', `platform-rich-menu:${user.id}`))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', `platform-rich-menu:${user.id}`))) return tooManyRequests(lang);
     const token = platformLineToken();
-    if (!token) return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN ของ OA QueueBooking' }, { status: 400 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'platform_token_missing') }, { status: 400 });
 
     const oa = await fetchOaIdentity(token);
     if (!oa) {
-      return NextResponse.json({ error: 'ยืนยันไม่ได้ว่า token นี้เป็นของ LINE OA ไหน จึงยังไม่เผยแพร่ ตรวจ LINE_CHANNEL_ACCESS_TOKEN แล้วลองใหม่' }, { status: 502 });
+      return NextResponse.json({ error: staffText(lang, 'platform_token_unverified') }, { status: 502 });
     }
 
     const state = await publishPlatformRichMenu(admin, token, user.id);
@@ -74,22 +84,23 @@ export async function POST() {
     });
     return NextResponse.json({ data: state });
   } catch (e) {
-    return failure(e);
+    return failure(e, lang);
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user } = await requireAuthContext({ roles: ['super_admin'] });
     const admin = createAdminClient();
-    if (!(await hitRateLimit(admin, 'ownerLine', `platform-rich-menu:${user.id}`))) return tooManyRequests();
+    if (!(await hitRateLimit(admin, 'ownerLine', `platform-rich-menu:${user.id}`))) return tooManyRequests(lang);
     const token = platformLineToken();
-    if (!token) return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN ของ OA QueueBooking' }, { status: 400 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'platform_token_missing') }, { status: 400 });
 
     const state = await unpublishPlatformRichMenu(admin, token, user.id);
     await writeAuditLog({ userId: user.id, action: 'platform_oa_rich_menu_unpublished', targetTable: 'platform_settings' });
     return NextResponse.json({ data: state });
   } catch (e) {
-    return failure(e);
+    return failure(e, lang);
   }
 }

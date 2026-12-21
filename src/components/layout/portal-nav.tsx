@@ -76,9 +76,9 @@ const groups: NavGroup[] = [
     items: [
       { labelKey: 'menu.branches', fallback: 'สาขา', href: '/portal/branches', icon: <StoreRoundedIcon fontSize="small" />, shopWideOnly: true },
       { labelKey: 'menu.services', fallback: 'บริการ', href: '/portal/services', icon: <DesignServicesRoundedIcon fontSize="small" /> },
-      { labelKey: 'menu.resources', fallback: 'ทรัพยากร', href: '/portal/resources', icon: <TableRestaurantRoundedIcon fontSize="small" /> },
-      { labelKey: 'menu.fnb_menu', fallback: 'เมนูอาหาร', href: '/portal/fnb-menu', icon: <RestaurantMenuRoundedIcon fontSize="small" />, shopWideOnly: true },
-      { labelKey: 'menu.fnb_orders', fallback: 'ออเดอร์อาหาร', href: '/portal/fnb-orders', icon: <RoomServiceRoundedIcon fontSize="small" /> },
+      { labelKey: 'portalShell.nav_resources', fallback: 'ทรัพยากร', href: '/portal/resources', icon: <TableRestaurantRoundedIcon fontSize="small" /> },
+      { labelKey: 'portalShell.nav_fnb_menu', fallback: 'เมนูอาหาร', href: '/portal/fnb-menu', icon: <RestaurantMenuRoundedIcon fontSize="small" />, shopWideOnly: true },
+      { labelKey: 'portalShell.nav_fnb_orders', fallback: 'ออเดอร์อาหาร', href: '/portal/fnb-orders', icon: <RoomServiceRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.working_hours', fallback: 'เวลาทำการ', href: '/portal/working-hours', icon: <ScheduleRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.holidays', fallback: 'วันหยุด', href: '/portal/holidays', icon: <EventBusyRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.staff', fallback: 'พนักงาน', href: '/portal/staff', icon: <GroupRoundedIcon fontSize="small" />, shopWideOnly: true },
@@ -92,7 +92,7 @@ const groups: NavGroup[] = [
     items: [
       { labelKey: 'menu.line_settings', fallback: 'ตั้งค่า LINE', href: '/portal/line-settings', icon: <SettingsEthernetRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.line_onboarding', fallback: 'ตั้งค่าเริ่มต้น LINE', href: '/portal/onboarding/line-setup', icon: <ChecklistRoundedIcon fontSize="small" /> },
-      { labelKey: 'menu.rich_menu_builder', fallback: 'สร้าง Rich Menu', href: '/portal/rich-menu', icon: <AutoAwesomeMosaicRoundedIcon fontSize="small" />, shopWideOnly: true },
+      { labelKey: 'portalShell.nav_rich_menu_builder', fallback: 'สร้าง Rich Menu', href: '/portal/rich-menu', icon: <AutoAwesomeMosaicRoundedIcon fontSize="small" />, shopWideOnly: true },
       { labelKey: 'menu.rich_menu_guide', fallback: 'คู่มือ Rich Menu', href: '/portal/rich-menu-guide', icon: <AppsRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.chat_inbox', fallback: 'กล่องข้อความ', href: '/portal/chat-inbox', icon: <ChatRoundedIcon fontSize="small" /> },
       { labelKey: 'menu.notifications', fallback: 'การแจ้งเตือน', href: '/portal/notifications', icon: <NotificationsRoundedIcon fontSize="small" /> },
@@ -123,7 +123,7 @@ const groups: NavGroup[] = [
       { labelKey: 'menu.translations', fallback: 'การแปลภาษา', href: '/portal/translations', icon: <TranslateRoundedIcon fontSize="small" />, superAdminOnly: true },
       { labelKey: 'menu.shop_packages', fallback: 'แพ็กเกจร้าน', href: '/portal/shop-subscriptions', icon: <WorkspacePremiumRoundedIcon fontSize="small" />, superAdminOnly: true },
       { labelKey: 'menu.shop_showcase', fallback: 'ร้านบนหน้าแรก', href: '/portal/shop-showcase', icon: <StorefrontRoundedIcon fontSize="small" />, superAdminOnly: true },
-      { labelKey: 'menu.sales_inbox', fallback: 'Sales Inbox', href: '/portal/sales-inbox', icon: <MarkEmailUnreadRoundedIcon fontSize="small" />, superAdminOnly: true },
+      { labelKey: 'portalShell.nav_sales_inbox', fallback: 'Sales Inbox', href: '/portal/sales-inbox', icon: <MarkEmailUnreadRoundedIcon fontSize="small" />, superAdminOnly: true },
     ],
   },
 ];

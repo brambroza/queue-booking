@@ -2,6 +2,8 @@ import type { PaymentMethod, PaymentStatus } from '@/types/db';
 import type { StatusPaletteKey } from '@/lib/booking/status-meta';
 import { customerLabel } from '@/lib/booking/customer-label';
 import { displayThaiPhone } from '@/lib/utils/thai-phone';
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import { counterPaymentLabel, isCounterPaymentMethod, type CounterPaymentMethod } from '@/lib/payments/counter-payment';
 
 /** One row of `/api/bookings` as rendered by the portal list. */
@@ -104,18 +106,31 @@ export const PAYMENT_META: Record<PaymentStatus, { label: string; palette: Statu
   refunded: { label: 'คืนเงินแล้ว', palette: 'secondary' },
 };
 
-/** Human label for a payment method. */
-export function paymentMethodLabel(method: PaymentMethod | CounterPaymentMethod | null | undefined): string {
-  if (isCounterPaymentMethod(method)) return `รับที่ร้าน · ${counterPaymentLabel(method)}`;
+/**
+ * Payment status wording in the display language.
+ * @param status Payment status of the booking; empty counts as `unpaid`.
+ * @param lang Display language (Thai keeps the labels of `PAYMENT_META`).
+ * @returns The label, or the raw status when it is not a known one.
+ */
+export function paymentStatusLabel(status: PaymentStatus | string | null | undefined, lang: Lang = 'th'): string {
+  const key = (status ?? 'unpaid') as PaymentStatus;
+  if (!PAYMENT_META[key]) return String(status ?? '-');
+  return lang === 'th' ? PAYMENT_META[key].label : serverT(lang, `portalBookings.pay_status_${key}`);
+}
+
+/**
+ * Human label for a payment method.
+ * @param method Online method or the way staff received the money at the counter.
+ * @param lang Display language (Thai by default, unchanged).
+ */
+export function paymentMethodLabel(method: PaymentMethod | CounterPaymentMethod | null | undefined, lang: Lang = 'th'): string {
+  if (isCounterPaymentMethod(method)) return serverT(lang, 'portalBookings.pay_method_counter', { method: counterPaymentLabel(method, lang) });
   switch (method) {
     case 'bank_transfer':
-      return 'โอนเงิน + แนบสลิป';
     case 'bank_deeplink':
-      return 'จ่ายผ่านแอปธนาคาร';
     case 'omise_promptpay':
-      return 'QR อัตโนมัติ (Omise)';
     case 'omise_mobile_banking':
-      return 'แอปธนาคาร (Omise)';
+      return serverT(lang, `portalBookings.pay_method_${method}`);
     default:
       return '-';
   }
@@ -160,6 +175,15 @@ export const NEXT_STATUSES: Record<string, NextStatusOption[]> = {
   ],
   serving: [{ status: 'completed', label: 'เสร็จสิ้น', kind: 'done', primary: true }],
 };
+
+/**
+ * Button wording of a staff transition in the display language.
+ * @param option Entry of `NEXT_STATUSES`.
+ * @param lang Display language (Thai returns `option.label` unchanged).
+ */
+export function nextStatusLabel(option: Pick<NextStatusOption, 'kind' | 'label'>, lang: Lang = 'th'): string {
+  return lang === 'th' ? option.label : serverT(lang, `portalBookings.next_${option.kind}`);
+}
 
 export const CANCELLABLE = new Set(['pending', 'pending_approval', 'confirmed', 'checked_in', 'waiting', 'called', 'serving']);
 

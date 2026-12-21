@@ -9,6 +9,7 @@ import { KeyValueList, LiffLabel, LiffSection, LiffSkeleton } from '@/components
 import { buildSlipEchoText } from '@/lib/line/booking-echo';
 import { BankGrid, type BankGridBank } from '@/components/line/bank-grid';
 import { isBankAppMethod } from '@/lib/payments/mobile-banking/banks';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 interface SlipInfo {
   id: string;
@@ -93,14 +94,29 @@ function formatTHB(amount: number) {
   return amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/**
+ * Amount with two decimals and the baht label of the display language.
+ * @param amount Baht.
+ * @param t Translate function of the `liffPay` namespace.
+ */
+function moneyLabel(amount: number, t: (key: string, fallback?: string, params?: Record<string, string | number>) => string) {
+  return t('money', undefined, { amount: formatTHB(amount) });
+}
+
+/** Translate function of the `liffPay` namespace. */
+type Translate = (key: string, fallback?: string, params?: Record<string, string | number>) => string;
+
 /** Minutes left at which the panel warns the customer to send the slip now. */
 const URGENT_MS = 3 * 60_000;
 
 /**
  * Payment countdown label, ticking every 15 s (every 5 s in the last minutes).
  * `urgent` = under 3 minutes left, `expired` = deadline passed.
+ *
+ * @param expiresAt Payment deadline (ISO), or empty when there is none.
+ * @param t Translate function, so the label follows the display language.
  */
-function useCountdown(expiresAt: string | null | undefined) {
+function useCountdown(expiresAt: string | null | undefined, t: Translate) {
   const [label, setLabel] = useState('');
   const [expired, setExpired] = useState(false);
   const [urgent, setUrgent] = useState(false);
@@ -116,40 +132,31 @@ function useCountdown(expiresAt: string | null | undefined) {
       if (left <= 0) {
         setExpired(true);
         setUrgent(false);
-        return setLabel('หมดเวลาชำระแล้ว');
+        return setLabel(t('countdown_expired'));
       }
       setExpired(false);
       setUrgent(left < URGENT_MS);
       const h = Math.floor(left / 3_600_000);
       const m = Math.floor((left % 3_600_000) / 60_000);
-      setLabel(h > 0 ? `เหลือเวลา ${h} ชม. ${m} นาที` : `เหลือเวลา ${m} นาที`);
+      setLabel(h > 0 ? t('countdown_hm', undefined, { h, m }) : t('countdown_m', undefined, { m }));
     };
     tick();
     const id = setInterval(tick, 5_000);
     return () => clearInterval(id);
-  }, [expiresAt]);
+  }, [expiresAt, t]);
   return { label, expired, urgent };
 }
 
 type LateSlipOutcome = 'restored' | 'slot_taken' | 'not_restored';
 
-/** Customer wording for a slip sent after the queue was cancelled for non-payment. */
+/**
+ * Customer wording for a slip sent after the queue was cancelled for non-payment:
+ * alert colour plus the `liffPay` keys of its title and detail.
+ */
 const LATE_SLIP_TEXT: Record<LateSlipOutcome, { severity: 'success' | 'error' | 'warning'; title: string; detail: string }> = {
-  restored: {
-    severity: 'success',
-    title: 'ระบบคืนคิวให้แล้ว',
-    detail: 'สลิปมาหลังหมดเวลา แต่รอบยังว่าง คิวของคุณกลับมาแล้ว กำลังรอร้านตรวจสลิป',
-  },
-  slot_taken: {
-    severity: 'error',
-    title: 'รอบนี้เต็มแล้ว',
-    detail: 'คิวหมดเวลาชำระและมีผู้จองรอบนี้แล้ว ร้านได้รับสลิปของคุณ และจะติดต่อกลับเรื่องคืนเงินหรือย้ายรอบ',
-  },
-  not_restored: {
-    severity: 'warning',
-    title: 'คิวนี้หมดเวลาชำระแล้ว',
-    detail: 'ร้านได้รับสลิปของคุณแล้ว จะตรวจสอบและติดต่อกลับ',
-  },
+  restored: { severity: 'success', title: 'late_restored_title', detail: 'late_restored_detail' },
+  slot_taken: { severity: 'error', title: 'late_slot_taken_title', detail: 'late_slot_taken_detail' },
+  not_restored: { severity: 'warning', title: 'late_not_restored_title', detail: 'late_not_restored_detail' },
 };
 
 /**
@@ -188,6 +195,7 @@ export function LiffPaymentPanel({
   accent?: string;
   onPaid?: () => void;
 }) {
+  const { t, lang } = useTranslation('liffPay');
   const [state, setState] = useState<PaymentState | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -206,15 +214,15 @@ export function LiffPaymentPanel({
         body: JSON.stringify({ line_user_id: lineUserId, booking_id: bookingId, id_token: freshIdToken(idToken) }),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'โหลดข้อมูลการชำระเงินไม่สำเร็จ');
+      if (!res.ok) throw new Error(json.error ?? t('load_failed'));
       setState(json.data as PaymentState);
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'โหลดข้อมูลการชำระเงินไม่สำเร็จ');
+      setError(e instanceof Error ? e.message : t('load_failed'));
     } finally {
       setLoading(false);
     }
-  }, [shopKey, bookingId, lineUserId, idToken]);
+  }, [shopKey, bookingId, lineUserId, idToken, t]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -239,7 +247,7 @@ export function LiffPaymentPanel({
     if (state?.payment_status === 'paid') onPaid?.();
   }, [state?.payment_status, onPaid]);
 
-  const countdown = useCountdown(state?.payment_expires_at);
+  const countdown = useCountdown(state?.payment_expires_at, t);
   // Set from the upload response when the slip came after the cron cancelled the queue.
   const [lateOutcome, setLateOutcome] = useState<LateSlipOutcome | null>(null);
 
@@ -247,7 +255,7 @@ export function LiffPaymentPanel({
     const picked = e.target.files?.[0];
     if (!picked) return;
     if (picked.size > MAX_RAW_BYTES) {
-      setError('ไฟล์ใหญ่เกินไป กรุณาเลือกรูปสลิปที่เล็กกว่านี้');
+      setError(t('slip_too_big'));
       if (fileRef.current) fileRef.current.value = '';
       return;
     }
@@ -271,12 +279,12 @@ export function LiffPaymentPanel({
 
       const res = await fetch(`/api/public/shop/${shopKey}/payment/slip`, { method: 'POST', body });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'อัปโหลดสลิปไม่สำเร็จ');
+      if (!res.ok) throw new Error(json.error ?? t('slip_upload_failed'));
       const late = json?.data?.late as LateSlipOutcome | null | undefined;
       setLateOutcome(late && late in LATE_SLIP_TEXT ? late : null);
       if (echoLiff && json?.data?.ack === 'echo' && state?.queue_number) {
         try {
-          await echoLiff.sendMessages!([{ type: 'text', text: buildSlipEchoText(state.queue_number) }]);
+          await echoLiff.sendMessages!([{ type: 'text', text: buildSlipEchoText(state.queue_number, lang) }]);
         } catch {
           // The panel already shows "รอร้านตรวจสอบ"; the chat card is a nicety.
         }
@@ -284,7 +292,7 @@ export function LiffPaymentPanel({
       setPollCount(0);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'อัปโหลดสลิปไม่สำเร็จ');
+      setError(e instanceof Error ? e.message : t('slip_upload_failed'));
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -307,13 +315,13 @@ export function LiffPaymentPanel({
         body: JSON.stringify(body),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'ออกลิงก์ชำระเงินไม่สำเร็จ');
+      if (!res.ok) throw new Error(json.error ?? t('reissue_failed'));
       setPollCount(0);
       await load();
       const url = (json.data as { deeplink_url?: string } | undefined)?.deeplink_url;
       if (url) openBankDeeplink(url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'ออกลิงก์ชำระเงินไม่สำเร็จ');
+      setError(e instanceof Error ? e.message : t('reissue_failed'));
     } finally {
       setReissuing(false);
     }
@@ -321,7 +329,7 @@ export function LiffPaymentPanel({
 
   if (loading) {
     return (
-      <LiffSection title="ชำระเงิน">
+      <LiffSection title={t('title')}>
         <LiffSkeleton rows={1} button />
       </LiffSection>
     );
@@ -334,12 +342,12 @@ export function LiffPaymentPanel({
 
   const amountBlock = (
     <Stack alignItems="center" sx={{ textAlign: 'center', pt: 0.5 }}>
-      <Typography variant="caption" color="text.secondary">ยอดที่ต้องชำระ</Typography>
+      <Typography variant="caption" color="text.secondary">{t('amount_due')}</Typography>
       <Typography
         variant="h4"
         sx={{ fontWeight: 800, color: 'primary.main', letterSpacing: '-0.02em', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}
       >
-        {formatTHB(amount)} บาท
+        {moneyLabel(amount, t)}
       </Typography>
       {countdown.label ? (
         <Typography
@@ -361,15 +369,15 @@ export function LiffPaymentPanel({
   if (status === 'paid') {
     return (
       <Alert severity="success" icon={<CheckRoundedIcon fontSize="inherit" />}>
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>ชำระเงินเรียบร้อยแล้ว</Typography>
-        <Typography variant="caption">{formatTHB(amount)} บาท</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('paid_done')}</Typography>
+        <Typography variant="caption">{moneyLabel(amount, t)}</Typography>
       </Alert>
     );
   }
 
   // ── Bank app (direct deeplink or Omise Mobile Banking): open the app, wait for confirmation ──
   if (isBankApp) {
-    const bankName = state.bank_provider_name ?? 'ธนาคาร';
+    const bankName = state.bank_provider_name ?? t('bank_default');
     // Both bank-app methods share the same button shape: {code, name}.
     const banks: BankGridBank[] = isOmiseMobile
       ? (state.payee?.mobile_banking_banks ?? [])
@@ -379,11 +387,11 @@ export function LiffPaymentPanel({
     const otherBanks = banks.filter((b) => b.code !== state.bank_provider);
     const polling = status === 'pending_payment' && pollCount < DEEPLINK_MAX_POLLS;
     return (
-      <LiffSection title="ชำระเงิน">
+      <LiffSection title={t('title')}>
         {status === 'failed' && (
           <Alert severity="error">
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>การชำระเงินไม่สำเร็จ</Typography>
-            <Typography variant="caption">เลือกธนาคารด้านล่างเพื่อลองอีกครั้ง</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('pay_failed_title')}</Typography>
+            <Typography variant="caption">{t('pay_failed_hint')}</Typography>
           </Alert>
         )}
 
@@ -396,17 +404,17 @@ export function LiffPaymentPanel({
             fullWidth
             onClick={() => state.bank_deeplink_url && openBankDeeplink(state.bank_deeplink_url)}
           >
-            เปิดแอป {bankName}
+            {t('open_app', undefined, { bank: bankName })}
           </Button>
         ) : (
           <Stack spacing={1}>
             <Typography variant="caption" color="text.secondary">
-              {status === 'failed' ? 'เลือกธนาคารเพื่อชำระใหม่' : 'ลิงก์ชำระเงินหมดอายุหรือใช้ไม่ได้แล้ว เลือกธนาคารเพื่อออกลิงก์ใหม่'}
+              {status === 'failed' ? t('choose_bank_retry') : t('link_expired')}
             </Typography>
             <BankGrid banks={reissueBanks} disabled={reissuing} onChange={(code) => void reissueDeeplink(code)} />
             {reissuing ? (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                <CircularProgress size={12} color="inherit" /> กำลังออกลิงก์...
+                <CircularProgress size={12} color="inherit" /> {t('issuing')}
               </Typography>
             ) : null}
           </Stack>
@@ -414,10 +422,10 @@ export function LiffPaymentPanel({
 
         <Box sx={{ bgcolor: 'grey.100', borderRadius: '12px', px: 1.5, py: 1.25 }}>
           <Typography variant="caption" sx={{ display: 'block', fontWeight: 600 }}>
-            ยอดเงินและผู้รับถูกตั้งไว้แล้วในแอป {bankName} ยืนยันด้วย PIN ได้เลย
+            {t('app_preset', undefined, { bank: bankName })}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-            {isOmiseMobile ? 'ผู้รับเงินในแอปจะแสดงเป็นชื่อร้านผ่าน Omise · ' : ''}ชำระเสร็จแล้วกลับมาที่หน้านี้ ระบบตรวจสอบอัตโนมัติ
+            {isOmiseMobile ? t('omise_payee') : ''}{t('back_auto')}
           </Typography>
         </Box>
 
@@ -437,15 +445,15 @@ export function LiffPaymentPanel({
                 }}
               />
             ) : null}
-            {polling ? 'กำลังรอธนาคารยืนยัน...' : 'หยุดตรวจสอบอัตโนมัติแล้ว'}
+            {polling ? t('waiting_bank') : t('auto_stopped')}
           </Typography>
-          <Button size="small" variant="outlined" color="inherit" onClick={recheck}>ตรวจสอบสถานะ</Button>
+          <Button size="small" variant="outlined" color="inherit" onClick={recheck}>{t('check_status')}</Button>
         </Stack>
 
         {canOpen && otherBanks.length > 0 && (
           <>
             <Divider />
-            <LiffLabel>เปลี่ยนธนาคาร</LiffLabel>
+            <LiffLabel>{t('change_bank')}</LiffLabel>
             <BankGrid banks={otherBanks} size="small" disabled={reissuing} onChange={(code) => void reissueDeeplink(code)} />
           </>
         )}
@@ -459,29 +467,29 @@ export function LiffPaymentPanel({
   if (status === 'awaiting_verification') {
     const lateText = lateOutcome ? LATE_SLIP_TEXT[lateOutcome] : null;
     return (
-      <LiffSection title="ชำระเงิน">
+      <LiffSection title={t('title')}>
         {lateText ? (
           <Alert severity={lateText.severity}>
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>{lateText.title}</Typography>
-            <Typography variant="caption">{lateText.detail}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{t(lateText.title)}</Typography>
+            <Typography variant="caption">{t(lateText.detail)}</Typography>
           </Alert>
         ) : (
           <Alert severity="warning">
-            <Typography variant="body2" sx={{ fontWeight: 700 }}>รอร้านตรวจสอบสลิป</Typography>
-            <Typography variant="caption">ยอด {formatTHB(amount)} บาท — ร้านจะแจ้งผลผ่าน LINE</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('slip_review_title')}</Typography>
+            <Typography variant="caption">{t('slip_review_detail', undefined, { amount: moneyLabel(amount, t) })}</Typography>
           </Alert>
         )}
         {state.slip?.image_url && (
           <Box
             component="img"
             src={state.slip.image_url}
-            alt="สลิปที่อัปโหลด"
+            alt={t('slip_alt')}
             sx={{ display: 'block', mx: 'auto', maxHeight: 208, maxWidth: '100%', borderRadius: '12px', border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
           />
         )}
-        <Button variant="outlined" fullWidth onClick={recheck}>ตรวจสอบสถานะอีกครั้ง</Button>
+        <Button variant="outlined" fullWidth onClick={recheck}>{t('check_status_again')}</Button>
         {pollCount >= SLIP_MAX_POLLS && (
-          <Typography variant="caption" sx={{ color: 'warning.dark' }}>หยุดตรวจสอบอัตโนมัติแล้ว กดปุ่มด้านบนเพื่อเช็คใหม่</Typography>
+          <Typography variant="caption" sx={{ color: 'warning.dark' }}>{t('auto_stopped_above')}</Typography>
         )}
       </LiffSection>
     );
@@ -490,21 +498,21 @@ export function LiffPaymentPanel({
   // ── pending_payment / rejected: show the QR and the upload form ──
   const payeeRows = state.payee
     ? [
-        ...(state.payee.promptpay_display_name ? [{ label: 'ผู้รับ', value: state.payee.promptpay_display_name }] : []),
+        ...(state.payee.promptpay_display_name ? [{ label: t('payee'), value: state.payee.promptpay_display_name }] : []),
         ...(state.payee.promptpay_masked ? [{ label: 'PromptPay', value: state.payee.promptpay_masked }] : []),
         ...(state.payee.bank_name && state.payee.bank_account_no
-          ? [{ label: 'บัญชี', value: `${state.payee.bank_name} ${state.payee.bank_account_no}` }]
+          ? [{ label: t('account'), value: `${state.payee.bank_name} ${state.payee.bank_account_no}` }]
           : []),
-        ...(state.payee.bank_account_name ? [{ label: 'ชื่อบัญชี', value: state.payee.bank_account_name }] : []),
+        ...(state.payee.bank_account_name ? [{ label: t('account_name'), value: state.payee.bank_account_name }] : []),
       ]
     : [];
   return (
-    <LiffSection title="ชำระเงิน">
+    <LiffSection title={t('title')}>
       {status === 'rejected' && (
         <Alert severity="error">
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>สลิปไม่ผ่านการตรวจสอบ</Typography>
-          {state.payment_reject_reason && <Typography variant="caption" sx={{ display: 'block' }}>เหตุผล: {state.payment_reject_reason}</Typography>}
-          <Typography variant="caption">กรุณาอัปโหลดสลิปใหม่อีกครั้ง</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('slip_rejected_title')}</Typography>
+          {state.payment_reject_reason && <Typography variant="caption" sx={{ display: 'block' }}>{t('reason', undefined, { reason: state.payment_reject_reason })}</Typography>}
+          <Typography variant="caption">{t('upload_again')}</Typography>
         </Alert>
       )}
 
@@ -512,14 +520,14 @@ export function LiffPaymentPanel({
 
       {countdown.urgent && (
         <Alert severity="warning">
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>ใกล้หมดเวลาชำระ</Typography>
-          <Typography variant="caption">โอนแล้วกรุณาส่งสลิปทันที เพื่อไม่ให้คิวถูกยกเลิก</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('urgent_title')}</Typography>
+          <Typography variant="caption">{t('urgent_detail')}</Typography>
         </Alert>
       )}
       {countdown.expired && (
         <Alert severity="error">
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>หมดเวลาชำระแล้ว</Typography>
-          <Typography variant="caption">ถ้าโอนแล้ว ส่งสลิปได้เลย ระบบจะคืนคิวให้ถ้ารอบยังว่าง</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{t('countdown_expired')}</Typography>
+          <Typography variant="caption">{t('expired_detail')}</Typography>
         </Alert>
       )}
 
@@ -531,7 +539,7 @@ export function LiffPaymentPanel({
             alt="PromptPay QR"
             sx={{ width: 224, height: 224, maxWidth: '100%', borderRadius: '16px', border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
           />
-          <Typography variant="caption" color="text.secondary">สแกนด้วยแอปธนาคารเพื่อโอนเงิน</Typography>
+          <Typography variant="caption" color="text.secondary">{t('scan_hint')}</Typography>
         </Stack>
       )}
 
@@ -542,10 +550,10 @@ export function LiffPaymentPanel({
       )}
 
       <Divider />
-      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>อัปโหลดสลิปการโอน</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{t('upload_title')}</Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
         <TextField
-          label="ยอดที่โอน (ไม่บังคับ)"
+          label={t('amount_optional')}
           type="number"
           placeholder={String(amount)}
           value={amountClaimed}
@@ -553,7 +561,7 @@ export function LiffPaymentPanel({
           slotProps={{ htmlInput: { inputMode: 'decimal' }, inputLabel: { shrink: true } }}
         />
         <TextField
-          label="เวลาที่โอน (ไม่บังคับ)"
+          label={t('time_optional')}
           type="datetime-local"
           value={transferredAt}
           onChange={(e) => setTransferredAt(e.target.value)}
@@ -577,9 +585,9 @@ export function LiffPaymentPanel({
         startIcon={uploading ? <CircularProgress size={16} color="inherit" /> : <UploadRoundedIcon />}
         onClick={() => fileRef.current?.click()}
       >
-        {uploading ? 'กำลังอัปโหลด...' : 'เลือกรูปสลิป'}
+        {uploading ? t('uploading') : t('pick_slip')}
       </Button>
-      <Typography variant="caption" color="text.disabled">รองรับ JPG, PNG, WebP — ไม่เกิน 5MB (ระบบจะย่อรูปให้อัตโนมัติ)</Typography>
+      <Typography variant="caption" color="text.disabled">{t('file_hint')}</Typography>
 
       {error && <Alert severity="error">{error}</Alert>}
     </LiffSection>

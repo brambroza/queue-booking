@@ -8,6 +8,7 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import { CustomerCreditDialog } from '@/components/customers/customer-credit-dialog';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
 import { MobileCardList } from '@/components/ui/responsive-table';
@@ -66,10 +67,12 @@ function CustomerAvatar({ row, size = 36 }: { row: CustomerRow; size?: number })
  * @param props.onSave - Stores the memo name; resolves false when it failed.
  */
 function MemoNameCell({ row, onSave }: { row: CustomerRow; onSave: (row: CustomerRow, value: string) => Promise<boolean> }) {
+  const { t } = useTranslation('portalForms');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [saving, setSaving] = useState(false);
 
+  /** Save the typed memo name, or just close when nothing changed. */
   async function commit() {
     if (saving) return;
     if (value.trim() === (row.memo_name ?? '')) return setEditing(false);
@@ -87,8 +90,8 @@ function MemoNameCell({ row, onSave }: { row: CustomerRow; onSave: (row: Custome
         value={value}
         maxLength={MEMO_NAME_MAX}
         disabled={saving}
-        placeholder="เช่น พี่ต้น ตีทุกเสาร์"
-        aria-label="ชื่อจำ"
+        placeholder={t('cu_memo_ph')}
+        aria-label={t('cu_memo')}
         onChange={(e) => setValue(e.target.value)}
         onBlur={() => void commit()}
         onKeyDown={(e) => {
@@ -102,13 +105,13 @@ function MemoNameCell({ row, onSave }: { row: CustomerRow; onSave: (row: Custome
     <button
       type="button"
       className={row.memo_name ? 'text-left font-medium text-slate-800 underline decoration-dotted underline-offset-4' : 'text-left text-sm text-emerald-700'}
-      title="แก้ไขชื่อจำ"
+      title={t('cu_memo_edit')}
       onClick={() => {
         setValue(row.memo_name ?? '');
         setEditing(true);
       }}
     >
-      {row.memo_name || '+ ตั้งชื่อจำ'}
+      {row.memo_name || t('cu_memo_add')}
     </button>
   );
 }
@@ -136,6 +139,9 @@ const initialForm: FormState = {
 export function CustomersCrud() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t } = useTranslation('portalForms');
+  const tRef = useRef(t);
+  tRef.current = t;
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [lineUsers, setLineUsers] = useState<LineUser[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -177,7 +183,7 @@ export function CustomersCrud() {
         if (debouncedQ) params.set('q', debouncedQ);
         const res = await fetch(`/api/customers?${params.toString()}`, { cache: 'no-store', signal: controller.signal });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) return push(json.error ?? 'โหลดลูกค้าไม่สำเร็จ', 'error');
+        if (!res.ok) return push(json.error ?? tRef.current('cu_load_failed'), 'error');
         const count = Number(json.pagination?.total ?? 0);
         // Deleted the last row of the last page: step back instead of showing an empty page.
         if ((json.data ?? []).length === 0 && count > 0 && page > 1) return setPage(Math.max(1, Math.ceil(count / rowsPerPage)));
@@ -185,7 +191,7 @@ export function CustomersCrud() {
         setTotal(count);
       } catch (e) {
         if (controller.signal.aborted) return;
-        push(e instanceof Error ? e.message : 'โหลดลูกค้าไม่สำเร็จ', 'error');
+        push(e instanceof Error ? e.message : tRef.current('cu_load_failed'), 'error');
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -199,7 +205,7 @@ export function CustomersCrud() {
       const res = await fetch('/api/chat-inbox?page_size=100', { cache: 'no-store' }).catch(() => null);
       if (!res) return;
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return push(json.error ?? 'โหลด line users ไม่สำเร็จ', 'error');
+      if (!res.ok) return push(json.error ?? tRef.current('cu_line_users_failed'), 'error');
       setLineUsers(json.data?.users ?? []);
     })();
   }, [push]);
@@ -225,7 +231,7 @@ export function CustomersCrud() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (form.full_name.trim().length < 2 || form.phone.trim().length < 8) {
-      push('กรุณากรอกชื่อและเบอร์โทรให้ถูกต้อง', 'error');
+      push(t('cu_invalid'), 'error');
       return;
     }
 
@@ -245,18 +251,18 @@ export function CustomersCrud() {
     }).catch(() => null);
     if (!res) {
       setSaving(false);
-      push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+      push(t('server_unreachable'), 'error');
       return;
     }
     const json = await res.json().catch(() => ({}));
     setSaving(false);
 
     if (!res.ok) {
-      push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
+      push(json.error ?? t('save_failed'), 'error');
       return;
     }
 
-    push(editing ? 'อัปเดตข้อมูลลูกค้าแล้ว' : 'เพิ่มลูกค้าแล้ว');
+    push(editing ? t('cu_updated') : t('cu_added'));
     setDrawerOpen(false);
     setForm(initialForm);
     reload();
@@ -275,31 +281,31 @@ export function CustomersCrud() {
     }).catch(() => null);
     const json = res ? await res.json().catch(() => ({})) : {};
     if (!res || !res.ok) {
-      push(json.error ?? 'บันทึกชื่อจำไม่สำเร็จ', 'error');
+      push(json.error ?? t('cu_memo_save_failed'), 'error');
       return false;
     }
     const memoName = (json.data?.memo_name as string | null) ?? null;
     setRows((list) => list.map((r) => (r.id === row.id ? { ...r, memo_name: memoName } : r)));
-    push(memoName ? 'บันทึกชื่อจำแล้ว' : 'ลบชื่อจำแล้ว');
+    push(memoName ? t('cu_memo_saved') : t('cu_memo_removed'));
     return true;
   }
 
   async function onDelete(row: CustomerRow) {
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบลูกค้านี้?',
-      description: 'ประวัติการจองยังอยู่ในรายงาน แต่ลูกค้าจะหายจากรายชื่อและค้นหาไม่พบ',
+      title: t('cu_delete_title'),
+      description: t('cu_delete_desc'),
       context: {
         primary: row.nickname ? `${row.nickname} (${row.full_name})` : row.full_name,
         secondary: [row.memo_name, row.phone].filter(Boolean).join(' · ') || undefined,
       },
-      confirmLabel: 'ลบลูกค้า',
+      confirmLabel: t('cu_delete_confirm'),
     });
     if (!ok) return;
     const res = await fetch(`/api/customers?id=${row.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ลบลูกค้าแล้ว');
+    if (!res.ok) return push(json.error ?? t('delete_failed'), 'error');
+    push(t('cu_deleted'));
     reload();
   }
 
@@ -307,7 +313,7 @@ export function CustomersCrud() {
   const renderActions = (row: CustomerRow) => (
     <ActionIconGroup
       actions={[
-        { key: 'credit', icon: <AccountBalanceWalletOutlinedIcon fontSize="small" />, labelKey: 'customers.credit', fallbackLabel: 'เครดิต', onClick: () => setCreditFor({ id: row.id, name: row.memo_name || row.full_name }) },
+        { key: 'credit', icon: <AccountBalanceWalletOutlinedIcon fontSize="small" />, labelKey: 'customers.credit', fallbackLabel: t('cu_credit'), onClick: () => setCreditFor({ id: row.id, name: row.memo_name || row.full_name }) },
         { key: 'edit', icon: <EditOutlinedIcon fontSize="small" />, labelKey: 'common.edit', fallbackLabel: 'Edit', onClick: () => openEdit(row) },
         { key: 'delete', icon: <DeleteOutlineIcon fontSize="small" />, labelKey: 'common.delete', fallbackLabel: 'Delete', color: 'error', onClick: () => void onDelete(row) },
       ]}
@@ -318,16 +324,16 @@ export function CustomersCrud() {
     <div className="space-y-4">
       <CustomerCreditDialog customer={creditFor} onClose={() => setCreditFor(null)} />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-700">รายการลูกค้า</h3>
+        <h3 className="text-sm font-semibold text-slate-700">{t('cu_list_title')}</h3>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input className="input w-full sm:w-56" placeholder="ค้นหาชื่อ/ชื่อจำ/ชื่อเล่น/เบอร์" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input w-full sm:w-56" placeholder={t('cu_search_ph')} value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn-outline inline-flex items-center gap-1.5" onClick={reload} disabled={loading}>
             <SearchRoundedIcon fontSize="small" />
-            ค้นหา
+            {t('search')}
           </button>
           <button className="btn-primary inline-flex items-center gap-1.5" onClick={openAdd}>
             <AddRoundedIcon fontSize="small" />
-            เพิ่ม
+            {t('add')}
           </button>
         </div>
       </div>
@@ -338,37 +344,37 @@ export function CustomersCrud() {
           rows={rows}
           rowKey={(r) => r.id}
           columns={[
-            { key: 'name', label: 'Name', card: 'title', render: (r) => (
+            { key: 'name', label: t('cu_col_name'), card: 'title', render: (r) => (
               <span className="flex items-center gap-2">
                 <CustomerAvatar row={r} size={32} />
                 <span>{r.nickname ? `${r.full_name} (${r.nickname})` : r.full_name}</span>
               </span>
             ) },
-            { key: 'phone', label: 'Phone', card: 'subtitle', render: (r) => r.phone || '-' },
-            { key: 'memo', label: 'ชื่อจำ', render: (r) => <MemoNameCell row={r} onSave={saveMemoName} /> },
+            { key: 'phone', label: t('cu_col_phone'), card: 'subtitle', render: (r) => r.phone || '-' },
+            { key: 'memo', label: t('cu_memo'), render: (r) => <MemoNameCell row={r} onSave={saveMemoName} /> },
             { key: 'line', label: 'LINE User', render: (r) => r.line_user?.display_name || r.line_user?.line_user_id || '-' },
-            { key: 'note', label: 'Note', render: (r) => r.note || '-' },
+            { key: 'note', label: t('cu_col_note'), render: (r) => r.note || '-' },
           ]}
           actions={(r) => renderActions(r)}
-          emptyState={<p className="px-3 py-4 text-sm text-slate-500">ยังไม่มีลูกค้า</p>}
+          emptyState={<p className="px-3 py-4 text-sm text-slate-500">{t('cu_empty')}</p>}
           sx={{ display: { xs: 'flex', sm: 'none' } }}
         />
         <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-slate-50">
             <tr>
-              <th className="px-3 py-2 text-left">Name</th>
-              <th className="px-3 py-2 text-left">ชื่อจำ</th>
-              <th className="px-3 py-2 text-left">ชื่อเล่น</th>
-              <th className="px-3 py-2 text-left">Phone</th>
+              <th className="px-3 py-2 text-left">{t('cu_col_name')}</th>
+              <th className="px-3 py-2 text-left">{t('cu_memo')}</th>
+              <th className="px-3 py-2 text-left">{t('cu_nickname')}</th>
+              <th className="px-3 py-2 text-left">{t('cu_col_phone')}</th>
               <th className="px-3 py-2 text-left">LINE User</th>
-              <th className="px-3 py-2 text-left">Note</th>
-              <th className="px-3 py-2 text-left">Actions</th>
+              <th className="px-3 py-2 text-left">{t('cu_col_note')}</th>
+              <th className="px-3 py-2 text-left">{t('cu_col_actions')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td className="px-3 py-4 text-slate-500" colSpan={7}>{loading ? 'กำลังโหลด…' : debouncedQ ? 'ไม่พบลูกค้าที่ค้นหา' : 'ยังไม่มีลูกค้า'}</td></tr>
+              <tr><td className="px-3 py-4 text-slate-500" colSpan={7}>{loading ? t('loading_ellipsis') : debouncedQ ? t('cu_not_found') : t('cu_empty')}</td></tr>
             ) : rows.map((r) => (
               <tr key={r.id} className="border-t border-slate-100">
                 <td className="px-3 py-2">
@@ -401,39 +407,39 @@ export function CustomersCrud() {
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label={t('close')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">{editing ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า'}</h4>
-              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
+              <h4 className="text-lg font-semibold">{editing ? t('cu_edit_title') : t('cu_add_title')}</h4>
+              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>{t('cu_close_btn')}</button>
             </div>
 
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
-                  <span className="mb-1 block text-slate-600">ชื่อลูกค้า</span>
+                  <span className="mb-1 block text-slate-600">{t('cu_full_name')}</span>
                   <input className="input" value={form.full_name} onChange={(e) => setForm((p) => ({ ...p, full_name: e.target.value }))} required />
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block text-slate-600">เบอร์โทร</span>
+                  <span className="mb-1 block text-slate-600">{t('cu_phone')}</span>
                   <input className="input" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} required />
                 </label>
               </div>
 
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">ชื่อจำ (ไม่บังคับ — ร้านตั้งเองเพื่อจำลูกค้า ลูกค้าไม่เห็น)</span>
-                <input className="input" value={form.memo_name} maxLength={MEMO_NAME_MAX} placeholder="เช่น พี่ต้น ตีทุกเสาร์" onChange={(e) => setForm((p) => ({ ...p, memo_name: e.target.value }))} />
+                <span className="mb-1 block text-slate-600">{t('cu_memo_field')}</span>
+                <input className="input" value={form.memo_name} maxLength={MEMO_NAME_MAX} placeholder={t('cu_memo_ph')} onChange={(e) => setForm((p) => ({ ...p, memo_name: e.target.value }))} />
               </label>
 
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">ชื่อเล่น (ไม่บังคับ — ใช้เรียกคิว แสดงบนจอคิว)</span>
+                <span className="mb-1 block text-slate-600">{t('cu_nickname_field')}</span>
                 <input className="input" value={form.nickname} maxLength={NICKNAME_MAX} onChange={(e) => setForm((p) => ({ ...p, nickname: e.target.value }))} />
               </label>
 
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">ผูก LINE User (ไม่บังคับ)</span>
+                <span className="mb-1 block text-slate-600">{t('cu_line_link')}</span>
                 <select className="input" value={form.line_user_id} onChange={(e) => setForm((p) => ({ ...p, line_user_id: e.target.value }))}>
-                  <option value="">ไม่ผูก</option>
+                  <option value="">{t('cu_line_none')}</option>
                   {lineUsers.map((u) => (
                     <option key={u.id} value={u.id}>{u.display_name || u.line_user_id}</option>
                   ))}
@@ -441,13 +447,13 @@ export function CustomersCrud() {
               </label>
 
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">หมายเหตุ</span>
+                <span className="mb-1 block text-slate-600">{t('cu_note')}</span>
                 <textarea className="input min-h-24" value={form.note} onChange={(e) => setForm((p) => ({ ...p, note: e.target.value }))} />
               </label>
 
               <div className="flex gap-2 pt-2">
-                <button className="btn-primary" disabled={saving}>{saving ? 'กำลังบันทึก...' : (editing ? 'บันทึกการแก้ไข' : 'เพิ่มลูกค้า')}</button>
-                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>ยกเลิก</button>
+                <button className="btn-primary" disabled={saving}>{saving ? t('saving') : (editing ? t('save_edit') : t('cu_add_title'))}</button>
+                <button type="button" className="btn-outline" onClick={() => setDrawerOpen(false)}>{t('cancel')}</button>
               </div>
             </form>
           </aside>

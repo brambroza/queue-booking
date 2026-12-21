@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -118,7 +120,7 @@ async function maybeCreateQuotaLead(shopId: string, companyId: string | null, li
  * cap usage, ROI (bookings credited to pushes) and the win-back preview that
  * Starter shops see as a locked card.
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const shopId = profile.shop_id as string;
@@ -173,6 +175,7 @@ export async function GET() {
  * Professional+ (402 paywall); turning anything OFF is always allowed.
  */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const parsed = PatchSchema.safeParse(await req.json().catch(() => null));
@@ -183,7 +186,7 @@ export async function PATCH(req: Request) {
     const patch: Record<string, unknown> = {};
     if (body.google_review_url !== undefined) {
       const url = normalizeReviewUrl(body.google_review_url);
-      if (url === undefined) return NextResponse.json({ error: 'ลิงก์รีวิวต้องขึ้นต้นด้วย https://' }, { status: 400 });
+      if (url === undefined) return NextResponse.json({ error: staffText(lang, 'review_url_https') }, { status: 400 });
       patch.google_review_url = url;
     }
     if (body.winback_enabled === true) {
@@ -203,7 +206,7 @@ export async function PATCH(req: Request) {
       .eq('id', shopId);
     if (error) {
       console.error('[automation_settings_update_failed]', error.message);
-      return NextResponse.json({ error: 'บันทึกไม่สำเร็จ — ระบบยังไม่พร้อม กรุณาแจ้งผู้ดูแลระบบ' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'save_failed_not_ready') }, { status: 400 });
     }
 
     await writeAuditLog({
@@ -217,7 +220,7 @@ export async function PATCH(req: Request) {
     });
     return NextResponse.json({ data: true });
   } catch (e) {
-    const paywall = subscriptionErrorResponse(e);
+    const paywall = subscriptionErrorResponse(e, lang);
     if (paywall) return paywall;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

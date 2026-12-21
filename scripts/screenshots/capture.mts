@@ -32,7 +32,8 @@ import {
 import { BUSINESS_SHOT_NAMES, SHOTS, type BodyPatch, type FixtureBody, type Shot } from './shots.mts';
 
 const REQUIRED_ENV = ['SCREENSHOT_BASE_URL', 'SCREENSHOT_EMAIL', 'SCREENSHOT_PASSWORD', 'SCREENSHOT_SHOP_KEY'] as const;
-const OUTPUT_DIR = path.resolve('public/images/product');
+// SCREENSHOT_OUTPUT_DIR sends a run elsewhere (e.g. review pictures that must not replace the marketing set).
+const OUTPUT_DIR = path.resolve(process.env.SCREENSHOT_OUTPUT_DIR ?? 'public/images/product');
 const MAX_OUTPUT_WIDTH = 2400;
 const WEBP_QUALITY = 82;
 const SETTLE_MS = 1200;
@@ -243,6 +244,10 @@ async function newContext(browser: Browser, shot: Shot, storageState?: string): 
     hasTouch: shot.kind === 'liff',
     storageState,
   });
+  // A shot may pin the display language: the same cookie the language switch writes.
+  if (shot.lang && process.env.SCREENSHOT_BASE_URL) {
+    await context.addCookies([{ name: 'app_lang', value: shot.lang, url: process.env.SCREENSHOT_BASE_URL }]);
+  }
   await context.addInitScript(() => {
     try {
       window.localStorage.setItem('qb-color-mode', 'light');

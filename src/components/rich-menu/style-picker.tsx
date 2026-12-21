@@ -3,13 +3,10 @@
 import { Box, Chip, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { COLOR_PRESETS } from '@/lib/line/rich-menu/colors';
 import { STYLE_KEYS, type StyleKey } from '@/lib/line/rich-menu/schema';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
-/** `short` always shows; `detail` only from `sm` up so the 3 toggles fit a phone row. */
-const STYLE_LABELS: Record<StyleKey, { short: string; detail: string }> = {
-  clean: { short: 'Clean', detail: 'พื้นขาว' },
-  bold: { short: 'Bold', detail: 'พื้นสีเข้ม' },
-  card: { short: 'Card', detail: 'การ์ดขาว' },
-};
+/** Short name of a style, always shown; its detail (`sp.<key>`) shows only from `sm` up so the 3 toggles fit a phone row. */
+const STYLE_SHORT: Record<StyleKey, string> = { clean: 'Clean', bold: 'Bold', card: 'Card' };
 
 type Props = {
   style: StyleKey;
@@ -20,6 +17,7 @@ type Props = {
 
 /** Style (clean/bold/card) + primary color. */
 export function StylePicker({ style, primary, onStyleChange, onPrimaryChange }: Props) {
+  const { t } = useTranslation('portalSettings');
   return (
     <Stack spacing={1.5}>
       <ToggleButtonGroup
@@ -30,8 +28,8 @@ export function StylePicker({ style, primary, onStyleChange, onPrimaryChange }: 
       >
         {STYLE_KEYS.map((key) => (
           <ToggleButton key={key} value={key} sx={{ textTransform: 'none', px: 1.5 }}>
-            {STYLE_LABELS[key].short}
-            <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>&nbsp;— {STYLE_LABELS[key].detail}</Box>
+            {STYLE_SHORT[key]}
+            <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>&nbsp;— {t(`sp.${key}`)}</Box>
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
@@ -64,7 +62,7 @@ export function StylePicker({ style, primary, onStyleChange, onPrimaryChange }: 
         <TextField
           size="small"
           type="color"
-          label="สีกำหนดเอง"
+          label={t('sp.custom')}
           value={primary}
           onChange={(e) => onPrimaryChange(e.target.value)}
           sx={{ width: 120 }}

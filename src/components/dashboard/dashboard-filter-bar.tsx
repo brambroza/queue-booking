@@ -28,9 +28,9 @@ export function DashboardFilterBar({
   resolvedTo?: string;
   loading?: boolean;
 }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
 
-  const label = resolvedFrom && resolvedTo ? rangeLabel(t, value.range, resolvedFrom, resolvedTo) : '';
+  const label = resolvedFrom && resolvedTo ? rangeLabel(t, value.range, resolvedFrom, resolvedTo, lang) : '';
 
   return (
     <Card sx={{ position: 'sticky', top: 8, zIndex: 5 }}>

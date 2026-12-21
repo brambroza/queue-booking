@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
@@ -158,14 +160,15 @@ export async function placeFnbOrder(
   return scheduled ? { ok: true, orderId: String(order.id), total, scheduled: true } : { ok: true, orderId: String(order.id), total };
 }
 
+/** `linePay` key of the notice sent to the customer, per order status. */
 const STATUS_NOTICE: Partial<Record<FnbOrderStatus, string>> = {
-  preparing: 'ร้านรับออเดอร์แล้ว กำลังเตรียมให้ค่ะ',
-  served: 'เสิร์ฟออเดอร์เรียบร้อยแล้ว ขอให้อร่อยค่ะ',
-  cancelled: 'ขออภัย ร้านยกเลิกออเดอร์ของคุณ หากมีข้อสงสัยกรุณาติดต่อพนักงาน',
+  preparing: 'linePay.fnb_order_preparing',
+  served: 'linePay.fnb_order_served',
+  cancelled: 'linePay.fnb_order_cancelled',
 };
 
 /**
- * Tells the customer on LINE that their order moved. Never throws: a customer
+ * Tells the customer on LINE (in their stored language) that their order moved. Never throws: a customer
  * without LINE, a shop without a token or a LINE API failure must not undo the
  * status change staff just made.
  */
@@ -174,8 +177,8 @@ export async function safeNotifyFnbOrderStatus(
   args: { shopId: string; orderId: string; status: FnbOrderStatus },
 ): Promise<boolean> {
   try {
-    const text = STATUS_NOTICE[args.status];
-    if (!text) return false;
+    const textKey = STATUS_NOTICE[args.status];
+    if (!textKey) return false;
     const { data: order } = await admin
       .from('fnb_orders')
       .select('line_user_id,total_amount')
@@ -190,8 +193,9 @@ export async function safeNotifyFnbOrderStatus(
     const to = (lineUser as { line_user_id?: string | null } | null)?.line_user_id;
     const token = (shop as { line_channel_access_token?: string | null } | null)?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (!to || !token) return false;
-    const shopName = (shop as { name?: string | null } | null)?.name ?? 'ร้าน';
-    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${text}` }]);
+    const lang = await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: to });
+    const shopName = (shop as { name?: string | null } | null)?.name ?? serverT(lang, 'linePay.shop_fallback');
+    await pushMessage(token, to, [{ type: 'text', text: `${shopName}\n${serverT(lang, textKey)}` }]);
     return true;
   } catch (e) {
     console.error('[fnb_order_notify_failed]', e instanceof Error ? e.message : e);

@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { randomBytes } from 'crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -77,7 +79,7 @@ function present(row: ProviderRow | undefined, provider: BankProvider, shopKey: 
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({ roles: [...ROLES] });
     const { data: shop } = await supabase.from('shops').select('shop_key').eq('id', profile.shop_id).maybeSingle();
@@ -98,6 +100,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: [...ROLES] });
     const parsed = patchSchema.safeParse(await req.json());
@@ -117,7 +120,7 @@ export async function PATCH(req: Request) {
     if (d.biller_id !== undefined) {
       if (d.biller_id && !BILLER_PATTERN[d.provider].test(d.biller_id)) {
         return NextResponse.json(
-          { error: d.provider === 'scb' ? 'Biller ID ของ SCB ต้องเป็นตัวเลข 15 หลัก' : 'Merchant ID ไม่ถูกต้อง' },
+          { error: d.provider === 'scb' ? staffText(lang, 'scb_biller_invalid') : staffText(lang, 'merchant_id_invalid') },
           { status: 400 },
         );
       }
@@ -131,10 +134,10 @@ export async function PATCH(req: Request) {
       try {
         credentials = adapter.parseCredentials(d.credentials);
       } catch {
-        return NextResponse.json({ error: 'ข้อมูล API credentials ไม่ครบหรือไม่ถูกต้อง' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'credentials_invalid') }, { status: 400 });
       }
       const box = paymentSecretBox();
-      if (!box.configured) return NextResponse.json({ error: 'ระบบยังไม่ได้ตั้งค่า key สำหรับเข้ารหัส credentials' }, { status: 500 });
+      if (!box.configured) return NextResponse.json({ error: staffText(lang, 'seal_key_missing') }, { status: 500 });
       updates.credentials_enc = box.seal(JSON.stringify(credentials));
       updates.credentials_hint = adapter.credentialsHint(credentials);
     }
@@ -145,10 +148,10 @@ export async function PATCH(req: Request) {
       const billerAfter = (updates.biller_id as string | null | undefined) ?? existing?.biller_id ?? null;
       const credsAfter = (updates.credentials_enc as string | undefined) ?? existing?.credentials_enc ?? null;
       if (!billerAfter || !credsAfter) {
-        return NextResponse.json({ error: 'ต้องกรอก Biller/Merchant ID และ API credentials ก่อนเปิดใช้งาน' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'deeplink_needs_credentials') }, { status: 400 });
       }
       if (!process.env.PAYMENT_LINK_SECRET) {
-        return NextResponse.json({ error: 'ระบบยังไม่ได้ตั้งค่า PAYMENT_LINK_SECRET — เปิดใช้งานไม่ได้' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'payment_link_secret_missing') }, { status: 400 });
       }
     }
 

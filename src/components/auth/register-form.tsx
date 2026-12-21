@@ -4,32 +4,33 @@ import { FormEvent, useCallback, useRef, useState } from 'react';
 import Script from 'next/script';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { getStoredUtm, track } from '@/lib/analytics/track';
 import { formatThaiPhone, isCompleteThaiPhone, normalizeThaiPhoneDigits } from '@/lib/utils/thai-phone';
 
 /** Values must match service_templates.business_category so seeding finds templates. */
 const BUSINESS_CATEGORIES = [
-  { value: 'ร้านตัดผม', label: 'ร้านตัดผม / ร้านเสริมสวย' },
-  { value: 'ร้านทำเล็บ', label: 'ร้านทำเล็บ' },
-  { value: 'spa', label: 'สปา / ร้านนวด' },
-  { value: 'คลินิก', label: 'คลินิก / สถานพยาบาล' },
-  { value: 'beauty_clinic', label: 'คลินิกความงาม / ทันตกรรม' },
-  { value: 'pet', label: 'สัตว์เลี้ยง (อาบน้ำตัดขน / คลินิกสัตว์)' },
-  { value: 'ร้านอาหาร', label: 'ร้านอาหาร' },
-  { value: 'buffet', label: 'บุฟเฟ่ต์' },
-  { value: 'fitness', label: 'ฟิตเนส / คลาสออกกำลังกาย' },
-  { value: 'sports_court', label: 'สนามกีฬา (แบด / เทนนิส / ฟุตบอล)' },
-  { value: 'outdoor', label: 'สนามบีบีกัน / กิจกรรม outdoor' },
-  { value: 'tutoring', label: 'คลาสเรียน / ติวเตอร์' },
-  { value: 'photo_studio', label: 'สตูดิโอถ่ายภาพ' },
-  { value: 'event', label: 'งานอีเวนต์ / สัมมนา / จองบูธ' },
-  { value: 'meeting_room', label: 'ห้องประชุม / พื้นที่เช่า' },
-  { value: 'ร้านซ่อมรถ', label: 'ศูนย์บริการรถยนต์' },
-  { value: 'car_care', label: 'คาร์แคร์ / ล้างรถ' },
-  { value: 'ร้านซ่อมมือถือ', label: 'ร้านซ่อมมือถือ / ไอที' },
-  { value: 'ทีมช่างติดตั้ง', label: 'ทีมช่าง / งานติดตั้งนอกสถานที่' },
-  { value: 'งานราชการ', label: 'หน่วยงานราชการ' },
-  { value: 'Consult', label: 'ที่ปรึกษา / นัดหมายส่วนตัว' },
+  { value: 'ร้านตัดผม', labelKey: 'cat_barber' },
+  { value: 'ร้านทำเล็บ', labelKey: 'cat_nail' },
+  { value: 'spa', labelKey: 'cat_spa' },
+  { value: 'คลินิก', labelKey: 'cat_clinic' },
+  { value: 'beauty_clinic', labelKey: 'cat_beauty_clinic' },
+  { value: 'pet', labelKey: 'cat_pet' },
+  { value: 'ร้านอาหาร', labelKey: 'cat_restaurant' },
+  { value: 'buffet', labelKey: 'cat_buffet' },
+  { value: 'fitness', labelKey: 'cat_fitness' },
+  { value: 'sports_court', labelKey: 'cat_sports_court' },
+  { value: 'outdoor', labelKey: 'cat_outdoor' },
+  { value: 'tutoring', labelKey: 'cat_tutoring' },
+  { value: 'photo_studio', labelKey: 'cat_photo_studio' },
+  { value: 'event', labelKey: 'cat_event' },
+  { value: 'meeting_room', labelKey: 'cat_meeting_room' },
+  { value: 'ร้านซ่อมรถ', labelKey: 'cat_car_service' },
+  { value: 'car_care', labelKey: 'cat_car_care' },
+  { value: 'ร้านซ่อมมือถือ', labelKey: 'cat_mobile_repair' },
+  { value: 'ทีมช่างติดตั้ง', labelKey: 'cat_installation' },
+  { value: 'งานราชการ', labelKey: 'cat_government' },
+  { value: 'Consult', labelKey: 'cat_consult' },
 ];
 
 type TurnstileApi = {
@@ -49,6 +50,7 @@ export function RegisterForm({ formToken }: { formToken: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { push } = useToast();
+  const { t } = useTranslation('portalShell');
   const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState('');
   const [captchaToken, setCaptchaToken] = useState('');
@@ -79,7 +81,7 @@ export function RegisterForm({ formToken }: { formToken: string }) {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!isCompleteThaiPhone(phone)) {
-      push('กรุณากรอกเบอร์โทร 10 หลัก', 'error');
+      push(t('phone_invalid'), 'error');
       return;
     }
     setLoading(true);
@@ -104,12 +106,12 @@ export function RegisterForm({ formToken }: { formToken: string }) {
 
     if (!res.ok) {
       resetCaptcha();
-      push(json.error ?? 'สมัครใช้งานไม่สำเร็จ', 'error');
+      push(json.error ?? t('register_failed'), 'error');
       return;
     }
 
     track('signup_completed', { plan: selectedPlan || 'starter', seeded: Boolean(json.data?.seeded) });
-    push(json.message ?? 'สมัครสำเร็จ กรุณายืนยันอีเมลก่อนเข้าสู่ระบบ');
+    push(json.message ?? t('register_ok'));
     const email = String(formData.get('email') ?? '');
     sessionStorage.setItem('verify_email', email);
     router.push('/verify-email');
@@ -117,9 +119,9 @@ export function RegisterForm({ formToken }: { formToken: string }) {
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <input className="input" name="company_name" placeholder="ชื่อบริษัท" required />
-      <input className="input" name="shop_name" placeholder="ชื่อร้าน" required />
-      <input className="input" name="owner_name" placeholder="ชื่อเจ้าของ" required />
+      <input className="input" name="company_name" placeholder={t('ph_company')} required />
+      <input className="input" name="shop_name" placeholder={t('ph_shop')} required />
+      <input className="input" name="owner_name" placeholder={t('ph_owner')} required />
       <input
         className="input"
         name="phone"
@@ -127,7 +129,7 @@ export function RegisterForm({ formToken }: { formToken: string }) {
         inputMode="numeric"
         autoComplete="tel"
         maxLength={12}
-        placeholder="เบอร์โทร เช่น 085-608-3298"
+        placeholder={t('ph_phone')}
         value={formatThaiPhone(phone)}
         onChange={(e) => setPhone(normalizeThaiPhoneDigits(e.target.value))}
         required
@@ -135,17 +137,17 @@ export function RegisterForm({ formToken }: { formToken: string }) {
       <input className="input" type="email" name="email" placeholder="Email" required />
       <input className="input" type="password" name="password" placeholder="Password" required />
       <select className="input" name="business_category" defaultValue="">
-        <option value="">ประเภทธุรกิจ (ไม่บังคับ — ช่วยตั้งค่าบริการเริ่มต้นให้)</option>
+        <option value="">{t('category_placeholder')}</option>
         {BUSINESS_CATEGORIES.map((c) => (
           <option key={c.value} value={c.value}>
-            {c.label}
+            {t(c.labelKey)}
           </option>
         ))}
       </select>
       <label className="flex items-start gap-2 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/60 px-3 py-2 text-xs text-slate-600">
         <input type="checkbox" name="showcase_consent" className="mt-0.5" />
         <span>
-          ยินยอมให้แสดงชื่อร้าน โลโก้ และคำรีวิวของร้านบนเว็บไซต์ เพื่อแนะนำร้านให้ลูกค้าใหม่ เลือกได้ว่าจะแสดงอะไร และถอนความยินยอมได้ทุกเมื่อในหน้าตั้งค่า (ไม่บังคับ)
+          {t('showcase_consent')}
         </span>
       </label>
       <input type="hidden" name="plan_name" value={selectedPlan} />
@@ -153,7 +155,7 @@ export function RegisterForm({ formToken }: { formToken: string }) {
       {/* Honeypot: off-screen, skipped by keyboard, screen readers and autofill. A filled value = bot. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <label>
-          เว็บไซต์บริษัท
+          {t('honeypot_label')}
           <input type="text" name="company_website" tabIndex={-1} autoComplete="off" defaultValue="" />
         </label>
       </div>
@@ -168,7 +170,7 @@ export function RegisterForm({ formToken }: { formToken: string }) {
         </>
       ) : null}
       <button disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !captchaToken)} className="btn-primary w-full" type="submit">
-        {loading ? 'กำลังสมัคร...' : TURNSTILE_SITE_KEY && !captchaToken ? 'กำลังตรวจสอบความปลอดภัย...' : 'สมัครใช้งาน'}
+        {loading ? t('registering') : TURNSTILE_SITE_KEY && !captchaToken ? t('checking_security') : t('sign_up')}
       </button>
     </form>
   );

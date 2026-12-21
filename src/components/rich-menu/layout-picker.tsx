@@ -2,11 +2,13 @@
 
 import { alpha, ButtonBase, Stack, Typography } from '@mui/material';
 import { LAYOUT_KEYS, LAYOUTS, type LayoutKey } from '@/lib/line/rich-menu/layouts';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 type Props = { value: LayoutKey; onChange: (layout: LayoutKey) => void };
 
 /** Layout toggles with thumbnails drawn from the real cell geometry. */
 export function LayoutPicker({ value, onChange }: Props) {
+  const { t: tr } = useTranslation('portalSettings');
   return (
     <Stack direction="row" flexWrap="wrap" gap={1}>
       {LAYOUT_KEYS.map((key) => {
@@ -48,7 +50,7 @@ export function LayoutPicker({ value, onChange }: Props) {
                 />
               ))}
             </svg>
-            <Typography variant="caption">{layout.label}</Typography>
+            <Typography variant="caption">{tr(`layout.${key}`, layout.label)}</Typography>
             <Typography variant="caption" color="text.disabled" sx={{ fontFamily: 'monospace' }}>{layout.width}×{layout.height}</Typography>
           </ButtonBase>
         );

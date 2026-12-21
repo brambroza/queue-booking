@@ -40,6 +40,11 @@ export type SignageConfig = {
   waiting_queue_limit: number;
   /** 5..120 */
   refresh_seconds: number;
+  /**
+   * Language of the board (`signage_settings.language`, migration 202612210005).
+   * Absent / null = Thai. The display URL may override it with `?lang=`.
+   */
+  language?: 'th' | 'en' | null;
 };
 
 /** One booking as the signage sees it. Names are already reduced per `customer_name_mode`. */

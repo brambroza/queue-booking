@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -24,18 +26,19 @@ const schema = z.object({
  * a no-op, and only bookings younger than 10 minutes qualify.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const caller = await resolveLiffCaller(admin, shop.id, parsed.data.line_user_id, parsed.data.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const { data: lineUser } = await admin
     .from('line_users')
@@ -44,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .eq('line_user_id', caller.lineUserId)
     .eq('is_deleted', false)
     .maybeSingle();
-  if (!lineUser) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+  if (!lineUser) return apiError(lang, 'booking_not_found', 404);
 
   const { data: booking } = await admin
     .from('bookings')
@@ -54,7 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .eq('line_user_id', lineUser.id)
     .eq('is_deleted', false)
     .maybeSingle();
-  if (!booking) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+  if (!booking) return apiError(lang, 'booking_not_found', 404);
 
   if (!needsDelivery({ created_at: String(booking.created_at), last_line_notify_at: (booking.last_line_notify_at as string | null) ?? null }, new Date())) {
     return NextResponse.json({ data: { sent: false, reason: 'already_delivered' } });

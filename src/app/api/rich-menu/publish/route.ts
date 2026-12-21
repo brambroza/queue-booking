@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -24,19 +27,19 @@ const BUCKET = 'shop-assets';
 const PublishSchema = z.object({ set_default: z.boolean().default(true) });
 
 /** Map LINE / config errors to a response the portal can show. */
-function errorResponse(e: unknown) {
-  const paywall = subscriptionErrorResponse(e);
+function errorResponse(e: unknown, lang: Lang) {
+  const paywall = subscriptionErrorResponse(e, lang);
   if (paywall) return paywall;
   if (e instanceof RichMenuConfigError) return NextResponse.json({ error: e.message }, { status: 400 });
   if (e instanceof LineApiError) {
-    if (e.status === 401) return NextResponse.json({ error: 'Channel Access Token ไม่ถูกต้องหรือหมดอายุ — ตรวจสอบที่ LINE Settings' }, { status: 400 });
+    if (e.status === 401) return NextResponse.json({ error: staffText(lang, 'token_invalid_check_settings') }, { status: 400 });
     return NextResponse.json({ error: `LINE: ${e.message}` }, { status: 502 });
   }
   return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
 }
 
 /** Read the saved image bytes back from storage (path derived from the public URL). */
-async function fetchStoredImage(imageUrl: string): Promise<Uint8Array> {
+async function fetchStoredImage(imageUrl: string, lang: Lang): Promise<Uint8Array> {
   const marker = `/${BUCKET}/`;
   const idx = imageUrl.indexOf(marker);
   if (idx >= 0) {
@@ -46,7 +49,7 @@ async function fetchStoredImage(imageUrl: string): Promise<Uint8Array> {
     if (!error && data) return new Uint8Array(await data.arrayBuffer());
   }
   const res = await fetch(imageUrl);
-  if (!res.ok) throw new Error('ดาวน์โหลดรูป Rich Menu ที่บันทึกไว้ไม่สำเร็จ — กด "บันทึกรูปลงระบบ" ใหม่');
+  if (!res.ok) throw new Error(staffText(lang, 'rich_menu_image_download_failed'));
   return new Uint8Array(await res.arrayBuffer());
 }
 
@@ -56,16 +59,17 @@ async function fetchStoredImage(imageUrl: string): Promise<Uint8Array> {
  * by this system is deleted best-effort afterwards.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = PublishSchema.parse(await req.json().catch(() => ({})));
     const shop = await loadRichMenuShop(supabase, profile.shop_id as string);
 
     const token = shop.line_channel_access_token;
-    if (!token) return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า Channel Access Token — ตั้งค่าที่ LINE Settings ก่อน' }, { status: 400 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'token_not_set_go_settings') }, { status: 400 });
     const config = parseStoredConfig(shop.rich_menu_config);
-    if (!config) return NextResponse.json({ error: 'ยังไม่ได้บันทึกการตั้งค่า Rich Menu' }, { status: 400 });
-    if (!shop.rich_menu_image_url) return NextResponse.json({ error: 'ยังไม่ได้บันทึกรูป Rich Menu ลงระบบ' }, { status: 400 });
+    if (!config) return NextResponse.json({ error: staffText(lang, 'rich_menu_config_missing') }, { status: 400 });
+    if (!shop.rich_menu_image_url) return NextResponse.json({ error: staffText(lang, 'rich_menu_image_missing') }, { status: 400 });
     // Re-checked here: the plan may have lapsed since the config was saved.
     if (configUsesFnbOrder(config)) await assertFnbPlan(supabase, profile.shop_id as string);
 
@@ -75,12 +79,12 @@ export async function POST(req: Request) {
       `QueueBooking – ${shop.name}`,
     );
 
-    const bytes = await fetchStoredImage(shop.rich_menu_image_url);
+    const bytes = await fetchStoredImage(shop.rich_menu_image_url, lang);
     const size = readImageSize(bytes);
     const layout = LAYOUTS[config.layout];
     if (!size || size.width !== layout.width || size.height !== layout.height) {
       return NextResponse.json(
-        { error: `รูปที่บันทึกไว้ (${size ? `${size.width}×${size.height}` : 'ไม่รู้จัก'}) ไม่ตรงกับเลย์เอาต์ ${layout.width}×${layout.height} — กด "บันทึกรูปลงระบบ" ใหม่` },
+        { error: staffText(lang, 'rich_menu_size_mismatch', { size: size ? `${size.width}×${size.height}` : staffText(lang, 'size_unknown'), width: layout.width, height: layout.height }) },
         { status: 400 },
       );
     }
@@ -125,18 +129,19 @@ export async function POST(req: Request) {
     ]);
     return NextResponse.json({ data: toRichMenuState(after, fnb) });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }
 
 /** Unpublish: clear the default menu on LINE, delete ours, forget the id. */
-export async function DELETE() {
+export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const shop = await loadRichMenuShop(supabase, profile.shop_id as string);
     const token = shop.line_channel_access_token;
-    if (!token) return NextResponse.json({ error: 'ยังไม่ได้ตั้งค่า Channel Access Token' }, { status: 400 });
-    if (!shop.line_rich_menu_id) return NextResponse.json({ error: 'ยังไม่มี Rich Menu ที่เผยแพร่จากระบบ' }, { status: 400 });
+    if (!token) return NextResponse.json({ error: staffText(lang, 'token_not_set') }, { status: 400 });
+    if (!shop.line_rich_menu_id) return NextResponse.json({ error: staffText(lang, 'rich_menu_not_published') }, { status: 400 });
 
     await clearDefaultRichMenu(token).catch((e: unknown) => {
       if (e instanceof LineApiError && e.status === 404) return;
@@ -166,6 +171,6 @@ export async function DELETE() {
     ]);
     return NextResponse.json({ data: toRichMenuState(after, fnb) });
   } catch (e) {
-    return errorResponse(e);
+    return errorResponse(e, lang);
   }
 }

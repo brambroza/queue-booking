@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { applyNullableBranchScope, assertBranchWritable } from '@/lib/auth/branch-scope';
@@ -27,6 +30,7 @@ async function saveMenuBadges(
   shopId: string,
   id: string,
   d: { is_recommended?: boolean; is_bestseller?: boolean },
+  lang: Lang,
 ): Promise<string | null> {
   if (d.is_recommended === undefined && d.is_bestseller === undefined) return null;
   const { error } = await supabase
@@ -39,7 +43,7 @@ async function saveMenuBadges(
     .eq('shop_id', shopId);
   if (!error) return null;
   console.error('[fnb_menu_badges_not_saved]', error.message);
-  return d.is_recommended || d.is_bestseller ? 'บันทึกเมนูแล้ว แต่ยังบันทึกป้ายแนะนำ/ขายดีไม่ได้ กรุณาติดต่อผู้ดูแลระบบ' : null;
+  return d.is_recommended || d.is_bestseller ? staffText(lang, 'menu_badges_not_saved') : null;
 }
 
 /** Menu items of this shop, grouped order (category, sort_order, name). */
@@ -96,6 +100,7 @@ async function branchBelongsToShop(
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const shopId = profile.shop_id as string;
@@ -107,12 +112,12 @@ export async function POST(req: Request) {
     }
     const d = parsed.data;
     if (d.image_url && findForeignAssetUrl([d.image_url], shopId)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
     const branchId = d.branch_id ?? null;
     assertBranchWritable(branchScope, branchId);
     if (branchId && !(await branchBelongsToShop(supabase, shopId, branchId))) {
-      return NextResponse.json({ error: 'branch_id ไม่ถูกต้องหรือไม่อยู่ในร้านนี้' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'branch_id_invalid') }, { status: 400 });
     }
 
     const { data, error } = await supabase
@@ -135,7 +140,7 @@ export async function POST(req: Request) {
       .select('id')
       .single();
     if (error) throw error;
-    const warning = await saveMenuBadges(supabase, shopId, data.id as string, d);
+    const warning = await saveMenuBadges(supabase, shopId, data.id as string, d, lang);
     await writeAuditLog({
       companyId: profile.company_id,
       shopId,
@@ -147,13 +152,14 @@ export async function POST(req: Request) {
     });
     return NextResponse.json({ data: { id: data.id }, ...(warning ? { warning } : {}) });
   } catch (e) {
-    const paywall = subscriptionErrorResponse(e);
+    const paywall = subscriptionErrorResponse(e, lang);
     if (paywall) return paywall;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: [...WRITE_ROLES] });
     const shopId = profile.shop_id as string;
@@ -192,12 +198,12 @@ export async function PATCH(req: Request) {
     }
     const d = parsed.data;
     if (d.image_url && findForeignAssetUrl([d.image_url], shopId)) {
-      return NextResponse.json({ error: 'รูปภาพไม่ถูกต้อง กรุณาอัปโหลดใหม่' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_invalid') }, { status: 400 });
     }
     const branchId = d.branch_id ?? null;
     assertBranchWritable(branchScope, branchId);
     if (branchId && !(await branchBelongsToShop(supabase, shopId, branchId))) {
-      return NextResponse.json({ error: 'branch_id ไม่ถูกต้องหรือไม่อยู่ในร้านนี้' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'branch_id_invalid') }, { status: 400 });
     }
 
     const { error } = await supabase
@@ -217,7 +223,7 @@ export async function PATCH(req: Request) {
       .eq('id', id)
       .eq('shop_id', shopId);
     if (error) throw error;
-    const warning = await saveMenuBadges(supabase, shopId, id, d);
+    const warning = await saveMenuBadges(supabase, shopId, id, d, lang);
     await writeAuditLog({
       companyId: profile.company_id,
       shopId,
@@ -229,7 +235,7 @@ export async function PATCH(req: Request) {
     });
     return NextResponse.json({ data: true, ...(warning ? { warning } : {}) });
   } catch (e) {
-    const paywall = subscriptionErrorResponse(e);
+    const paywall = subscriptionErrorResponse(e, lang);
     if (paywall) return paywall;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

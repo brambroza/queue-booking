@@ -1,4 +1,6 @@
-import type { TranslationMap } from '@/lib/i18n/types';
+import { DICTIONARIES } from '@/lib/i18n/dictionaries';
+import { composeDictionary } from '@/lib/i18n/dictionary';
+import type { Lang, TranslationMap } from '@/lib/i18n/types';
 
 export const fallbackTh: TranslationMap = {
   'common.save': 'บันทึก',
@@ -688,7 +690,7 @@ export const fallbackEn: TranslationMap = {
   'dashboard.insight_pattern_detail': 'Good candidates for day-specific promotions or leaner staffing',
   'dashboard.insight_cancel': 'Cancelled + no-show {{pct}}% (threshold 15%)',
   'dashboard.insight_cancel_jump': 'Cancelled + no-show {{pct}}%, up {{gap}} pts from the previous period',
-  'dashboard.insight_cancel_detail': 'Consider deposits or a LINE reminder before the appointment',
+  'dashboard.insight_cancel_detail': 'Consider taking payment in advance or sending a LINE reminder before the appointment',
   'dashboard.open_bookings': 'Open bookings',
   'dashboard.open_line_settings': 'Reminder settings',
   'dashboard.and': 'and',
@@ -807,7 +809,7 @@ export const fallbackEn: TranslationMap = {
   'reports.sum_top_branch': '{{name}} was the busiest branch with {{count}} bookings ({{pct}}%).',
   'reports.sum_customers': '{{customers}} customers were served: {{newCount}} new and {{returning}} returning ({{pct}}%).',
   'reports.sum_compare': 'Compared with the previous period ({{from}} – {{to}}) bookings {{delta}} (from {{prevTotal}} to {{total}}) and the cancel + no-show rate {{rateDelta}}.',
-  'reports.sum_warn_cancel': 'The cancel + no-show rate of {{rate}}% is above the 15% threshold — consider deposits or LINE reminders before the appointment.',
+  'reports.sum_warn_cancel': 'The cancel + no-show rate of {{rate}}% is above the 15% threshold — consider taking payment in advance or sending LINE reminders before the appointment.',
   'reports.delta_flat': 'stayed flat',
   'reports.delta_new': 'grew from 0',
   'reports.delta_up': 'rose {{pct}}%',
@@ -1103,6 +1105,30 @@ export const fallbackEn: TranslationMap = {
   'staff.resend_sent': 'Password link sent',
 };
 
+/** Legacy maps plus every namespace declared with `defineDictionary`, per language. */
+const codeTexts: Record<Lang, TranslationMap> = {
+  th: Object.assign({}, fallbackTh, ...DICTIONARIES.map((d) => d.th)),
+  en: Object.assign({}, fallbackEn, ...DICTIONARIES.map((d) => d.en)),
+};
+
+const composed: Record<Lang, TranslationMap> = {
+  th: composeDictionary('th', { code: codeTexts }),
+  en: composeDictionary('en', { code: codeTexts }),
+};
+
+/**
+ * Texts shipped in the code for one language only (no cross-language fill).
+ * @param lang Language code; anything but `en` reads as Thai.
+ */
+export function getCodeTexts(lang: string): TranslationMap {
+  return lang === 'en' ? codeTexts.en : codeTexts.th;
+}
+
+/**
+ * Ready-to-use dictionary for one language without the database: the
+ * language's own texts, with the other language filling any missing key.
+ * @param lang Language code; anything but `en` reads as Thai.
+ */
 export function getFallbackByLang(lang: string): TranslationMap {
-  return lang === 'en' ? fallbackEn : fallbackTh;
+  return lang === 'en' ? composed.en : composed.th;
 }

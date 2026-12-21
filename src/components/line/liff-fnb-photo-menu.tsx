@@ -8,6 +8,8 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import RestaurantRoundedIcon from '@mui/icons-material/RestaurantRounded';
 import { FnbMenuBadges } from '@/components/line/liff-fnb-menu-badges';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatNumber } from '@/lib/i18n/format';
 
 export type PhotoMenuItem = {
   id: string;
@@ -38,7 +40,7 @@ type Props = {
   readOnly?: boolean;
 };
 
-const price = (n: number) => `฿${Number(n).toLocaleString('th-TH')}`;
+const price = (n: number) => `฿${formatNumber(Number(n))}`;
 
 /** Photo of a dish, or a soft placeholder so a menu with missing photos still lines up. */
 function DishPhoto({ item, ratio, iconSize }: { item: PhotoMenuItem; ratio: string; iconSize: number }) {
@@ -71,15 +73,16 @@ function DishPhoto({ item, ratio, iconSize }: { item: PhotoMenuItem; ratio: stri
 
 /** − n + for one dish; `size` picks the card or the detail sheet look. */
 function Stepper({ qty, onMinus, onPlus, large = false, name }: { qty: number; onMinus: () => void; onPlus: () => void; large?: boolean; name: string }) {
+  const { t } = useTranslation('liffFnb');
   const side = large ? 40 : 32;
   return (
     <Stack direction="row" alignItems="center" spacing={large ? 1 : 0.25}>
-      <IconButton aria-label={`ลด ${name}`} onClick={onMinus} sx={{ width: side, height: side, border: 1, borderColor: 'divider' }}>
+      <IconButton aria-label={t('decrease_item', undefined, { name })} onClick={onMinus} sx={{ width: side, height: side, border: 1, borderColor: 'divider' }}>
         <RemoveRoundedIcon fontSize={large ? 'medium' : 'small'} />
       </IconButton>
       <Typography fontWeight={800} sx={{ minWidth: large ? 32 : 22, textAlign: 'center', fontSize: large ? '1.15rem' : undefined }}>{qty}</Typography>
       <IconButton
-        aria-label={`เพิ่ม ${name}`}
+        aria-label={t('increase_item', undefined, { name })}
         onClick={onPlus}
         sx={{ width: side, height: side, bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } }}
       >
@@ -100,6 +103,7 @@ function Stepper({ qty, onMinus, onPlus, large = false, name }: { qty: number; o
  */
 export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readOnly = false }: Props) {
   const sections = useRef<Record<string, HTMLDivElement | null>>({});
+  const { t } = useTranslation('liffFnb');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailQty, setDetailQty] = useState(1);
@@ -188,13 +192,13 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readO
                   >
                     <ButtonBase
                       onClick={() => openDetail(item)}
-                      aria-label={`ดูรายละเอียด ${item.item_name}`}
+                      aria-label={t('view_item', undefined, { name: item.item_name })}
                       sx={{ display: 'block', position: 'relative', width: '100%' }}
                     >
                       <DishPhoto item={item} ratio="4 / 3" iconSize={40} />
                       {!item.is_available ? (
                         <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', bgcolor: 'rgba(18,25,38,0.45)' }}>
-                          <Chip size="small" label="หมด" sx={{ bgcolor: 'background.paper', fontWeight: 700 }} />
+                          <Chip size="small" label={t('sold_out')} sx={{ bgcolor: 'background.paper', fontWeight: 700 }} />
                         </Box>
                       ) : (
                         // A sold-out dish is not promoted: its badges come back with the dish.
@@ -241,7 +245,7 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readO
                           <Stepper qty={qty} name={item.item_name} onMinus={() => onChange(item.id, -1)} onPlus={() => onChange(item.id, 1)} />
                         ) : (
                           <IconButton
-                            aria-label={`เพิ่ม ${item.item_name}`}
+                            aria-label={t('increase_item', undefined, { name: item.item_name })}
                             onClick={() => onChange(item.id, 1)}
                             sx={{ width: 32, height: 32, bgcolor: 'primary.main', color: 'primary.contrastText', '&:hover': { bgcolor: 'primary.dark' } }}
                           >
@@ -269,7 +273,7 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readO
             <Box sx={{ position: 'relative' }}>
               <DishPhoto item={detail} ratio="4 / 3" iconSize={72} />
               <IconButton
-                aria-label="ปิด"
+                aria-label={t('close')}
                 onClick={() => setDetailId(null)}
                 sx={{ position: 'absolute', top: 12, right: 12, bgcolor: 'background.paper', boxShadow: 2, '&:hover': { bgcolor: 'background.paper' } }}
               >
@@ -284,7 +288,7 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readO
               </Stack>
               {detail.description ? <Typography color="text.secondary">{detail.description}</Typography> : null}
               {readOnly ? (
-                detail.is_available ? null : <Chip label="วันนี้หมดแล้ว" sx={{ alignSelf: 'flex-start', fontWeight: 700 }} />
+                detail.is_available ? null : <Chip label={t('sold_out_today')} sx={{ alignSelf: 'flex-start', fontWeight: 700 }} />
               ) : detail.is_available ? (
                 <Stack direction="row" alignItems="center" spacing={2} sx={{ pt: 1 }}>
                   <Stepper
@@ -295,11 +299,11 @@ export function LiffFnbPhotoMenu({ grouped, cart, onChange, barBackground, readO
                     onPlus={() => setDetailQty((q) => Math.min(99, q + 1))}
                   />
                   <Button fullWidth variant="contained" size="large" onClick={confirmDetail} sx={{ minHeight: 48 }}>
-                    {(cart[detail.id] ?? 0) > 0 ? 'อัปเดตตะกร้า' : 'ใส่ตะกร้า'} · {price(detail.price * detailQty)}
+                    {(cart[detail.id] ?? 0) > 0 ? t('update_cart') : t('add_to_cart')} · {price(detail.price * detailQty)}
                   </Button>
                 </Stack>
               ) : (
-                <Button fullWidth variant="outlined" size="large" disabled sx={{ minHeight: 48, mt: 1 }}>วันนี้หมดแล้ว</Button>
+                <Button fullWidth variant="outlined" size="large" disabled sx={{ minHeight: 48, mt: 1 }}>{t('sold_out_today')}</Button>
               )}
             </Stack>
           </Box>

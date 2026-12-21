@@ -35,6 +35,8 @@ import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { readPaywallDetail, useUpgrade } from '@/components/subscription/upgrade-provider';
 import { formatPackageMinutes, MAX_PACKAGE_DESCRIPTION, usageWindowsLabel, type UsageWindow } from '@/lib/packages/rules';
+import { localeTag } from '@/lib/i18n/format';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 export type PackageTemplate = {
   id: string;
@@ -52,8 +54,6 @@ export type PackageTemplate = {
 
 type Service = { id: string; service_name: string };
 type WindowDraft = { key: string; weekday: string; time_from: string; time_to: string; rate: string };
-
-const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 function key() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -84,6 +84,9 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
   const { push } = useToast();
   const confirm = useConfirm();
   const { openPaywall } = useUpgrade();
+  const { t: tr, lang } = useTranslation('portalSettings');
+  /** Amount with the currency word, e.g. "1,500 บาท" / "THB 1,500". */
+  const baht = (amount: number) => tr('baht', undefined, { amount: Number(amount).toLocaleString(localeTag(lang)) });
   const [rows, setRows] = useState<PackageTemplate[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [ready, setReady] = useState(true);
@@ -95,7 +98,7 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
   async function load() {
     const [res, resServices] = await Promise.all([fetch('/api/packages', { cache: 'no-store' }), fetch('/api/services', { cache: 'no-store' })]);
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'โหลดแพ็กเกจไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? tr('tpl.load_failed'), 'error');
     setRows(json.data ?? []);
     setReady(json.ready !== false);
     setPlanAllowed(json.plan_allowed !== false);
@@ -144,13 +147,13 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
   async function save() {
     if (!draft) return;
     const minutes = Math.round(Number(draft.hours) * 60);
-    if (!draft.name.trim()) return setError('กรุณาใส่ชื่อแพ็กเกจ');
-    if (!(minutes > 0)) return setError('จำนวนชั่วโมงต้องมากกว่า 0');
-    if (draft.price === '' || Number(draft.price) < 0) return setError('กรุณาใส่ราคา');
+    if (!draft.name.trim()) return setError(tr('tpl.err_name'));
+    if (!(minutes > 0)) return setError(tr('tpl.err_hours'));
+    if (draft.price === '' || Number(draft.price) < 0) return setError(tr('tpl.err_price'));
     for (const w of draft.windows) {
-      if (!w.time_from || !w.time_to) return setError('กรุณาใส่ช่วงเวลาให้ครบ');
-      if (w.time_to !== '00:00' && w.time_from >= w.time_to) return setError(`ช่วง ${w.time_from}-${w.time_to} ไม่ถูกต้อง (00:00 = เที่ยงคืน)`);
-      if (!(Number(w.rate) > 0)) return setError('อัตราตัดชั่วโมงต้องมากกว่า 0');
+      if (!w.time_from || !w.time_to) return setError(tr('tpl.err_window'));
+      if (w.time_to !== '00:00' && w.time_from >= w.time_to) return setError(tr('tpl.err_window_range', undefined, { from: w.time_from, to: w.time_to }));
+      if (!(Number(w.rate) > 0)) return setError(tr('tpl.err_rate'));
     }
     setSaving(true);
     setError(null);
@@ -171,8 +174,8 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
     setSaving(false);
     const paywall = readPaywallDetail(res, json);
     if (paywall) return openPaywall(paywall);
-    if (!res.ok) return setError(json.error ?? 'บันทึกไม่สำเร็จ');
-    push('บันทึกแพ็กเกจแล้ว');
+    if (!res.ok) return setError(json.error ?? tr('save_failed'));
+    push(tr('tpl.saved'));
     setDraft(null);
     await load();
   }
@@ -180,16 +183,16 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
   async function remove(row: PackageTemplate) {
     const ok = await confirm({
       tone: 'error',
-      title: 'ลบแพ็กเกจนี้?',
-      description: 'ลูกค้าจะซื้อแพ็กเกจนี้ไม่ได้อีก แพ็กเกจที่ขายไปแล้วยังใช้ได้ตามเดิม',
-      context: { primary: row.name, secondary: `${formatPackageMinutes(row.credit_minutes)} · ${row.price.toLocaleString('th-TH')} บาท` },
-      confirmLabel: 'ลบแพ็กเกจ',
+      title: tr('tpl.delete_title'),
+      description: tr('tpl.delete_desc'),
+      context: { primary: row.name, secondary: `${formatPackageMinutes(row.credit_minutes, lang)} · ${baht(row.price)}` },
+      confirmLabel: tr('tpl.delete_confirm'),
     });
     if (!ok) return;
     const res = await fetch(`/api/packages?id=${row.id}`, { method: 'DELETE' });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'ลบไม่สำเร็จ', 'error');
-    push('ลบแพ็กเกจแล้ว');
+    if (!res.ok) return push(json.error ?? tr('delete_failed'), 'error');
+    push(tr('tpl.deleted'));
     await load();
   }
 
@@ -198,16 +201,16 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
       <CardContent>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={1.5} mb={2}>
           <Box>
-            <Typography variant="h6" fontWeight={700}>แพ็กเกจที่ร้านขาย</Typography>
-            <Typography variant="body2" color="text.secondary">ลูกค้าจ่ายล่วงหน้าเป็นชั่วโมง แล้วตัดทีละรอบตอนจองคิว ยกเลิกคิว = คืนชั่วโมง (ไม่มา = ไม่คืน)</Typography>
+            <Typography variant="h6" fontWeight={700}>{tr('tpl.title')}</Typography>
+            <Typography variant="body2" color="text.secondary">{tr('tpl.subtitle')}</Typography>
           </Box>
           <Button startIcon={<AddRoundedIcon />} variant="contained" disabled={!ready} onClick={() => { setError(null); setDraft({ ...EMPTY, windows: [] }); }}>
-            เพิ่มแพ็กเกจ
+            {tr('tpl.add')}
           </Button>
         </Stack>
-        {!ready ? <Alert severity="info" sx={{ mb: 2 }}>ระบบแพ็กเกจยังไม่พร้อม (รอเปิดใช้ฐานข้อมูล)</Alert> : null}
-        {!planAllowed ? <Alert severity="warning" sx={{ mb: 2 }}>ขายแพ็กเกจได้ตั้งแต่แพ็กเกจ Professional ขึ้นไป — แพ็กเกจที่ลูกค้าซื้อไปแล้วยังใช้ได้</Alert> : null}
-        {ready && rows.length === 0 ? <Typography variant="body2" color="text.secondary">ยังไม่มีแพ็กเกจ</Typography> : null}
+        {!ready ? <Alert severity="info" sx={{ mb: 2 }}>{tr('tpl.not_ready')}</Alert> : null}
+        {!planAllowed ? <Alert severity="warning" sx={{ mb: 2 }}>{tr('tpl.plan_locked')}</Alert> : null}
+        {ready && rows.length === 0 ? <Typography variant="body2" color="text.secondary">{tr('tpl.empty')}</Typography> : null}
         <Stack spacing={1}>
           {rows.map((row) => (
             <Box key={row.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
@@ -215,21 +218,21 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
                 <Box sx={{ minWidth: 0 }}>
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                     <Typography fontWeight={700}>{row.name}</Typography>
-                    {!row.active ? <Chip size="small" label="ปิดขาย" /> : row.sell_online ? <Chip size="small" color="success" label="ขายใน LINE" /> : <Chip size="small" variant="outlined" label="ขายที่ร้านเท่านั้น" />}
+                    {!row.active ? <Chip size="small" label={tr('tpl.chip_off')} /> : row.sell_online ? <Chip size="small" color="success" label={tr('tpl.chip_online')} /> : <Chip size="small" variant="outlined" label={tr('tpl.chip_counter')} />}
                   </Stack>
                   <Typography variant="body2">
-                    {formatPackageMinutes(row.credit_minutes)} · {Number(row.price).toLocaleString('th-TH')} บาท · {row.valid_days ? `ใช้ได้ ${row.valid_days} วัน` : 'ไม่หมดอายุ'}
+                    {formatPackageMinutes(row.credit_minutes, lang)} · {baht(row.price)} · {row.valid_days ? tr('tpl.valid_days', undefined, { days: row.valid_days }) : tr('no_expiry')}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" display="block">
                     {row.service_ids && row.service_ids.length > 0
-                      ? `บริการ: ${row.service_ids.map((id) => services.find((s) => s.id === id)?.service_name ?? '-').join(', ')}`
-                      : 'ใช้ได้ทุกบริการ'}{' '}
-                    · {usageWindowsLabel(row.usage_windows ?? [])}
+                      ? tr('tpl.services', undefined, { names: row.service_ids.map((id) => services.find((s) => s.id === id)?.service_name ?? '-').join(', ') })
+                      : tr('tpl.all_services')}{' '}
+                    · {usageWindowsLabel(row.usage_windows ?? [], lang)}
                   </Typography>
                 </Box>
                 <Stack direction="row">
-                  <IconButton aria-label="แก้ไข" size="small" onClick={() => openEdit(row)}><EditOutlinedIcon fontSize="small" /></IconButton>
-                  <IconButton aria-label="ลบ" size="small" color="error" onClick={() => void remove(row)}><DeleteOutlineIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label={tr('edit')} size="small" onClick={() => openEdit(row)}><EditOutlinedIcon fontSize="small" /></IconButton>
+                  <IconButton aria-label={tr('delete')} size="small" color="error" onClick={() => void remove(row)}><DeleteOutlineIcon fontSize="small" /></IconButton>
                 </Stack>
               </Stack>
             </Box>
@@ -238,47 +241,47 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
       </CardContent>
 
       <Dialog open={Boolean(draft)} onClose={() => setDraft(null)} fullWidth maxWidth="md">
-        <DialogTitle>{draft?.id ? 'แก้ไขแพ็กเกจ' : 'เพิ่มแพ็กเกจ'}</DialogTitle>
+        <DialogTitle>{draft?.id ? tr('tpl.edit') : tr('tpl.add')}</DialogTitle>
         <DialogContent>
           {draft ? (
             <Stack spacing={2} sx={{ pt: 1 }}>
               {error ? <Alert severity="error" onClose={() => setError(null)}>{error}</Alert> : null}
-              {draft.id ? <Alert severity="info">แก้แพ็กเกจแล้วมีผลกับการขายครั้งถัดไป แพ็กเกจที่ลูกค้าซื้อไปแล้วใช้เงื่อนไขเดิม</Alert> : null}
+              {draft.id ? <Alert severity="info">{tr('tpl.edit_info')}</Alert> : null}
               <Grid container spacing={1.5}>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                  <TextField label="ชื่อแพ็กเกจ" value={draft.name} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ name: e.target.value })} fullWidth size="small" required placeholder="เช่น 10 ชั่วโมง" />
+                  <TextField label={tr('tpl.f_name')} value={draft.name} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ name: e.target.value })} fullWidth size="small" required placeholder={tr('tpl.f_name_placeholder')} />
                 </Grid>
                 <Grid size={{ xs: 6, sm: 2 }}>
-                  <TextField label="ชั่วโมง" type="number" value={draft.hours} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ hours: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0.5, step: 0.5 } }} />
+                  <TextField label={tr('tpl.f_hours')} type="number" value={draft.hours} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ hours: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0.5, step: 0.5 } }} />
                 </Grid>
                 <Grid size={{ xs: 6, sm: 2 }}>
-                  <TextField label="ราคา (บาท)" type="number" value={draft.price} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ price: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0 } }} />
+                  <TextField label={tr('tpl.f_price')} type="number" value={draft.price} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ price: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0 } }} />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 2 }}>
-                  <TextField label="ใช้ได้ (วัน)" type="number" value={draft.validDays} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ validDays: e.target.value })} fullWidth size="small" helperText="ว่าง = ไม่หมดอายุ" slotProps={{ htmlInput: { min: 1 } }} />
+                  <TextField label={tr('tpl.f_valid')} type="number" value={draft.validDays} onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ validDays: e.target.value })} fullWidth size="small" helperText={tr('tpl.f_valid_help')} slotProps={{ htmlInput: { min: 1 } }} />
                 </Grid>
                 <Grid size={12}>
                   <TextField
-                    label="รายละเอียด (ลูกค้าเห็น)"
+                    label={tr('tpl.f_desc')}
                     value={draft.description}
                     onChange={(e: ChangeEvent<HTMLInputElement>) => patchDraft({ description: e.target.value })}
                     fullWidth
                     size="small"
                     multiline
                     minRows={2}
-                    helperText={`${draft.description.length.toLocaleString()}/${MAX_PACKAGE_DESCRIPTION.toLocaleString()} ตัวอักษร`}
+                    helperText={tr('tpl.f_desc_count', undefined, { count: draft.description.length.toLocaleString(), max: MAX_PACKAGE_DESCRIPTION.toLocaleString() })}
                     slotProps={{ htmlInput: { maxLength: MAX_PACKAGE_DESCRIPTION }, formHelperText: { sx: { textAlign: 'right' } } }}
                   />
                 </Grid>
                 <Grid size={12}>
                   <FormControl fullWidth size="small">
-                    <InputLabel>ใช้กับบริการ</InputLabel>
+                    <InputLabel>{tr('tpl.f_services')}</InputLabel>
                     <Select<string[]>
                       multiple
                       value={draft.serviceIds}
                       onChange={(e: SelectChangeEvent<string[]>) => patchDraft({ serviceIds: typeof e.target.value === 'string' ? e.target.value.split(',') : e.target.value })}
-                      input={<OutlinedInput label="ใช้กับบริการ" />}
-                      renderValue={(ids: string[]) => (ids.length === 0 ? 'ทุกบริการ' : ids.map((id) => services.find((s) => s.id === id)?.service_name ?? '-').join(', '))}
+                      input={<OutlinedInput label={tr('tpl.f_services')} />}
+                      renderValue={(ids: string[]) => (ids.length === 0 ? tr('tpl.f_services_all') : ids.map((id) => services.find((s) => s.id === id)?.service_name ?? '-').join(', '))}
                       displayEmpty
                     >
                       {services.map((s) => (
@@ -289,38 +292,38 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
                       ))}
                     </Select>
                   </FormControl>
-                  <Typography variant="caption" color="text.secondary">ไม่เลือก = ใช้ได้ทุกบริการ</Typography>
+                  <Typography variant="caption" color="text.secondary">{tr('tpl.f_services_help')}</Typography>
                 </Grid>
               </Grid>
 
               <Box>
-                <Typography variant="subtitle2">ช่วงเวลาที่ใช้ได้ + อัตราตัดชั่วโมง</Typography>
+                <Typography variant="subtitle2">{tr('tpl.win_title')}</Typography>
                 <Typography variant="body2" color="text.secondary" mb={1}>
-                  ไม่ตั้ง = ใช้ได้ทุกเวลา จอง 1 ชม. ตัด 1 ชม. · ตั้งแล้ว รอบที่อยู่นอกทุกช่วงจะใช้แพ็กเกจไม่ได้ · อัตรา 1.5 = จอง 1 ชม. ตัด 1 ชม. 30 นาที (เช่น ช่วงหลัง 15:00)
+                  {tr('tpl.win_help')}
                 </Typography>
                 <Stack spacing={1}>
                   {draft.windows.map((w) => (
                     <Grid container spacing={1} key={w.key} alignItems="center">
                       <Grid size={{ xs: 4, sm: 2.5 }}>
                         <FormControl fullWidth size="small">
-                          <InputLabel>วัน</InputLabel>
-                          <Select value={w.weekday} label="วัน" onChange={(e: SelectChangeEvent) => patchWindow(w.key, { weekday: String(e.target.value) })}>
-                            <MenuItem value="">ทุกวัน</MenuItem>
-                            {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{WEEKDAYS[d]}</MenuItem>)}
+                          <InputLabel>{tr('tpl.win_day')}</InputLabel>
+                          <Select value={w.weekday} label={tr('tpl.win_day')} onChange={(e: SelectChangeEvent) => patchWindow(w.key, { weekday: String(e.target.value) })}>
+                            <MenuItem value="">{tr('tpl.win_every_day')}</MenuItem>
+                            {[1, 2, 3, 4, 5, 6, 0].map((d) => <MenuItem key={d} value={String(d)}>{tr(`wd_${d}`)}</MenuItem>)}
                           </Select>
                         </FormControl>
                       </Grid>
                       <Grid size={{ xs: 4, sm: 3 }}>
-                        <TextField label="จาก" type="time" value={w.time_from} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { time_from: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true } }} />
+                        <TextField label={tr('tpl.win_from')} type="time" value={w.time_from} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { time_from: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true } }} />
                       </Grid>
                       <Grid size={{ xs: 4, sm: 3 }}>
-                        <TextField label="ถึง" type="time" value={w.time_to} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { time_to: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true } }} />
+                        <TextField label={tr('tpl.win_to')} type="time" value={w.time_to} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { time_to: e.target.value })} fullWidth size="small" slotProps={{ inputLabel: { shrink: true } }} />
                       </Grid>
                       <Grid size={{ xs: 8, sm: 2.5 }}>
-                        <TextField label="อัตราตัด (×)" type="number" value={w.rate} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { rate: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0.1, step: 0.25 } }} />
+                        <TextField label={tr('tpl.win_rate')} type="number" value={w.rate} onChange={(e: ChangeEvent<HTMLInputElement>) => patchWindow(w.key, { rate: e.target.value })} fullWidth size="small" slotProps={{ htmlInput: { min: 0.1, step: 0.25 } }} />
                       </Grid>
                       <Grid size={{ xs: 4, sm: 1 }} sx={{ textAlign: 'right' }}>
-                        <IconButton aria-label="ลบช่วง" size="small" onClick={() => patchDraft({ windows: draft.windows.filter((x) => x.key !== w.key) })}><DeleteOutlineIcon fontSize="small" /></IconButton>
+                        <IconButton aria-label={tr('tpl.win_remove')} size="small" onClick={() => patchDraft({ windows: draft.windows.filter((x) => x.key !== w.key) })}><DeleteOutlineIcon fontSize="small" /></IconButton>
                       </Grid>
                     </Grid>
                   ))}
@@ -334,22 +337,22 @@ export function PackageTemplatesCard({ onChanged }: { onChanged?: (templates: Pa
                         patchDraft({ windows: [...draft.windows, { key: key(), weekday: '', time_from: last ? last.time_to : '08:00', time_to: last ? '00:00' : '15:00', rate: '1' }] });
                       }}
                     >
-                      เพิ่มช่วงเวลา
+                      {tr('tpl.win_add')}
                     </Button>
                   </Box>
                 </Stack>
               </Box>
 
               <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
-                <FormControlLabel control={<Switch checked={draft.active} onChange={(e) => patchDraft({ active: e.target.checked })} />} label="เปิดขาย" />
-                <FormControlLabel control={<Switch checked={draft.sellOnline} onChange={(e) => patchDraft({ sellOnline: e.target.checked })} />} label="ให้ลูกค้าซื้อเองใน LINE (โอน + ส่งสลิป)" />
+                <FormControlLabel control={<Switch checked={draft.active} onChange={(e) => patchDraft({ active: e.target.checked })} />} label={tr('tpl.sw_active')} />
+                <FormControlLabel control={<Switch checked={draft.sellOnline} onChange={(e) => patchDraft({ sellOnline: e.target.checked })} />} label={tr('tpl.sw_online')} />
               </Stack>
             </Stack>
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDraft(null)}>ยกเลิก</Button>
-          <Button variant="contained" onClick={() => void save()} disabled={saving}>{saving ? 'กำลังบันทึก...' : 'บันทึกแพ็กเกจ'}</Button>
+          <Button onClick={() => setDraft(null)}>{tr('cancel')}</Button>
+          <Button variant="contained" onClick={() => void save()} disabled={saving}>{saving ? tr('saving') : tr('tpl.save')}</Button>
         </DialogActions>
       </Dialog>
     </Card>

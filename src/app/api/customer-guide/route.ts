@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -9,19 +12,19 @@ import { templateForBusiness } from '@/lib/line/rich-menu/templates';
 type BotInfo = { basicId: string | null; displayName: string | null; error: string | null };
 
 /** Read the OA's basic id with the shop's own token; never throws. */
-async function fetchBotInfo(token: string | null): Promise<BotInfo> {
-  if (!token) return { basicId: null, displayName: null, error: 'ยังไม่ได้ใส่ Channel Access Token' };
+async function fetchBotInfo(token: string | null, lang: Lang): Promise<BotInfo> {
+  if (!token) return { basicId: null, displayName: null, error: staffText(lang, 'token_missing') };
   try {
     const res = await fetch('https://api.line.me/v2/bot/info', {
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    if (res.status === 401) return { basicId: null, displayName: null, error: 'Token ไม่ถูกต้องหรือหมดอายุ' };
-    if (!res.ok) return { basicId: null, displayName: null, error: `LINE ตอบกลับสถานะ ${res.status}` };
+    if (res.status === 401) return { basicId: null, displayName: null, error: staffText(lang, 'token_invalid') };
+    if (!res.ok) return { basicId: null, displayName: null, error: staffText(lang, 'line_status', { status: res.status }) };
     const info = (await res.json()) as { basicId?: string; displayName?: string };
     return { basicId: normalizeBasicId(info.basicId), displayName: info.displayName ?? null, error: null };
   } catch {
-    return { basicId: null, displayName: null, error: 'เชื่อมต่อ LINE API ไม่ได้' };
+    return { basicId: null, displayName: null, error: staffText(lang, 'line_api_unreachable') };
   }
 }
 
@@ -90,13 +93,14 @@ async function loadGuideLogoUrl(supabase: SupabaseClient, shopId: string): Promi
  * Data for the customer how-to image: the OA add-friend link (for the QR)
  * and the rich menu the shop set up. Token never leaves the server.
  */
-export async function GET() {
+export async function GET(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const shop = await loadRichMenuShop(supabase, profile.shop_id as string);
     const shopId = profile.shop_id as string;
     const [bot, services, slotTimes, branchName, logoUrl] = await Promise.all([
-      fetchBotInfo(shop.line_channel_access_token),
+      fetchBotInfo(shop.line_channel_access_token, lang),
       loadGuideServices(supabase, shopId),
       loadGuideSlotTimes(supabase, shopId),
       loadGuideBranchName(supabase, shopId),

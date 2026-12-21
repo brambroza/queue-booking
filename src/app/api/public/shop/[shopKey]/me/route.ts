@@ -1,4 +1,6 @@
-import { NextResponse } from 'next/server';
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopCached } from '@/lib/line/shop-resolver';
@@ -12,6 +14,7 @@ import { isLiffPackagesAlwaysShown } from '@/lib/booking/display-settings';
 import { loadCustomerPackages, shopUsesPackages, toPublicCustomerPackage } from '@/lib/packages/packages-server';
 import { packageQrUrl } from '@/lib/packages/liff-package-auth';
 import { getCustomerCreditBalance } from '@/lib/credits/credits-server';
+import { rememberLineUserLanguage } from '@/lib/line/line-user-language';
 
 const bodySchema = z.object({
   line_user_id: z.string().min(1).max(64).optional(),
@@ -24,29 +27,32 @@ const bodySchema = z.object({
   /** Omitted = keep the stored nickname; '' = clear it. */
   nickname: z.string().max(NICKNAME_MAX).optional(),
   mode: z.enum(['view', 'update']).default('view'),
+  /** Language LIFF is showing; LINE cards sent to this customer follow it. Old clients omit it. */
+  language: z.enum(['th', 'en']).optional(),
 });
 
 const CUSTOMER_SELECT = 'id,full_name,nickname,phone,line_user_id';
 
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = bodySchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
   // Keyed per LINE session, plus a loose per-IP ceiling: customers behind one
   // carrier IP (CGNAT) must not share a 60/min bucket at a booking rush.
-  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests();
-  if (!(await hitRateLimit(admin, 'liffProfile', liffSubject(req, parsed.data.id_token)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests(lang);
+  if (!(await hitRateLimit(admin, 'liffProfile', liffSubject(req, parsed.data.id_token)))) return tooManyRequests(lang);
 
   const shop = await resolveShopCached(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const payload = parsed.data;
   // This route returns the customer's phone and booking history, so the
   // caller must prove the LINE identity with a verified LIFF ID token.
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const lineUserRow = {
     company_id: shop.company_id,
@@ -77,9 +83,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       .single();
     if (lineUserError || !upserted) {
       console.error('[public/me] line user upsert failed', lineUserError?.message);
-      return NextResponse.json({ error: 'โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่' }, { status: 500 });
+      return apiError(lang, 'load_failed', 500);
     }
     lineUser = upserted;
+  }
+
+  // Remember the language this customer reads. After the response: it must not
+  // slow the page down, and it writes only when the stored value differs.
+  if (payload.language) {
+    const lineUserRowId = lineUser.id;
+    const language = payload.language;
+    after(() => rememberLineUserLanguage(admin, { shopId: shop.id, lineUserRowId, lang: language }));
   }
 
   let customerId: string | null = null;
@@ -116,10 +130,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       // look saved while the old value stayed in the row.
       if (updateError) {
         const duplicate = updateError.code === '23505';
-        return NextResponse.json(
-          { error: duplicate ? 'เบอร์นี้ถูกใช้กับลูกค้ารายอื่นในร้านแล้ว' : 'บันทึกข้อมูลไม่สำเร็จ' },
-          { status: 400 },
-        );
+        return apiError(lang, duplicate ? 'phone_taken' : 'save_failed', 400);
       }
       customer = updated ?? customer;
     }
@@ -138,7 +149,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       .single();
     if (customerCreateError || !created) {
       console.error('[public/me] customer create failed', customerCreateError?.message);
-      return NextResponse.json({ error: 'บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่' }, { status: 400 });
+      return apiError(lang, 'save_failed', 400);
     }
     customer = created;
     customerId = created.id;

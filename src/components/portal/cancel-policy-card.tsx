@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, CardContent, Chip, FormControlLabel, Stack, Switch, TextField, Typography } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   CANCEL_CUTOFF_PRESETS,
@@ -29,6 +30,7 @@ const EXAMPLE_TIME = '18:00';
 export function CancelPolicyCard() {
   const { push } = useToast();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalForms');
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [ready, setReady] = useState(false);
@@ -65,7 +67,7 @@ export function CancelPolicyCard() {
   const hoursValid = /^\d{1,3}$/.test(typed) && Number(typed) <= MAX_CANCEL_CUTOFF_HOURS;
   const hours = hoursValid ? Number(typed) : savedHours;
   const dirty = hoursValid && hours !== savedHours;
-  const exampleDeadline = formatCancelDeadline(cancelDeadlineMs(EXAMPLE_DATE, EXAMPLE_TIME, hours), EXAMPLE_DATE);
+  const exampleDeadline = formatCancelDeadline(cancelDeadlineMs(EXAMPLE_DATE, EXAMPLE_TIME, hours), EXAMPLE_DATE, lang);
 
   /**
    * Write the policy keys; on failure nothing local changes.
@@ -82,7 +84,7 @@ export function CancelPolicyCard() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        push(json.error ?? 'บันทึกนโยบายไม่สำเร็จ', 'error');
+        push(json.error ?? t('cp_save_failed'), 'error');
         return false;
       }
       if (patch.cancel_policy_enabled !== undefined) setEnabled(patch.cancel_policy_enabled);
@@ -90,10 +92,10 @@ export function CancelPolicyCard() {
         setSavedHours(patch.cancel_cutoff_hours);
         setHoursText(String(patch.cancel_cutoff_hours));
       }
-      push('บันทึกนโยบายยกเลิกคิวแล้ว');
+      push(t('cp_saved'));
       return true;
     } catch {
-      push('บันทึกนโยบายไม่สำเร็จ', 'error');
+      push(t('cp_save_failed'), 'error');
       return false;
     } finally {
       setSaving(false);
@@ -105,19 +107,19 @@ export function CancelPolicyCard() {
     if (!next) {
       const ok = await confirm({
         tone: 'warning',
-        title: 'ปิดนโยบายยกเลิกคิว?',
-        description: 'ลูกค้าที่ยกเลิกคิวที่จ่ายเงินแล้วจะไม่ได้เครดิตอัตโนมัติอีก ร้านต้องจัดการคืนเงินเอง ส่วนแพ็กเกจจะคืนนาทีทุกครั้งเหมือนเดิม เครดิตที่ลูกค้ามีอยู่ยังใช้ได้',
-        confirmLabel: 'ปิดนโยบาย',
-        cancelLabel: 'เปิดไว้ตามเดิม',
+        title: t('cp_off_title'),
+        description: t('cp_off_desc'),
+        confirmLabel: t('cp_off_confirm'),
+        cancelLabel: t('cp_off_cancel'),
       });
       if (ok) await save({ cancel_policy_enabled: false });
       return;
     }
     const ok = await confirm({
       tone: 'primary',
-      title: 'เปิดนโยบายยกเลิกคิว?',
-      description: `ลูกค้าที่ยกเลิกก่อนถึงคิวอย่างน้อย ${hours} ชม. ได้เครดิต (คิวที่จ่ายเงิน) หรือได้นาทีคืน (คิวที่ใช้แพ็กเกจ) ยกเลิกช้ากว่านั้นไม่ได้คืน ใช้กับคิวที่จองหลังจากเปิดเท่านั้น คิวที่จองไว้ก่อนหน้ายังเป็นแบบเดิม`,
-      confirmLabel: 'เปิดนโยบาย',
+      title: t('cp_on_title'),
+      description: t('cp_on_desc', undefined, { hours }),
+      confirmLabel: t('cp_on_confirm'),
     });
     if (ok) await save({ cancel_policy_enabled: true, ...(dirty ? { cancel_cutoff_hours: hours } : {}) });
   }
@@ -128,33 +130,33 @@ export function CancelPolicyCard() {
         <Stack spacing={2}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
             <div>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>นโยบายยกเลิกคิว</Typography>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{t('cp_title')}</Typography>
               <Typography variant="body2" color="text.secondary">
-                กำหนดว่าลูกค้าต้องยกเลิกก่อนถึงคิวกี่ชั่วโมง จึงจะได้เครดิตหรือได้นาทีแพ็กเกจคืน
+                {t('cp_subtitle')}
               </Typography>
             </div>
             <FormControlLabel
               sx={{ m: 0 }}
               control={<Switch checked={enabled} disabled={!loaded || !ready || saving} onChange={(e) => void onToggle(e.target.checked)} />}
-              label={enabled ? 'เปิด' : 'ปิด'}
+              label={enabled ? t('on') : t('off')}
               labelPlacement="start"
             />
           </Stack>
 
-          {loaded && loadError ? <Alert severity="error">โหลดการตั้งค่าไม่สำเร็จ กรุณารีเฟรชหน้า</Alert> : null}
+          {loaded && loadError ? <Alert severity="error">{t('load_settings_failed')}</Alert> : null}
           {loaded && !loadError && !ready ? (
-            <Alert severity="info">ยังไม่พร้อมใช้งาน (รอเปิดใช้ฐานข้อมูล) การยกเลิกคิวยังทำงานแบบเดิม</Alert>
+            <Alert severity="info">{t('cp_not_ready')}</Alert>
           ) : null}
 
           {loaded && ready ? (
             <>
               <div>
-                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>ลูกค้าต้องยกเลิกก่อนถึงคิว</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>{t('cp_cutoff_label')}</Typography>
                 <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                   {CANCEL_CUTOFF_PRESETS.map((preset) => (
                     <Chip
                       key={preset}
-                      label={`${preset} ชม.`}
+                      label={t('hours_short', undefined, { n: preset })}
                       color={hours === preset ? 'primary' : 'default'}
                       variant={hours === preset ? 'filled' : 'outlined'}
                       onClick={() => setHoursText(String(preset))}
@@ -163,36 +165,38 @@ export function CancelPolicyCard() {
                   <TextField
                     id="cancel-cutoff-hours"
                     size="small"
-                    label="กำหนดเอง (ชม.)"
+                    label={t('cp_custom_hours')}
                     value={hoursText}
                     onChange={(e) => setHoursText(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
                     error={!hoursValid}
-                    helperText={!hoursValid ? `0–${MAX_CANCEL_CUTOFF_HOURS} ชั่วโมง` : undefined}
+                    helperText={!hoursValid ? t('cp_hours_range', undefined, { max: MAX_CANCEL_CUTOFF_HOURS }) : undefined}
                     slotProps={{ htmlInput: { inputMode: 'numeric' } }}
                     sx={{ width: 150 }}
                   />
                   <Button variant="contained" disabled={!dirty || saving} onClick={() => void save({ cancel_cutoff_hours: hours })}>
-                    บันทึกจำนวนชั่วโมง
+                    {t('cp_save_hours')}
                   </Button>
                 </Stack>
               </div>
 
               <Alert severity={enabled ? 'success' : 'info'} icon={false}>
                 <Typography variant="body2">
-                  <b>ยกเลิกทัน:</b> คิวที่จ่ายเงินแล้วได้เครดิตเท่าราคาคิว ใช้จองครั้งถัดไป (ไม่คืนเงินสด) · คิวที่ใช้แพ็กเกจได้นาทีคืน
+                  <b>{t('cp_in_time_label')}</b> {t('cp_in_time_text')}
                 </Typography>
                 <Typography variant="body2">
-                  <b>ยกเลิกช้า:</b> ยกเลิกได้ แต่ไม่ได้เครดิตและไม่ได้นาทีคืน ลูกค้าต้องกดยืนยันอีกครั้ง
+                  <b>{t('cp_late_label')}</b> {t('cp_late_text')}
                 </Typography>
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
-                  ตัวอย่าง: คิว {EXAMPLE_TIME} {hours === 0 ? 'ยกเลิกได้จนถึงเวลาเริ่มคิว' : `ต้องยกเลิกก่อน ${exampleDeadline}`}
+                  {hours === 0
+                    ? t('cp_example_until_start', undefined, { time: EXAMPLE_TIME })
+                    : t('cp_example_before', undefined, { time: EXAMPLE_TIME, deadline: exampleDeadline })}
                 </Typography>
               </Alert>
 
               <Typography variant="caption" color="text.secondary">
                 {enabled
-                  ? 'ลูกค้าเห็นเงื่อนไขนี้ในหน้าจองและบนการ์ดยืนยันใน LINE · ร้านยกเลิกให้จากหลังบ้าน เลือกได้ว่าจะคืนหรือไม่คืน · ดูและปรับเครดิตรายคนได้ที่หน้าลูกค้า'
-                  : 'ปิดอยู่: ยกเลิกคิวทำงานแบบเดิม (แพ็กเกจคืนนาทีทุกครั้ง คิวที่จ่ายเงินร้านจัดการคืนเงินเอง)'}
+                  ? t('cp_note_on')
+                  : t('cp_note_off')}
               </Typography>
             </>
           ) : null}

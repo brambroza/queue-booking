@@ -2,6 +2,7 @@
 
 import { Box, Button, Stack, Typography } from '@mui/material';
 import Fade from '@mui/material/Fade';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { MobileFrame } from '@/components/demo/device-frame/MobileFrame';
 import { TabletFrame } from '@/components/demo/device-frame/TabletFrame';
 import { TvFrame } from '@/components/demo/device-frame/TvFrame';
@@ -46,6 +47,7 @@ export function StepContentRenderer({
   onQueueCall: () => void;
   signageDark?: boolean;
 }) {
+  const { t } = useTranslation('portalAdmin');
   return (
     <Stack spacing={1.5}>
       <Box>
@@ -62,7 +64,7 @@ export function StepContentRenderer({
           case 1:
             return (
               <Box sx={{ p: 3, borderRadius: 2, bgcolor: '#fff', border: '1px solid #e5e7eb' }}>
-                <Typography fontWeight={700}>Flow ที่จะเห็นในเดโมนี้</Typography>
+                <Typography fontWeight={700}>{t('pres.flow_title')}</Typography>
                 <Typography color="text.secondary" sx={{ mt: 1 }}>
                   LINE Chat → LIFF Booking → Booking Success → Queue Board → Signage
                 </Typography>
@@ -93,7 +95,7 @@ export function StepContentRenderer({
             return (
               <MobileFrame title="Booking Success">
                 <Box sx={{ p: 2, bgcolor: '#0f172a', minHeight: 700 }}>
-                  {booking ? <FlexBookingSuccess booking={booking} /> : <Typography color="#fff">ยังไม่มี booking สำหรับแสดง</Typography>}
+                  {booking ? <FlexBookingSuccess booking={booking} /> : <Typography color="#fff">{t('pres.no_booking')}</Typography>}
                 </Box>
               </MobileFrame>
             );
@@ -102,7 +104,7 @@ export function StepContentRenderer({
               <TabletFrame title="Queue Board">
                 <Box sx={{ p: 2 }}>
                   <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-                    <Button size="small" variant="outlined" onClick={onQueueCall}>เรียกคิว</Button>
+                    <Button size="small" variant="outlined" onClick={onQueueCall}>{t('pres.b_call')}</Button>
                   </Stack>
                   <DemoQueueBoard items={queueItems} />
                 </Box>

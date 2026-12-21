@@ -1,3 +1,6 @@
+import { apiCallerError, apiError, apiText } from '@/lib/i18n/api-error';
+import type { Lang } from '@/lib/i18n/types';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -13,7 +16,7 @@ import { quotaBounds, quotaPeriodKey } from '@/lib/subscription/billing-cycle';
 import { safeNotifyQuotaExceeded, safeNotifyQuotaThreshold } from '@/lib/subscription/quota-alerts-server';
 import { createNotification } from '@/lib/notifications/createNotification';
 import { resolvePaymentForBooking, type PaymentBankInfo, type PaymentDeeplinkInfo } from '@/lib/payments/resolve';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
+import { cardDateLabel } from '@/lib/line/messages-date';
 import { safeSyncBookingToGoogleCalendar } from '@/lib/google-calendar/sync';
 import { safeRecordAutomationConversion } from '@/lib/automation/record-conversion';
 import { resourceBusyMessage, resourceTypeLabel } from '@/lib/booking/resource-types';
@@ -24,9 +27,9 @@ import { detectOmisePlatform, isBankAppMethod } from '@/lib/payments/mobile-bank
 import { resolveInitialBookingStatus } from '@/lib/booking/status-flow';
 import { shouldHoldForPayment } from '@/lib/payments/payment-hold';
 import { holdBookingsForPayment } from '@/lib/payments/payment-hold-server';
-import { isSlotPast, SLOT_PAST_CODE, SLOT_PAST_MESSAGE } from '@/lib/booking/slot-time';
+import { isSlotPast, SLOT_PAST_CODE, slotPastMessage } from '@/lib/booking/slot-time';
 import { weekdayOf } from '@/lib/dashboard/date-range';
-import { isSlotOffered, loadRulesOnlyWindows, roundStarts, SLOT_NOT_OFFERED_CODE, SLOT_NOT_OFFERED_MESSAGE } from '@/lib/booking/rules-only';
+import { isSlotOffered, loadRulesOnlyWindows, roundStarts, SLOT_NOT_OFFERED_CODE, slotNotOfferedMessage } from '@/lib/booking/rules-only';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import {
   BOOKING_WINDOW_CODE,
@@ -44,7 +47,7 @@ import { DAILY_LIMIT_CODE, DAILY_LIMIT_FREE_STATUSES, dailyLimitMessage, isDaily
 import { SLOT_FULL_CODE, countSlotBookings, fetchSlotCapacity, isSlotFull, isSlotFullDbError, slotFullMessage } from '@/lib/booking/slot-capacity';
 import {
   MULTI_SLOT_NEEDS_RESOURCE_CODE,
-  MULTI_SLOT_NEEDS_RESOURCE_MESSAGE,
+  multiSlotNeedsResourceMessage,
   MULTI_SLOT_UNAVAILABLE_CODE,
   MAX_SLOTS_PER_BOOKING,
   MAX_SLOTS_PER_ORDER,
@@ -131,49 +134,61 @@ const bookSchema = z
     }
   });
 
+/** Fields of the booking form that have a customer-readable label (`api.field_<name>`). */
+const LABELLED_FIELDS = new Set([
+  'customer_name',
+  'customer_phone',
+  'nickname',
+  'booking_date',
+  'start_time',
+  'branch_id',
+  'service_id',
+  'resource_id',
+  'payment_method',
+  'bank_provider',
+  'slot_count',
+  'start_times',
+]);
+
 /**
- * Thai label for the first field a customer got wrong. A bare "Invalid payload"
+ * 400 naming the first field a customer got wrong. A bare "Invalid payload"
  * leaves them (and support) with no idea which box to fix, but the raw Zod
  * message must not reach the response body either.
+ * @param lang Request language.
+ * @param path First path segment of the Zod issue.
+ * @param code Response code; `invalid_field` (with `field`) unless the caller has a more specific one.
  */
-function invalidFieldMessage(path: PropertyKey | undefined) {
-  const labels: Record<string, string> = {
-    customer_name: 'ชื่อผู้จอง',
-    customer_phone: 'เบอร์โทร',
-    nickname: 'ชื่อเล่น',
-    booking_date: 'วันที่จอง',
-    start_time: 'เวลาที่จอง',
-    branch_id: 'สาขา',
-    service_id: 'บริการ',
-    resource_id: 'ผู้ให้บริการ',
-    payment_method: 'วิธีชำระเงิน',
-    bank_provider: 'ธนาคารที่เลือก',
-    slot_count: 'จำนวนรอบ',
-    start_times: 'เวลาที่เลือก',
-  };
-  const label = typeof path === 'string' ? labels[path] : undefined;
-  return label ? `ข้อมูลไม่ถูกต้อง: ${label}` : 'ข้อมูลการจองไม่ครบถ้วน';
+function invalidFieldResponse(lang: Lang, path: PropertyKey | undefined, code?: string): NextResponse {
+  if (typeof path === 'string' && LABELLED_FIELDS.has(path)) {
+    return apiError(lang, 'invalid_field', 400, {
+      code: code ?? 'invalid_field',
+      params: { label: apiText(lang, `field_${path}`) },
+      extra: { field: path },
+    });
+  }
+  return apiError(lang, 'booking_incomplete', 400, code ? { code } : {});
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = bookSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: invalidFieldMessage(parsed.error.issues[0]?.path[0]) }, { status: 400 });
+    return invalidFieldResponse(lang, parsed.error.issues[0]?.path[0]);
   }
 
   const admin = createAdminClient();
   // Per LINE session plus a loose per-IP ceiling (carrier CGNAT shares IPs).
-  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests();
-  if (!(await hitRateLimit(admin, 'book', liffSubject(req, parsed.data.id_token)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests(lang);
+  if (!(await hitRateLimit(admin, 'book', liffSubject(req, parsed.data.id_token)))) return tooManyRequests(lang);
 
   const shop = await resolveShopCached(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   // Waiting room: refused before any customer / slot lookup.
   const releaseAt = (await cached(`release:${shop.id}`, { ttlSeconds: 15 }, () => getShopReleaseTimes(admin, shop.id)))[parsed.data.branch_id];
   if (releaseAt && !isReleased(releaseAt, Date.now())) {
-    return NextResponse.json({ error: notReleasedMessage(releaseAt), code: NOT_RELEASED_CODE, release_at: releaseAt }, { status: 400 });
+    return NextResponse.json({ error: notReleasedMessage(releaseAt, lang), code: NOT_RELEASED_CODE, release_at: releaseAt }, { status: 400 });
   }
 
   const idempotencyKey = parsed.data.idempotency_key ? `book:${shop.id}:${parsed.data.idempotency_key}` : null;
@@ -181,7 +196,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     const claim = await claimIdempotencyKey(idempotencyKey);
     if (claim.state === 'done') return NextResponse.json(claim.response);
     if (claim.state === 'pending') {
-      return NextResponse.json({ error: 'กำลังบันทึกการจองนี้อยู่ กรุณารอสักครู่', code: BUSY_CODE, retry_after: 3 }, { status: 409 });
+      return apiError(lang, 'book_in_progress', 409, { code: BUSY_CODE, extra: { retry_after: 3 } });
     }
   }
 
@@ -190,7 +205,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   const seat = await acquireSeat(`book:${shop.id}`, MAX_CONCURRENT_BOOKINGS_PER_SHOP);
   if (!seat) {
     if (idempotencyKey) await settleIdempotencyKey(idempotencyKey, null);
-    return busyResponse();
+    return busyResponse(lang);
   }
 
   let response: NextResponse;
@@ -211,15 +226,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   return response;
 }
 
+/**
+ * Text of a package / credit refusal: the `api.<code>` wording in the request
+ * language when the code is one the customer can act on, else the helper's own message.
+ * @param lang Request language.
+ * @param code Code returned by the package / credit helper.
+ * @param fallback The helper's Thai message.
+ */
+function codedText(lang: Lang, code: string, fallback: string): string {
+  return CUSTOMER_CODES.has(code) ? apiText(lang, code) : fallback;
+}
+
+/** Package / credit refusal codes that have a customer wording in the `api` dictionary. */
+const CUSTOMER_CODES = new Set(['package_not_covered', 'package_insufficient', 'package_unavailable', 'credit_insufficient', 'credit_unavailable']);
+
 /** Bookings of one shop allowed in flight at once (across instances when Redis is set). */
 const MAX_CONCURRENT_BOOKINGS_PER_SHOP = 20;
 const BUSY_CODE = 'busy';
 
-function busyResponse() {
-  return NextResponse.json(
-    { error: 'มีผู้จองพร้อมกันจำนวนมาก ระบบกำลังลองใหม่ให้อัตโนมัติ', code: BUSY_CODE, retry_after: 2 },
-    { status: 503, headers: { 'Retry-After': '2' } },
-  );
+/**
+ * 503 telling the client to retry by itself in a moment.
+ * @param lang Request language.
+ */
+function busyResponse(lang: Lang) {
+  return apiError(lang, 'busy', 503, { code: BUSY_CODE, extra: { retry_after: 2 }, headers: { 'Retry-After': '2' } });
 }
 
 type BookInput = z.infer<typeof bookSchema>;
@@ -231,13 +261,14 @@ async function createBooking(
   admin: ReturnType<typeof createAdminClient>,
   shop: ResolvedShop,
 ): Promise<NextResponse> {
+  const lang = langFromRequest(req);
 
   // A LINE identity ties the booking to a customer's history and receives
   // LINE pushes, so it must be proven. A booking without one is still allowed.
   let verifiedLineUserId: string | null = null;
   if (input.line_user_id || input.id_token) {
     const caller = await resolveLiffCaller(admin, shop.id, input.line_user_id, input.id_token);
-    if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+    if (!caller.ok) return apiCallerError(lang, caller);
     verifiedLineUserId = caller.lineUserId;
   }
   const payload = { ...input, line_user_id: verifiedLineUserId ?? undefined };
@@ -248,13 +279,13 @@ async function createBooking(
   // One queue per picked time; the earliest is the "main" queue that carries
   // the payment for all of them.
   const pickedTimes = normalizePickedTimes([payload.start_time, ...(payload.start_times ?? [])]);
-  if (pickedTimes.length === 0) return NextResponse.json({ error: invalidFieldMessage('start_time') }, { status: 400 });
+  if (pickedTimes.length === 0) return invalidFieldResponse(lang, 'start_time');
   if (pickedTimes.length > MAX_SLOTS_PER_ORDER) {
-    return NextResponse.json({ error: `เลือกได้สูงสุด ${MAX_SLOTS_PER_ORDER} ช่องต่อการจอง`, code: MULTI_PICK_INVALID_CODE }, { status: 400 });
+    return apiError(lang, 'max_slots', 400, { code: MULTI_PICK_INVALID_CODE, params: { max: MAX_SLOTS_PER_ORDER } });
   }
   const multiPick = pickedTimes.length > 1;
   if (pickedTimes.some((time) => isSlotPast({ date: payload.booking_date, time }, now))) {
-    return NextResponse.json({ error: SLOT_PAST_MESSAGE, code: SLOT_PAST_CODE }, { status: 400 });
+    return NextResponse.json({ error: slotPastMessage(lang), code: SLOT_PAST_CODE }, { status: 400 });
   }
 
   // The LIFF date picker stops at the branch's last bookable date, but a
@@ -263,16 +294,16 @@ async function createBooking(
   const minDate = resolveMinBookingDate(now.date, bookingWindow);
   const maxDate = resolveMaxBookingDate(now.date, bookingWindow);
   if (minDate && isBeforeBookingWindow(payload.booking_date, minDate)) {
-    return NextResponse.json({ error: bookingWindowStartMessage(minDate, maxDate), code: BOOKING_WINDOW_CODE }, { status: 400 });
+    return NextResponse.json({ error: bookingWindowStartMessage(minDate, maxDate, lang), code: BOOKING_WINDOW_CODE }, { status: 400 });
   }
   if (maxDate && isBeyondBookingWindow(payload.booking_date, maxDate)) {
-    return NextResponse.json({ error: bookingWindowMessage(maxDate), code: BOOKING_WINDOW_CODE }, { status: 400 });
+    return NextResponse.json({ error: bookingWindowMessage(maxDate, lang), code: BOOKING_WINDOW_CODE }, { status: 400 });
   }
 
   // The plan decides which bookings count: its payment cycle, or the calendar month.
   const quotaState = await getSubscriptionState(shop.id);
   const bounds = quotaBounds(payload.booking_date, quotaState.quotaAnchorDay);
-  if (!bounds) return NextResponse.json({ error: invalidFieldMessage('booking_date') }, { status: 400 });
+  if (!bounds) return invalidFieldResponse(lang, 'booking_date');
   // null for every shop unless a super_admin excluded pickup bookings from its
   // quota; cached so a booking rush does not add reads.
   const quotaExcludedServiceId = await cached(`quota-excluded:${shop.id}`, { ttlSeconds: 60 }, async () => ({ id: await getQuotaExcludedServiceId(shop.id) }))
@@ -291,7 +322,7 @@ async function createBooking(
   // A failed count must not read as "0 used" — that silently disables the quota.
   if (monthlyError) {
     console.error('[public/book] monthly quota count failed', monthlyError.message);
-    return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+    return apiError(lang, 'book_unavailable', 500);
   }
 
   // The quota belongs to the shop, not to the person booking. Never surface a
@@ -314,17 +345,14 @@ async function createBooking(
         inactive: quotaErr instanceof SubscriptionInactiveError,
         metadata: { shop_key: shopKey },
       });
-      return NextResponse.json(
-        { error: 'ขออภัย ขณะนี้ร้านยังไม่สามารถรับการจองเพิ่มได้ กรุณาติดต่อร้านโดยตรง' },
-        { status: 409 }
-      );
+      return apiError(lang, 'shop_cannot_accept', 409);
     }
     throw quotaErr;
   }
 
   // A package belongs to a LINE-verified customer; a phone number alone is not proof.
   if (payload.customer_package_id && !verifiedLineUserId) {
-    return NextResponse.json({ error: 'กรุณาเปิดผ่าน LINE เพื่อใช้แพ็กเกจ', code: 'package_unavailable' }, { status: 403 });
+    return apiError(lang, 'package_needs_line', 403, { code: 'package_unavailable' });
   }
 
   const [{ data: branch }, { data: service }] = await Promise.all([
@@ -332,18 +360,18 @@ async function createBooking(
     admin.from('services').select('id,service_name,duration_minutes,capacity_per_slot,price,requires_approval,booking_mode,min_duration_minutes,max_duration_minutes').eq('id', payload.service_id).eq('shop_id', shop.id).eq('is_deleted', false).maybeSingle(),
   ]);
   if (!branch || !service) {
-    return NextResponse.json({ error: 'Invalid branch or service for this shop' }, { status: 400 });
+    return apiError(lang, 'invalid_branch_or_service', 400);
   }
 
   const slotCount = payload.slot_count ?? 1;
   if ((slotCount > 1 || multiPick) && !(await isMultiSlotEnabled(admin, shop.id))) {
-    return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดให้จองหลายช่องเวลา', code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+    return apiError(lang, 'multi_slot_disabled', 400, { code: MULTI_SLOT_UNAVAILABLE_CODE });
   }
   if (slotCount > 1 && multiPick) {
-    return NextResponse.json({ error: invalidFieldMessage('slot_count'), code: MULTI_PICK_INVALID_CODE }, { status: 400 });
+    return invalidFieldResponse(lang, 'slot_count', MULTI_PICK_INVALID_CODE);
   }
   if (!isSlotCountAllowed(service, slotCount)) {
-    return NextResponse.json({ error: invalidFieldMessage('slot_count'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 });
+    return invalidFieldResponse(lang, 'slot_count', MULTI_SLOT_UNAVAILABLE_CODE);
   }
 
   // Shop switch: no "ไม่ระบุ" resource. Without it a customer could skip a
@@ -358,12 +386,12 @@ async function createBooking(
       .eq('is_deleted', false);
     if (resourcesError) {
       console.error('[book] resource choice lookup failed:', resourcesError.message);
-      return NextResponse.json({ error: 'ไม่สามารถจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+      return apiError(lang, 'book_failed', 500);
     }
     const eligible = eligibleResourcesFor(shopResources ?? [], payload.branch_id, payload.service_id);
     if (isResourceChoiceMissing({ required: true, resourceId: null, partySize: payload.party_size ?? null, eligibleCount: eligible.length })) {
       return NextResponse.json(
-        { error: resourceRequiredMessage(resourceTypeLabel(eligible[0]?.resource_type)), code: RESOURCE_REQUIRED_CODE },
+        { error: resourceRequiredMessage(resourceTypeLabel(eligible[0]?.resource_type), lang), code: RESOURCE_REQUIRED_CODE },
         { status: 400 },
       );
     }
@@ -450,7 +478,7 @@ async function createBooking(
     }
     if (customerError || !customer) {
       console.error('[public/book] customer upsert failed', customerError?.message);
-      return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 400 });
+      return apiError(lang, 'book_unavailable', 400);
     }
     customerId = customer.id;
   }
@@ -461,7 +489,7 @@ async function createBooking(
   if (await isOneBookingPerDay(admin, shop.id)) {
     // Several picks are several queues on the same day — never allowed here.
     if (multiPick) {
-      return NextResponse.json({ error: dailyLimitMessage(payload.booking_date), code: DAILY_LIMIT_CODE }, { status: 409 });
+      return NextResponse.json({ error: dailyLimitMessage(payload.booking_date, lang), code: DAILY_LIMIT_CODE }, { status: 409 });
     }
     const { count: sameDayCount, error: sameDayError } = await admin
       .from('bookings')
@@ -475,10 +503,10 @@ async function createBooking(
     // A failed count must not read as "0 today" — that silently disables the rule.
     if (sameDayError) {
       console.error('[public/book] daily limit count failed', sameDayError.message);
-      return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+      return apiError(lang, 'book_unavailable', 500);
     }
     if ((sameDayCount ?? 0) > 0) {
-      return NextResponse.json({ error: dailyLimitMessage(payload.booking_date), code: DAILY_LIMIT_CODE }, { status: 409 });
+      return NextResponse.json({ error: dailyLimitMessage(payload.booking_date, lang), code: DAILY_LIMIT_CODE }, { status: 409 });
     }
   }
 
@@ -508,7 +536,7 @@ async function createBooking(
     const endTime = bookingEndTime(startTime, unitMin, count)
       ?? (count === 1 ? `${String(endAt.getHours()).padStart(2, '0')}:${String(endAt.getMinutes()).padStart(2, '0')}:00` : null);
     if (!endTime) {
-      return { response: NextResponse.json({ error: invalidFieldMessage('slot_count'), code: MULTI_SLOT_UNAVAILABLE_CODE }, { status: 400 }) };
+      return { response: invalidFieldResponse(lang, 'slot_count', MULTI_SLOT_UNAVAILABLE_CODE) };
     }
 
     let resource: AssignedResource | null = null;
@@ -526,7 +554,7 @@ async function createBooking(
         if (!resourceServesService(selectedResource, payload.service_id)) {
           return {
             response: NextResponse.json(
-              { error: resourceServiceMismatchMessage(resourceTypeLabel(selectedResource.resource_type)) },
+              { error: resourceServiceMismatchMessage(resourceTypeLabel(selectedResource.resource_type), lang), code: 'resource_service_mismatch' },
               { status: 400 },
             ),
           };
@@ -540,8 +568,9 @@ async function createBooking(
           p_end: endAt.toISOString(),
         });
         if (isFree === false) {
-          const busy = resourceBusyMessage(selectedResource.resource_type);
-          return { response: NextResponse.json({ error: multiPick ? `${startTime.slice(0, 5)} — ${busy}` : busy }, { status: 409 }) };
+          // English has no resource-type labels yet, so it uses a neutral sentence.
+          const busy = lang === 'th' ? resourceBusyMessage(selectedResource.resource_type) : apiText(lang, 'resource_busy');
+          return { response: NextResponse.json({ error: multiPick ? `${startTime.slice(0, 5)} — ${busy}` : busy, code: 'resource_busy' }, { status: 409 }) };
         }
         resource = {
           resource_id: selectedResource.id as string,
@@ -582,7 +611,7 @@ async function createBooking(
     // booking: the resource guard compares time ranges, slot capacity does not.
     if (count > 1) {
       if (!resource) {
-        return { response: NextResponse.json({ error: MULTI_SLOT_NEEDS_RESOURCE_MESSAGE, code: MULTI_SLOT_NEEDS_RESOURCE_CODE }, { status: 400 }) };
+        return { response: NextResponse.json({ error: multiSlotNeedsResourceMessage(lang), code: MULTI_SLOT_NEEDS_RESOURCE_CODE }, { status: 400 }) };
       }
       const { data: grid, error: gridError } = await admin.rpc('get_slot_availability', {
         p_shop_id: shop!.id,
@@ -595,7 +624,7 @@ async function createBooking(
       });
       if (gridError) {
         console.error('[public/book] multi-slot grid failed', gridError.message);
-        return { response: NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 }) };
+        return { response: apiError(lang, 'book_unavailable', 500) };
       }
       const gridSlots: GridSlot[] = ((grid ?? []) as Array<{ slot_time: string; remaining_capacity: number }>).map((g) => ({
         ...g,
@@ -604,7 +633,7 @@ async function createBooking(
       if (!consecutiveSlotsOpen(gridSlots, startTime, unitMin, count)) {
         return {
           response: NextResponse.json(
-            { error: multiSlotUnavailableMessage(startTime, endTime), code: MULTI_SLOT_UNAVAILABLE_CODE },
+            { error: multiSlotUnavailableMessage(startTime, endTime, lang), code: MULTI_SLOT_UNAVAILABLE_CODE },
             { status: 409 },
           ),
         };
@@ -632,10 +661,10 @@ async function createBooking(
         ]);
       } catch (countErr) {
         console.error('[public/book]', countErr instanceof Error ? countErr.message : countErr);
-        return { response: NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 }) };
+        return { response: apiError(lang, 'book_unavailable', 500) };
       }
       if (isSlotFull(bookedCount, capacity)) {
-        return { response: NextResponse.json({ error: slotFullMessage(startTime), code: SLOT_FULL_CODE }, { status: 409 }) };
+        return { response: NextResponse.json({ error: slotFullMessage(startTime, lang), code: SLOT_FULL_CODE }, { status: 409 }) };
       }
     }
 
@@ -650,12 +679,12 @@ async function createBooking(
       const bookingWeekday = weekdayOf(payload.booking_date);
       const rounds = pickedTimes.flatMap((time) => roundStarts(time, unitMin, multiPick ? 1 : slotCount));
       if (rounds.some((time) => !isSlotOffered(ruleWindows, payload.branch_id, bookingWeekday, time))) {
-        return NextResponse.json({ error: SLOT_NOT_OFFERED_MESSAGE, code: SLOT_NOT_OFFERED_CODE }, { status: 400 });
+        return NextResponse.json({ error: slotNotOfferedMessage(lang), code: SLOT_NOT_OFFERED_CODE }, { status: 400 });
       }
     }
   } catch (rulesErr) {
     console.error('[public/book] rules-only check failed', rulesErr instanceof Error ? rulesErr.message : rulesErr);
-    return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 500 });
+    return apiError(lang, 'book_unavailable', 500);
   }
 
   // Check every picked time before writing anything, so a full later slot
@@ -670,7 +699,7 @@ async function createBooking(
   // service picked at 09:00 and 09:30) — the checks above cannot see each other.
   if (multiPick && plans.some((p) => p.resource) && picksOverlap(pickedTimes, unitMin)) {
     return NextResponse.json(
-      { error: `ช่วงเวลาที่เลือกซ้อนกัน (บริการนี้ใช้เวลา ${unitMin} นาที) กรุณาเลือกเวลาที่ห่างกันอย่างน้อย ${unitMin} นาที`, code: MULTI_PICK_INVALID_CODE },
+      { error: apiText(lang, 'picks_overlap', { minutes: unitMin }), code: MULTI_PICK_INVALID_CODE },
       { status: 400 },
     );
   }
@@ -700,7 +729,7 @@ async function createBooking(
   // minutes are deducted atomically right after the queues are inserted.
   let packagePlan: PackagePlan | null = null;
   if (payload.customer_package_id) {
-    if (!customerId) return NextResponse.json({ error: 'ไม่พบข้อมูลสมาชิก', code: 'package_unavailable' }, { status: 409 });
+    if (!customerId) return apiError(lang, 'member_not_found', 409, { code: 'package_unavailable' });
     const planned = await planPackageCharge(admin, {
       shopId: shop.id,
       customerId,
@@ -713,7 +742,7 @@ async function createBooking(
         unitMinutes: unitMin,
       })),
     });
-    if (!planned.ok) return NextResponse.json({ error: planned.message, code: planned.code }, { status: planned.status });
+    if (!planned.ok) return NextResponse.json({ error: codedText(lang, planned.code, planned.message), code: planned.code }, { status: planned.status });
     packagePlan = planned;
   }
 
@@ -767,13 +796,13 @@ async function createBooking(
       }
       // The trigger caught a concurrent booking the count above missed.
       if (error && isDailyLimitDbError(error.message)) {
-        return NextResponse.json({ error: dailyLimitMessage(payload.booking_date), code: DAILY_LIMIT_CODE }, { status: 409 });
+        return NextResponse.json({ error: dailyLimitMessage(payload.booking_date, lang), code: DAILY_LIMIT_CODE }, { status: 409 });
       }
       if (error && isSlotFullDbError(error.message)) {
-        return NextResponse.json({ error: slotFullMessage(plan.startTime), code: SLOT_FULL_CODE }, { status: 409 });
+        return NextResponse.json({ error: slotFullMessage(plan.startTime, lang), code: SLOT_FULL_CODE }, { status: 409 });
       }
       console.error('[public/book] insert failed', error?.message);
-      return NextResponse.json({ error: 'ขออภัย ระบบไม่สามารถรับการจองได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง' }, { status: 400 });
+      return apiError(lang, 'book_unavailable', 400);
     }
     created.push({ id: row.id as string, queue_number: String(row.queue_number), plan });
   }
@@ -794,7 +823,7 @@ async function createBooking(
         .update({ status: 'cancelled', is_deleted: true })
         .in('id', created.map((c) => c.id))
         .eq('shop_id', shop.id);
-      return NextResponse.json({ error: redeemed.message, code: redeemed.code }, { status: redeemed.status });
+      return NextResponse.json({ error: codedText(lang, redeemed.code, redeemed.message), code: redeemed.code }, { status: redeemed.status });
     }
     packageRemaining = redeemed.remaining;
   }
@@ -813,7 +842,7 @@ async function createBooking(
         .update({ status: 'cancelled', is_deleted: true })
         .in('id', created.map((c) => c.id))
         .eq('shop_id', shop.id);
-      return NextResponse.json({ error: redeemed.message, code: redeemed.code }, { status: redeemed.status });
+      return NextResponse.json({ error: codedText(lang, redeemed.code, redeemed.message), code: redeemed.code }, { status: redeemed.status });
     }
     creditBalance = redeemed.balance;
   }
@@ -876,7 +905,7 @@ async function createBooking(
     // Every slot of every queue, priced by `quoteOrder`; a multi-pick order
     // pays for all its queues through the main one.
     const paymentPrice = amountDue;
-    const dateLabel = formatThaiDateLabel(payload.booking_date);
+    const dateLabel = cardDateLabel(payload.booking_date, lang);
     const payment = await resolvePaymentForBooking({
       bookingId: booking.id,
       shopId: shop.id,
@@ -892,6 +921,7 @@ async function createBooking(
       requestedMethod: payload.payment_method ?? null,
       requestedBankProvider: payload.bank_provider ?? null,
       platformType: detectOmisePlatform(req.headers.get('user-agent')),
+      lang,
     });
 
     if (payment) {
@@ -1016,7 +1046,7 @@ async function createBooking(
 
     const token = shopLine?.line_channel_access_token || process.env.LINE_CHANNEL_ACCESS_TOKEN || '';
     if (token) {
-      const dateLabel = formatThaiDateLabel(payload.booking_date);
+      const dateLabel = cardDateLabel(payload.booking_date, lang);
       const branchName = branch?.branch_name ?? '-';
       const serviceName = service?.service_name ?? '-';
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/+$/, '');
@@ -1032,13 +1062,14 @@ async function createBooking(
           date: dateLabel,
           time: multiPick ? c.plan.startTime.slice(0, 5) : bookingTimeLabel(payload.start_time, endTime, slotCount),
           assignedTo: c.plan.resource?.resource_name ?? null,
-          assignedLabel: c.plan.resource ? resourceTypeLabel(c.plan.resource.resource_type) : null,
+          assignedLabel: c.plan.resource ? resourceTypeLabel(c.plan.resource.resource_type, lang) : null,
           liffUrl,
           pendingApproval,
           awaitingPayment,
           bookingId: c.id,
+          lang,
           cancelNotice: cancelNoticeKind
-            ? cancelPolicyNotice({ policy: cancelPolicy, bookingDate: payload.booking_date, startTime: c.plan.startTime, nowMs: Date.now(), kind: cancelNoticeKind })
+            ? cancelPolicyNotice({ policy: cancelPolicy, bookingDate: payload.booking_date, startTime: c.plan.startTime, nowMs: Date.now(), kind: cancelNoticeKind, lang })
             : null,
         }),
       );
@@ -1105,6 +1136,7 @@ async function createBooking(
               nowMs: Date.now(),
               kind: cancelNoticeKind,
               multi: created.length > 1,
+              lang,
             }),
           }
         : null,

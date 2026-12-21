@@ -332,17 +332,18 @@ export function requoteStoredOrder(queues: readonly StoredQueue[]): { amounts: n
 }
 
 /**
- * Thai one-line summary of an order for the LIFF / Flex, e.g.
+ * One-line summary of an order for the LIFF / Flex, e.g.
  * "08:00 500 · 09:00 450 (ต่อเนื่อง −50)". Empty when nothing was ruled.
  *
  * @param quote - Result of `quoteOrder`.
+ * @param consecutiveWord - Word for the consecutive discount (Thai when omitted, as before).
  */
-export function quoteSummaryLabel(quote: OrderQuote): string {
+export function quoteSummaryLabel(quote: OrderQuote, consecutiveWord = 'ต่อเนื่อง'): string {
   if (!quote.ruled) return '';
   return quote.lines
     .flatMap((l) => l.slots)
     .sort((a, b) => (a.time < b.time ? -1 : 1))
-    .map((s) => `${s.time} ${s.price.toLocaleString('th-TH')}${s.discount > 0 ? ` (ต่อเนื่อง −${s.discount.toLocaleString('th-TH')})` : ''}`)
+    .map((s) => `${s.time} ${s.price.toLocaleString('th-TH')}${s.discount > 0 ? ` (${consecutiveWord} −${s.discount.toLocaleString('th-TH')})` : ''}`)
     .join(' · ');
 }
 

@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveShopByKeyOrId } from '@/lib/line/shop-resolver';
@@ -19,24 +21,25 @@ import { clientIp, hitRateLimit, liffSubject, tooManyRequests } from '@/lib/secu
  * Off unless the shop turned "ชำระค่าอาหารในระบบ" on (default off).
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = fnbPayCreateSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, parsed.data.id_token)))) return tooManyRequests();
-  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, parsed.data.id_token)))) return tooManyRequests(lang);
+  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const access = await getFnbAccessWithOptions(admin, shop.id);
   if (!access.enabled || !access.options.payEnabled) {
-    return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดชำระค่าอาหารผ่าน LINE กรุณาชำระที่ร้าน' }, { status: 403 });
+    return apiError(lang, 'fnb_pay_disabled', 403);
   }
 
   const caller = await resolveLiffCaller(admin, shop.id, parsed.data.line_user_id, parsed.data.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const { data: lineUser } = await admin
     .from('line_users')
@@ -45,7 +48,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .eq('line_user_id', caller.lineUserId)
     .eq('is_deleted', false)
     .maybeSingle();
-  if (!lineUser) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+  if (!lineUser) return apiError(lang, 'booking_not_found', 404);
 
   // Ownership first: only the booking's own LINE user may open its payment.
   const { data: booking } = await admin
@@ -56,14 +59,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .eq('line_user_id', lineUser.id)
     .eq('is_deleted', false)
     .maybeSingle();
-  if (!booking) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+  if (!booking) return apiError(lang, 'booking_not_found', 404);
 
   if (!isFnbPaymentLinkReady()) {
     console.error('[fnb_pay] PAYMENT_LINK_SECRET is not set — food payment QR cannot be signed');
-    return NextResponse.json({ error: 'ระบบชำระเงินยังไม่พร้อม กรุณาชำระที่ร้าน' }, { status: 503 });
+    return apiError(lang, 'payment_not_ready', 503);
   }
   const config = await getShopPaymentConfig(admin, shop.id);
-  if (!config.promptpayId) return NextResponse.json({ error: 'ร้านยังไม่ได้ตั้งค่าพร้อมเพย์ กรุณาชำระที่ร้าน' }, { status: 409 });
+  if (!config.promptpayId) return apiError(lang, 'promptpay_missing', 409);
 
   const result = await openFnbPayment(admin, {
     shopId: shop.id,
@@ -73,9 +76,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     lineUserPk: String(lineUser.id),
   });
   if (!result.ok) {
-    if (result.reason === 'nothing_due') return NextResponse.json({ error: 'ไม่มียอดค่าอาหารค้างชำระ' }, { status: 409 });
-    if (result.reason === 'not_ready') return NextResponse.json({ error: 'ร้านนี้ยังไม่พร้อมรับชำระค่าอาหารผ่าน LINE กรุณาชำระที่ร้าน' }, { status: 503 });
-    return NextResponse.json({ error: 'เริ่มการชำระเงินไม่สำเร็จ กรุณาลองใหม่' }, { status: 500 });
+    if (result.reason === 'nothing_due') return apiError(lang, 'fnb_nothing_due', 409);
+    if (result.reason === 'not_ready') return apiError(lang, 'fnb_pay_not_ready', 503);
+    return apiError(lang, 'fnb_pay_failed', 500);
   }
 
   return NextResponse.json({

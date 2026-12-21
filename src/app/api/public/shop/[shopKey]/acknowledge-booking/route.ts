@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -19,19 +21,20 @@ const schema = z.object({
  * `acknowledgeBookingChange` (booking must belong to this LINE user).
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
   const payload = parsed.data;
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const result = await acknowledgeBookingChange(admin, {
     shopId: shop.id,
@@ -39,6 +42,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     externalLineUserId: caller.lineUserId,
     bookingId: payload.booking_id,
   });
-  if (!result.ok) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+  if (!result.ok) return apiError(lang, 'booking_not_found', 404);
   return NextResponse.json({ data: { ok: true, already: result.already } });
 }

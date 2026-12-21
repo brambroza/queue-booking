@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -26,22 +28,23 @@ const MAX_OPEN_PURCHASES = 2;
  * hours. Re-tapping the same package reuses the open purchase.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, parsed.data.id_token)))) return tooManyRequests();
-  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, parsed.data.id_token)))) return tooManyRequests(lang);
+  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests(lang);
 
   const caller = await resolveLiffPackageCaller(admin, shopKey, parsed.data.line_user_id, parsed.data.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
   const { shop, customerId } = caller;
-  if (!customerId) return NextResponse.json({ error: 'กรุณาลงทะเบียนสมาชิกหรือจองคิวครั้งแรกก่อนซื้อแพ็กเกจ', code: 'needs_member' }, { status: 409 });
+  if (!customerId) return apiError(lang, 'needs_member', 409, { code: 'needs_member' });
 
   const sub = await getSubscriptionState(shop.id).catch(() => null);
   if (!sub?.active || !planAllowsPackages(sub.planCode)) {
-    return NextResponse.json({ error: 'ร้านนี้ยังไม่เปิดขายแพ็กเกจ' }, { status: 409 });
+    return apiError(lang, 'packages_not_sold', 409);
   }
 
   const [{ data: template }, config] = await Promise.all([
@@ -56,8 +59,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       .maybeSingle(),
     getShopPaymentConfig(admin, shop.id),
   ]);
-  if (!template) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ หรือร้านปิดขายแล้ว' }, { status: 404 });
-  if (!config.promptpayId) return NextResponse.json({ error: 'ร้านยังไม่ได้ตั้งค่าพร้อมเพย์ กรุณาซื้อที่ร้าน' }, { status: 409 });
+  if (!template) return apiError(lang, 'package_template_not_found', 404);
+  if (!config.promptpayId) return apiError(lang, 'promptpay_missing_buy', 409);
 
   const { data: open } = await admin
     .from('customer_packages')
@@ -71,7 +74,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   if (!row) {
     if (openRows.length >= MAX_OPEN_PURCHASES) {
-      return NextResponse.json({ error: 'มีแพ็กเกจที่ยังไม่ได้ชำระอยู่ กรุณาชำระหรือรอร้านตรวจสอบก่อน' }, { status: 409 });
+      return apiError(lang, 'package_open_purchase', 409);
     }
     const { data: created, error } = await admin
       .from('customer_packages')
@@ -96,7 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
       .single();
     if (error || !created) {
       console.error('[packages/buy] insert failed:', error?.message);
-      return NextResponse.json({ error: 'ไม่สามารถเริ่มซื้อแพ็กเกจได้ กรุณาลองใหม่' }, { status: 500 });
+      return apiError(lang, 'package_buy_failed', 500);
     }
     row = created as CustomerPackageRow;
   }

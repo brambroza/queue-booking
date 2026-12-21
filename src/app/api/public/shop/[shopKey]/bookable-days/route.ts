@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -17,22 +19,23 @@ const querySchema = z.object({ branch_id: z.string().uuid() });
  * and the holidays in range. `/slots` and `/book` still enforce every rule.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = querySchema.safeParse({ branch_id: new URL(req.url).searchParams.get('branch_id') });
-  if (!parsed.success) return NextResponse.json({ error: 'Missing params' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'missing_params', 400);
   const branchId = parsed.data.branch_id;
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffRead', clientIp(req)))) return tooManyRequests(lang);
   const shop = await resolveShopCached(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   try {
     const data = await cached(`bookable-days:${shop.id}:${branchId}`, { ttlSeconds: 60 }, () => loadBookableDays(admin, shop.id, branchId));
     return NextResponse.json({ data }, { headers: PUBLIC_CACHE_HEADERS.bookableDays });
   } catch (error) {
     console.error('[bookable-days] lookup failed', error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: 'โหลดวันที่เปิดจองไม่สำเร็จ กรุณาลองใหม่' }, { status: 500 });
+    return apiError(lang, 'bookable_days_load_failed', 500);
   }
 }
 

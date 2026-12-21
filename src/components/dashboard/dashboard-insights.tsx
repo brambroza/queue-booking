@@ -13,7 +13,7 @@ type Rendered = { icon: string; tone: 'error' | 'info' | 'primary' | 'warning'; 
  * `dashboard.insight_*` keys with `{{placeholders}}` filled from the insight.
  */
 export function DashboardInsights({ insights, today, onShowTimeline }: { insights: Insight[]; today: string; onShowTimeline: () => void }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
   const theme = useTheme();
 
   const render = (i: Insight): Rendered => {
@@ -32,7 +32,7 @@ export function DashboardInsights({ insights, today, onShowTimeline }: { insight
           action: { label: t('view_timeline', 'ดูช่วงเวลา'), onClick: onShowTimeline },
         };
       case 'low': {
-        const dayLabel = i.date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.date);
+        const dayLabel = i.date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.date, lang);
         const hasRun = i.free_from_hour !== null && i.free_to_hour !== null;
         return {
           icon: '🧊',
@@ -55,8 +55,8 @@ export function DashboardInsights({ insights, today, onShowTimeline }: { insight
         };
       }
       case 'movable': {
-        const dayLabel = i.date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.date);
-        const targetLabel = i.target_date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.target_date);
+        const dayLabel = i.date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.date, lang);
+        const targetLabel = i.target_date === today ? t('range_today', 'วันนี้') : shortThaiDate(i.target_date, lang);
         const hasTarget = i.target_from_hour !== null && i.target_to_hour !== null;
         return {
           icon: '🔁',

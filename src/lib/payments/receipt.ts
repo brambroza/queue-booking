@@ -2,12 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushMessage } from '@/lib/line/client';
 import { paymentReceiptFlex } from '@/lib/line/messages-payment';
 import { formatThaiDateLabel } from '@/lib/utils/date-format';
+import { formatDate } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
+import { counterPaymentLabel, type CounterPaymentMethod } from '@/lib/payments/counter-payment';
 
 /**
  * Push the LINE receipt for a booking that has just been marked paid.
  *
  * Non-critical by design: the payment is already recorded when this runs, so
  * every failure is swallowed. Returns true when a message was actually sent.
+ *
+ * The receipt is written in the customer's stored language
+ * (`line_users.language`, Thai when none) unless `opts.lang` is given.
  */
 export async function pushPaymentReceipt(
   admin: SupabaseClient,
@@ -18,6 +25,10 @@ export async function pushPaymentReceipt(
     paidAt: string;
     /** Printed as "รับชำระโดย: …" for payments staff recorded at the counter. */
     paidBy?: string | null;
+    /** Counter method of the payment: its label is printed in the receipt's language. Wins over `paidBy`. */
+    paidByMethod?: CounterPaymentMethod | null;
+    /** Language of the receipt; resolved from the customer's row when omitted. */
+    lang?: Lang;
     /** Messages sent in the same push, before the receipt (one push = one unit of LINE quota). */
     leadMessages?: object[];
   },
@@ -49,6 +60,7 @@ export async function pushPaymentReceipt(
     const externalLineId = lineUser?.line_user_id as string | null | undefined;
     if (!externalLineId) return false;
 
+    const lang = opts.lang ?? (await getLineUserLanguage(admin, { shopId: opts.shopId, lineUserId: externalLineId }));
     const branches = booking.branches as unknown as { branch_name: string } | null;
     const services = booking.services as unknown as { service_name: string } | null;
     await pushMessage(lineToken, externalLineId, [
@@ -58,12 +70,13 @@ export async function pushPaymentReceipt(
         queueNumber: booking.queue_number as string,
         service: services?.service_name ?? '-',
         branch: branches?.branch_name ?? '-',
-        date: formatThaiDateLabel(booking.booking_date as string),
+        date: lang === 'th' ? formatThaiDateLabel(booking.booking_date as string) : formatDate(booking.booking_date as string, lang),
         time: String(booking.start_time ?? '').slice(0, 5),
         amountTHB: Number(booking.payment_amount ?? 0),
         receiptRef: opts.receiptRef,
         paidAt: opts.paidAt,
-        paidBy: opts.paidBy ?? null,
+        paidBy: opts.paidByMethod ? counterPaymentLabel(opts.paidByMethod, lang) : (opts.paidBy ?? null),
+        lang,
       }),
     ]);
     return true;

@@ -1,3 +1,5 @@
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
 import { FNB_ORDERABLE_BOOKING_STATUSES } from './schemas';
 
 /** The fields of a customer's queue that decide whether food can be ordered on it. */
@@ -51,15 +53,20 @@ export function resolveOrderEntry<B extends OrderableBooking>(
   return { kind: 'none' };
 }
 
-/** Customer-facing text for an entry that cannot open the sheet. */
-export function orderEntryMessage(result: OrderEntryResult): string | null {
+/**
+ * Customer-facing text for an entry that cannot open the sheet.
+ * @param result Outcome of `resolveOrderEntry`.
+ * @param lang Display language (default Thai).
+ * @returns The text, or null when the sheet opens.
+ */
+export function orderEntryMessage(result: OrderEntryResult, lang: Lang = 'th'): string | null {
   switch (result.kind) {
     case 'choose':
-      return 'คุณมีหลายคิวที่ร้าน เลือกคิวที่ต้องการสั่งอาหาร';
+      return serverT(lang, 'liffFnb.entry_choose');
     case 'none':
-      return 'สั่งอาหารได้หลังเช็คอินที่ร้านในวันที่จอง — กด "ฉันมาถึงแล้ว" ก่อน';
+      return serverT(lang, 'liffFnb.entry_none');
     case 'disabled':
-      return 'ร้านนี้ยังไม่เปิดสั่งอาหารผ่าน LINE';
+      return serverT(lang, 'liffFnb.entry_disabled');
     default:
       return null;
   }

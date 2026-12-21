@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
@@ -108,7 +109,13 @@ type SyncEvent =
   | { type: 'queue'; action: 'call_next' | 'recall' | 'near' | 'advance' | 'add' }
   | { type: 'template'; template: DemoTemplate };
 
+/**
+ * LINE + LIFF sandbox on the portal demo pages. The frame around it follows the
+ * portal language; the simulated LINE chat, LIFF screens and sample data stay
+ * Thai, as a Thai shop's customers would see them.
+ */
 export function DemoLineExperiencePanel() {
+  const { t } = useTranslation('portalAdmin');
   const sourceId = useRef(id());
   const channelRef = useRef<BroadcastChannel | null>(null);
   const motionRootRef = useRef<HTMLDivElement | null>(null);
@@ -146,12 +153,12 @@ export function DemoLineExperiencePanel() {
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const nextStep = currentStepIndex >= 0 ? STEP_ORDER[currentStepIndex + 1] : undefined;
   const walktourSteps: Array<{ step: DemoStepKey; title: string; description: string }> = [
-    { step: 'chat', title: 'STEP 1: LINE Chat', description: 'เริ่มจากแชทลูกค้าใน LINE และกดเมนูจองคิวจาก Rich Menu' },
-    { step: 'booking', title: 'STEP 2: LIFF Booking', description: 'เลือกบริการ วัน เวลา และยืนยันการจองผ่าน LIFF' },
-    { step: 'payment', title: 'STEP 3: ชำระเงิน', description: 'ทดลองรับชำระเงิน 2 แบบ — สแกน QR PromptPay ที่ยืนยันอัตโนมัติ และโอนเงินแล้วส่งสลิปให้ร้านอนุมัติเอง' },
-    { step: 'notify', title: 'STEP 4: Queue Notification', description: 'ฝั่งร้านทดลองส่งแจ้งเตือน เรียกคิว และอัปเดตสถานะคิว' },
-    { step: 'board', title: 'STEP 5: Queue Board', description: 'ดูภาพรวมคิวสำหรับพนักงาน พร้อมมุมมองลูกค้าแบบมือถือ' },
-    { step: 'signage', title: 'STEP 6: Signage View', description: 'แสดงจอเรียกคิวหน้าร้านสำหรับลูกค้าที่รอคิว' },
+    { step: 'chat', title: 'STEP 1: LINE Chat', description: t('sim.w_chat') },
+    { step: 'booking', title: 'STEP 2: LIFF Booking', description: t('sim.w_booking') },
+    { step: 'payment', title: t('sim.w_payment_title'), description: t('sim.w_payment') },
+    { step: 'notify', title: 'STEP 4: Queue Notification', description: t('sim.w_notify') },
+    { step: 'board', title: 'STEP 5: Queue Board', description: t('sim.w_board') },
+    { step: 'signage', title: 'STEP 6: Signage View', description: t('sim.w_signage') },
   ];
   const activeWalktourStep = walktourSteps[walktourIndex];
 
@@ -700,7 +707,7 @@ export function DemoLineExperiencePanel() {
           <Stack direction={{ xs: 'column', md: 'column' }} justifyContent="space-between" spacing={1.4}>
             <Box>
               <Typography variant="h5" fontWeight={900}>LINE Rich Menu + LIFF Sandbox</Typography>
-              <Typography color="text.secondary">จำลองแชท LINE, เมนู Rich Menu, จองคิว LIFF, แจ้งเตือนคิว และ Signage แบบ real flow</Typography>
+              <Typography color="text.secondary">{t('sim.intro')}</Typography>
             </Box>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <TextField
@@ -718,7 +725,7 @@ export function DemoLineExperiencePanel() {
               </TextField>
               <Button onClick={() => handleEvent({ type: 'reset' })} variant="outlined" startIcon={<RefreshRoundedIcon />}>Reset Demo</Button>
               <Button onClick={() => handleEvent({ type: 'menu', key: 'booking' })} variant="contained" startIcon={<PlayArrowRoundedIcon />} sx={{ bgcolor: '#12a862', '&:hover': { bgcolor: '#5ead77' } }}>
-                เริ่ม Flow จองคิว
+                {t('sim.start_flow')}
               </Button>
             </Stack>
           </Stack>
@@ -728,7 +735,7 @@ export function DemoLineExperiencePanel() {
       <Card data-demo-intro sx={{ borderRadius: 1, border: '1px solid', borderColor: 'divider', boxShadow: 'none', bgcolor: '#fafcfa' }}>
         <CardContent sx={{ py: 1.2 }}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ xs: 'center', md: 'center' }}>
-            <Typography variant="caption" color="text.secondary">ลำดับการทดลอง:</Typography>
+            <Typography variant="caption" color="text.secondary">{t('sim.order')}</Typography>
             <Stack direction="row" spacing={0.8} flexWrap="wrap">
               {STEP_ORDER.map((stepKey, index) => {
                 const unlocked = unlockedSteps[stepKey];
@@ -757,7 +764,7 @@ export function DemoLineExperiencePanel() {
               })}
             </Stack>
             <Typography variant="caption" color="text.secondary">
-              เริ่มจาก STEP 1 แล้วระบบจะปลดล็อกขั้นถัดไปให้อัตโนมัติ
+              {t('sim.unlock_hint')}
             </Typography>
             <Button
               size="small"
@@ -808,7 +815,7 @@ export function DemoLineExperiencePanel() {
               >
                 <CardContent sx={{ p: 0 }}>
                   <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: '#fafcfa' }}>
-                    <Typography variant="caption" color="text.secondary">STEP 1: LINE Chat Simulator (จอมือถือสำหรับลูกค้าจองคิว)</Typography>
+                    <Typography variant="caption" color="text.secondary">{t('sim.s1')}</Typography>
                   </Box>
                   <LineChatSimulator messages={messages} typing={typing} onQuickReply={(k) => handleEvent({ type: 'quick', key: k })} memberProfile={memberProfile} shopName={templateConfig.shopName} />
                   <RichMenuSimulator active={activeMenu} onSelect={(key) => handleEvent({ type: 'menu', key })} labels={templateConfig.menuLabels} />
@@ -831,11 +838,11 @@ export function DemoLineExperiencePanel() {
                   }}
                 >
                   <CardContent>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>STEP 2: LIFF Booking (สำหรับลูกค้า)</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s2')}</Typography>
                     <Typography fontWeight={800} sx={{ mb: 1 }}>LIFF Booking Simulator</Typography>
                     {showLiff ? <LiffBookingSimulator onBooked={(booking) => handleEvent({ type: 'booked', booking })} /> : (
                       <Box sx={{ border: '1px dashed #c6d5e2', borderRadius: 1, p: 2.2, textAlign: 'center', color: '#586677' }}>
-                        จองคิวสำเร็จแล้ว กดเมนู &quot;เช็กคิว&quot; หรือ &quot;เปิด LIFF&quot; เพื่อทดลองต่อ
+                        {t('sim.booked_hint')}
                       </Box>
                     )}
                   </CardContent>
@@ -845,7 +852,7 @@ export function DemoLineExperiencePanel() {
                   <CardContent>
                     <Typography variant="caption" color="text.secondary">STEP 2: LIFF Booking</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.6 }}>
-                      ไปที่ STEP 1 แล้วกดเมนู &quot;จองคิว&quot; ก่อน เพื่อปลดล็อกขั้นตอนนี้
+                      {t('sim.locked_hint')}
                     </Typography>
                   </CardContent>
                 </Card>
@@ -863,7 +870,7 @@ export function DemoLineExperiencePanel() {
                   }}
                 >
                   <CardContent>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>STEP 3: ชำระเงิน (2 แบบ)</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s3')}</Typography>
                     <Typography fontWeight={800} sx={{ mb: 1 }}>Payment Simulator</Typography>
                     <DemoPaymentSimulator
                       booking={lastBooking}
@@ -887,16 +894,16 @@ export function DemoLineExperiencePanel() {
                   }}
                 >
                   <CardContent>
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>STEP 4: Queue Notification (สำหรับร้านค้า)</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s4')}</Typography>
                     <Typography fontWeight={800} sx={{ mb: 1 }}>Queue Notification Simulator</Typography>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexWrap="wrap">
-                      <Button variant="outlined" startIcon={<QueueRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'call_next' })}>เรียกคิวถัดไป</Button>
-                      <Button variant="outlined" startIcon={<ReplayRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'recall' })}>เรียกซ้ำ</Button>
-                      <Button variant="outlined" startIcon={<NotificationsActiveRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'near' })}>ใกล้ถึงคิว</Button>
-                      <Button variant="outlined" startIcon={<AutorenewRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'advance' })}>เปลี่ยนสถานะ</Button>
-                      <Button variant="outlined" startIcon={<AddCircleOutlineRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'add' })}>สร้าง booking demo</Button>
-                      <Button variant="outlined" startIcon={<CampaignRoundedIcon />} onClick={() => handleEvent({ type: 'menu', key: 'promo' })}>ส่งโปรโมชัน</Button>
-                      <Button variant="outlined" startIcon={<PhoneInTalkRoundedIcon />} onClick={() => handleEvent({ type: 'menu', key: 'contact' })}>จำลองตอบจากทีมงาน</Button>
+                      <Button variant="outlined" startIcon={<QueueRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'call_next' })}>{t('demo.act_call_next')}</Button>
+                      <Button variant="outlined" startIcon={<ReplayRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'recall' })}>{t('sim.recall')}</Button>
+                      <Button variant="outlined" startIcon={<NotificationsActiveRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'near' })}>{t('sim.near')}</Button>
+                      <Button variant="outlined" startIcon={<AutorenewRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'advance' })}>{t('sim.advance')}</Button>
+                      <Button variant="outlined" startIcon={<AddCircleOutlineRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'add' })}>{t('demo.act_create_booking')}</Button>
+                      <Button variant="outlined" startIcon={<CampaignRoundedIcon />} onClick={() => handleEvent({ type: 'menu', key: 'promo' })}>{t('sim.send_promo')}</Button>
+                      <Button variant="outlined" startIcon={<PhoneInTalkRoundedIcon />} onClick={() => handleEvent({ type: 'menu', key: 'contact' })}>{t('sim.staff_reply')}</Button>
                     </Stack>
                   </CardContent>
                 </Card>
@@ -912,7 +919,7 @@ export function DemoLineExperiencePanel() {
             <Card data-demo-panel ref={step5FullscreenRef} sx={{ borderRadius: 1, border: '2px solid #12a862', position: 'relative', overflow: 'visible' }}>
               <CardContent>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.6 }}>
-                  <Typography variant="caption" color="text.secondary">STEP 5: Queue Board (สำหรับร้าน)</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('sim.s5')}</Typography>
                   <Button
                     size="small"
                     variant="outlined"
@@ -973,7 +980,7 @@ export function DemoLineExperiencePanel() {
             <Card data-demo-panel ref={step6FullscreenRef} sx={{ borderRadius: 1, border: '2px solid #12a862' }}>
               <CardContent>
                 <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.6 }}>
-                  <Typography variant="caption" color="text.secondary">STEP 6: Signage View (แสดงจอในร้าน)</Typography>
+                  <Typography variant="caption" color="text.secondary">{t('sim.s6')}</Typography>
                   <Button
                     size="small"
                     variant="outlined"
@@ -1000,14 +1007,14 @@ export function DemoLineExperiencePanel() {
             {activeWalktourStep?.description}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1.2, display: 'block' }}>
-            ขั้นตอน {walktourIndex + 1} / {walktourSteps.length}
+            {t('sim.step_of', undefined, { n: walktourIndex + 1, total: walktourSteps.length })}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 2, pb: 1.6 }}>
-          <Button onClick={() => setWalktourOpen(false)}>ปิด</Button>
-          <Button onClick={() => moveWalktour('prev')} disabled={walktourIndex === 0}>ก่อนหน้า</Button>
+          <Button onClick={() => setWalktourOpen(false)}>{t('upgrade.close')}</Button>
+          <Button onClick={() => moveWalktour('prev')} disabled={walktourIndex === 0}>{t('sim.prev')}</Button>
           <Button variant="contained" onClick={() => moveWalktour('next')} sx={{ bgcolor: '#12a862', '&:hover': { bgcolor: '#5ead77' } }}>
-            {walktourIndex >= walktourSteps.length - 1 ? 'เสร็จสิ้น' : 'ถัดไป'}
+            {walktourIndex >= walktourSteps.length - 1 ? t('sim.done') : t('sim.next')}
           </Button>
         </DialogActions>
       </Dialog>

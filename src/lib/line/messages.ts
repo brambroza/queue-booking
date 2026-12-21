@@ -1,4 +1,28 @@
 import { reminderLeadLabel } from '@/lib/line/booking-reminder';
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
+export { cardDateLabel } from '@/lib/line/messages-date';
+
+/**
+ * Text of one `line.*` key (`src/lib/i18n/dictionaries/line.ts`).
+ * @param lang Language of the card; Thai when the caller passes none.
+ * @param key Key without the namespace.
+ * @param params Values for `{name}` placeholders.
+ */
+function tx(lang: Lang | undefined, key: string, params?: Record<string, string | number>): string {
+  return serverT(lang ?? 'th', `line.${key}`, params);
+}
+
+/**
+ * Word for the assigned person / place inside a sentence: lower case in
+ * English ("Your trainer has changed"), unchanged in Thai.
+ * @param label Resource label, already in the card language.
+ * @param lang Language of the card.
+ */
+function inSentence(label: string, lang: Lang | undefined): string {
+  return lang === 'en' ? label.toLowerCase() : label;
+}
 
 /** Postback `action` value of the one-tap "ยกเลิกคิว" button; parsed by the LINE webhook. */
 export const CANCEL_BOOKING_ACTION = 'cancel_booking';
@@ -14,8 +38,11 @@ export function cancelBookingPostbackData(bookingId: string, opts?: { confirm?: 
   return `action=${CANCEL_BOOKING_ACTION}&booking_id=${encodeURIComponent(bookingId)}${opts?.confirm ? '&confirm=1' : ''}`;
 }
 
-/** Footer button that cancels `bookingId` in one tap (postback, no typing). */
-function cancelBookingButton(bookingId: string, queueNumber: string, style: 'primary' | 'secondary' = 'secondary'): Record<string, unknown> {
+/**
+ * Footer button that cancels `bookingId` in one tap (postback, no typing).
+ * @param lang Language of the label and of the text shown in the chat; the postback data is the same.
+ */
+function cancelBookingButton(bookingId: string, queueNumber: string, style: 'primary' | 'secondary' = 'secondary', lang: Lang = 'th'): Record<string, unknown> {
   return {
     type: 'button',
     style,
@@ -23,9 +50,9 @@ function cancelBookingButton(bookingId: string, queueNumber: string, style: 'pri
     height: 'sm',
     action: {
       type: 'postback',
-      label: 'ยกเลิกคิว',
+      label: tx(lang, 'btn_cancel_queue'),
       data: cancelBookingPostbackData(bookingId),
-      displayText: `ยกเลิกคิว ${queueNumber}`,
+      displayText: tx(lang, 'cancel_queue_display', { queue: queueNumber }),
     },
   };
 }
@@ -39,31 +66,43 @@ export function quickReply(items: Array<{ label: string; text: string }>) {
   };
 }
 
-export function slotMessage(dateLabel: string, slots: string[]) {
+/**
+ * Bot reply listing the open times of a day, with quick replies that book one.
+ * @param lang Language of the reply and of the texts the quick replies send.
+ */
+export function slotMessage(dateLabel: string, slots: string[], lang: Lang = 'th') {
   const times = slots.length ? slots.join(', ') : '-';
   return {
     type: 'text',
-    text: `วันนี้มีคิวว่างดังนี้ค่ะ\n${times}\n\nต้องการจองเวลาไหนคะ? (${dateLabel})`,
+    text: tx(lang, 'slots_text', { times, date: dateLabel }),
     quickReply: quickReply([
-      ...slots.slice(0, 4).map((s) => ({ label: s, text: `จองคิว ${dateLabel} ${s}` })),
-      { label: 'ดูวันพรุ่งนี้', text: 'คิวว่างพรุ่งนี้' },
+      ...slots.slice(0, 4).map((s) => ({ label: s, text: tx(lang, 'say_book_slot', { date: dateLabel, time: s }) })),
+      { label: tx(lang, 'slots_tomorrow'), text: tx(lang, 'say_slots_tomorrow') },
     ]),
   };
 }
 
-export function fallbackMessage() {
+/**
+ * Bot reply when the message matched nothing: a short menu.
+ * @param lang Language of the reply and of the texts the quick replies send.
+ */
+export function fallbackMessage(lang: Lang = 'th') {
   return {
     type: 'text',
-    text: 'ต้องการทำรายการใดคะ?',
+    text: tx(lang, 'fallback_text'),
     quickReply: quickReply([
-      { label: 'ดูคิวว่าง', text: 'คิวว่างวันนี้' },
-      { label: 'จองคิว', text: 'จองคิว' },
-      { label: 'เช็คคิวของฉัน', text: 'เช็คคิวของฉัน' },
-      { label: 'ติดต่อเจ้าหน้าที่', text: 'ติดต่อเจ้าหน้าที่' },
+      { label: tx(lang, 'fallback_slots'), text: tx(lang, 'say_slots_today') },
+      { label: tx(lang, 'fallback_book'), text: tx(lang, 'say_book_queue') },
+      { label: tx(lang, 'fallback_check'), text: tx(lang, 'say_check_queue') },
+      { label: tx(lang, 'btn_contact_staff'), text: tx(lang, 'say_contact_staff') },
     ]),
   };
 }
 
+/**
+ * Plain-text booking confirmation (bot reply).
+ * @param payload.lang Language of the text; Thai when omitted.
+ */
 export function bookingConfirmMessage(payload: {
   queueNumber: string;
   branch: string;
@@ -72,23 +111,25 @@ export function bookingConfirmMessage(payload: {
   time: string;
   assignedTo?: string | null;
   assignedLabel?: string | null;
+  lang?: Lang;
 }) {
-  const assignedLine = payload.assignedTo ? `\n${payload.assignedLabel || 'ผู้ให้บริการ'}: ${payload.assignedTo}` : '';
+  const lang = payload.lang;
+  const assignedLine = payload.assignedTo ? `\n${payload.assignedLabel || tx(lang, 'provider')}: ${payload.assignedTo}` : '';
   return {
     type: 'text',
-    text: `จองคิวสำเร็จค่ะ\nเลขคิว: ${payload.queueNumber}\nสาขา: ${payload.branch}\nบริการ: ${payload.service}${assignedLine}\nวันที่: ${payload.date}\nเวลา: ${payload.time}\n\nกรุณามาก่อนเวลาประมาณ 10 นาทีค่ะ`,
+    text: `${tx(lang, 'text_booked')}\n${tx(lang, 'row_queue', { v: payload.queueNumber })}\n${tx(lang, 'row_branch', { v: payload.branch })}\n${tx(lang, 'row_service', { v: payload.service })}${assignedLine}\n${tx(lang, 'row_date', { v: payload.date })}\n${tx(lang, 'row_time', { v: payload.time })}\n\n${tx(lang, 'arrive_early_polite')}`,
   };
 }
 
 /** Customer-facing wording of a booking status in the "เช็คคิวของฉัน" reply. */
-const MY_BOOKING_STATUS_LABEL: Record<string, string> = {
-  pending: 'รอร้านยืนยัน',
-  pending_approval: 'รอร้านยืนยัน',
-  confirmed: 'ยืนยันแล้ว',
-  checked_in: 'เช็คอินแล้ว รอร้านเรียก',
-  waiting: 'รอเรียกคิว',
-  called: 'ถึงคิวของคุณแล้ว',
-  serving: 'กำลังให้บริการ',
+const MY_BOOKING_STATUS_KEY: Record<string, string> = {
+  pending: 'status_pending',
+  pending_approval: 'status_pending',
+  confirmed: 'status_confirmed',
+  checked_in: 'status_checked_in',
+  waiting: 'status_waiting',
+  called: 'status_called',
+  serving: 'status_serving',
 };
 
 /**
@@ -99,6 +140,7 @@ const MY_BOOKING_STATUS_LABEL: Record<string, string> = {
  * to pay (vspin, 2026-11-07).
  *
  * @param payload.payment - What the order owes; `payQueue` is the queue that carries the invoice.
+ * @param payload.lang - Language of the reply; Thai when omitted.
  */
 export function myBookingStatusMessage(payload: {
   queueNumber: string;
@@ -118,47 +160,54 @@ export function myBookingStatusMessage(payload: {
     /** True for a bank transfer (button says "อัปโหลดสลิป"). */
     slip?: boolean;
   } | null;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const owed = payload.payment?.state === 'owed';
-  const statusLabel = owed ? 'รอชำระเงิน' : (MY_BOOKING_STATUS_LABEL[payload.status] ?? payload.status);
+  const statusKey = MY_BOOKING_STATUS_KEY[payload.status];
+  const statusLabel = owed ? tx(lang, 'status_awaiting_payment') : (statusKey ? tx(lang, statusKey) : payload.status);
   const lines = [
-    `คิวของคุณค่ะ`,
-    `เลขคิว: ${payload.queueNumber}`,
-    `สถานะ: ${statusLabel}`,
-    `สาขา: ${payload.branch}`,
-    `บริการ: ${payload.service}`,
-    ...(payload.assignedTo ? [`ผู้ให้บริการ/สนาม: ${payload.assignedTo}`] : []),
-    `วันที่: ${payload.date}`,
-    `เวลา: ${payload.time}`,
+    tx(lang, 'my_queue_title'),
+    tx(lang, 'row_queue', { v: payload.queueNumber }),
+    tx(lang, 'row_status', { v: statusLabel }),
+    tx(lang, 'row_branch', { v: payload.branch }),
+    tx(lang, 'row_service', { v: payload.service }),
+    ...(payload.assignedTo ? [tx(lang, 'row_provider_any', { v: payload.assignedTo })] : []),
+    tx(lang, 'row_date', { v: payload.date }),
+    tx(lang, 'row_time', { v: payload.time }),
   ];
   const p = payload.payment;
   if (p) {
-    const amount = p.amountTHB.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const via = p.payQueue !== payload.queueNumber ? ` (ชำระรวมที่คิว ${p.payQueue})` : '';
+    const amount = p.amountTHB.toLocaleString(lang === 'en' ? 'en-US' : 'th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const via = p.payQueue !== payload.queueNumber ? ` ${tx(lang, 'pay_via', { queue: p.payQueue })}` : '';
     if (p.state === 'owed') {
-      lines.push('', `ยอดที่ต้องชำระ: ${amount} บาท${via}`);
-      if (p.expiresLabel) lines.push(`ชำระภายใน: ${p.expiresLabel}`);
+      lines.push('', tx(lang, 'pay_owed', { amount, via }));
+      if (p.expiresLabel) lines.push(tx(lang, 'pay_within', { when: p.expiresLabel }));
       lines.push(p.payUrl
-        ? (p.slip ? 'กดปุ่ม "อัปโหลดสลิป" ด้านล่างเพื่อดู QR และส่งสลิปค่ะ' : 'กดปุ่ม "ชำระเงิน" ด้านล่างค่ะ')
-        : 'กรุณาชำระเงินตาม QR ที่ร้านส่งให้ค่ะ');
+        ? tx(lang, p.slip ? 'pay_hint_slip' : 'pay_hint_pay')
+        : tx(lang, 'pay_hint_qr'));
     } else if (p.state === 'in_review') {
-      lines.push('', `ได้รับสลิปแล้ว ${amount} บาท${via} — รอร้านตรวจสอบค่ะ`);
+      lines.push('', tx(lang, 'pay_in_review', { amount, via }));
     } else {
-      lines.push('', `ชำระเงินแล้ว ${amount} บาท${via}`);
+      lines.push('', tx(lang, 'pay_paid', { amount, via }));
     }
   } else if (payload.status === 'confirmed') {
-    lines.push('', 'กรุณามาก่อนเวลาประมาณ 10 นาทีค่ะ');
+    lines.push('', tx(lang, 'arrive_early_polite'));
   }
 
   const message: Record<string, unknown> = { type: 'text', text: lines.join('\n') };
   if (owed && p?.payUrl) {
     message.quickReply = {
-      items: [{ type: 'action', action: { type: 'uri', label: p.slip ? 'อัปโหลดสลิป' : 'ชำระเงิน', uri: p.payUrl } }],
+      items: [{ type: 'action', action: { type: 'uri', label: tx(lang, p.slip ? 'btn_upload_slip' : 'btn_pay'), uri: p.payUrl } }],
     };
   }
   return message;
 }
 
+/**
+ * Card sent when a queue is booked (also the base of the approved card).
+ * @param payload.lang Language of the card; Thai when omitted. Shop-entered names are shown as they are.
+ */
 export function bookingConfirmFlex(payload: {
   shopName: string;
   queueNumber: string;
@@ -179,34 +228,36 @@ export function bookingConfirmFlex(payload: {
   awaitingPayment?: boolean;
   /** Cancellation policy line (`cancelPolicyNotice`), shown under the note; omitted when the shop has no policy. */
   cancelNotice?: string | null;
+  lang?: Lang;
 }) {
-  const title = payload.awaitingPayment ? 'จองคิวแล้ว รอชำระเงิน' : payload.pendingApproval ? 'รับคำขอจองแล้ว' : 'จองคิวสำเร็จ';
+  const lang = payload.lang;
+  const title = tx(lang, payload.awaitingPayment ? 'confirm_title_awaiting_payment' : payload.pendingApproval ? 'confirm_title_request' : 'confirm_title_booked');
   const headerColor = payload.awaitingPayment || payload.pendingApproval ? '#d97706' : '#12a862';
-  const note = payload.awaitingPayment
-    ? 'คิวจะได้รับการยืนยันเมื่อชำระเงินเรียบร้อย หากไม่ชำระภายในเวลาที่กำหนด ระบบจะยกเลิกคิวให้อัตโนมัติ'
+  const note = tx(lang, payload.awaitingPayment
+    ? 'confirm_note_awaiting_payment'
     : payload.pendingApproval
-      ? 'คิวนี้รอร้านตรวจสอบและยืนยัน ร้านจะแจ้งผลผ่าน LINE อีกครั้ง'
-      : 'กรุณามาก่อนเวลาประมาณ 10 นาที';
+      ? 'confirm_note_request'
+      : 'confirm_note_arrive_early');
   const footerButtons: Array<Record<string, unknown>> = [
     {
       type: 'button',
       style: 'secondary',
       height: 'sm',
-      action: { type: 'message', label: 'ดูคิวของฉัน', text: 'เช็คคิวของฉัน' },
+      action: { type: 'message', label: tx(lang, 'btn_my_queue'), text: tx(lang, 'say_check_queue') },
     },
     payload.bookingId
-      ? cancelBookingButton(payload.bookingId, payload.queueNumber)
+      ? cancelBookingButton(payload.bookingId, payload.queueNumber, 'secondary', lang)
       : {
           type: 'button',
           style: 'secondary',
           height: 'sm',
-          action: { type: 'message', label: 'ยกเลิกคิว', text: 'ยกเลิกคิว' },
+          action: { type: 'message', label: tx(lang, 'btn_cancel_queue'), text: tx(lang, 'say_cancel_queue') },
         },
   ];
 
   return {
     type: 'flex',
-    altText: `${title} เลขคิว ${payload.queueNumber}`,
+    altText: tx(lang, 'confirm_alt', { title, queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -225,26 +276,26 @@ export function bookingConfirmFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           {
             type: 'box',
             layout: 'vertical',
             margin: 'md',
             spacing: 'sm',
             contents: [
-              { type: 'text', text: `สาขา: ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
-              { type: 'text', text: `บริการ: ${payload.service}`, size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'row_branch', { v: payload.branch }), size: 'sm', color: '#374151', wrap: true },
+              { type: 'text', text: tx(lang, 'row_service', { v: payload.service }), size: 'sm', color: '#374151', wrap: true },
               ...(payload.assignedTo
                 ? [{
                     type: 'text',
-                    text: `${payload.assignedLabel || 'ผู้ให้บริการ'}: ${payload.assignedTo}`,
+                    text: `${payload.assignedLabel || tx(lang, 'provider')}: ${payload.assignedTo}`,
                     size: 'sm',
                     color: '#374151',
                     wrap: true,
                   }]
                 : []),
-              { type: 'text', text: `วันที่: ${payload.date}`, size: 'sm', color: '#374151' },
-              { type: 'text', text: `เวลา: ${payload.time}`, size: 'sm', color: '#374151' },
+              { type: 'text', text: tx(lang, 'row_date', { v: payload.date }), size: 'sm', color: '#374151' },
+              { type: 'text', text: tx(lang, 'row_time', { v: payload.time }), size: 'sm', color: '#374151' },
             ],
           },
           {
@@ -257,7 +308,7 @@ export function bookingConfirmFlex(payload: {
             contents: [
               { type: 'text', text: note, size: 'xs', color: '#4b5563', wrap: true },
               ...(payload.cancelNotice
-                ? [{ type: 'text', text: `การยกเลิก: ${payload.cancelNotice}`, size: 'xs', color: '#4b5563', wrap: true, margin: 'sm' }]
+                ? [{ type: 'text', text: tx(lang, 'cancel_notice', { v: payload.cancelNotice }), size: 'xs', color: '#4b5563', wrap: true, margin: 'sm' }]
                 : []),
             ],
           },
@@ -289,11 +340,13 @@ export function bookingApprovedFlex(payload: {
   assignedLabel?: string | null;
   liffUrl?: string;
   bookingId?: string;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const flex = bookingConfirmFlex(payload);
   const header = flex.contents.header.contents[1] as { text: string };
-  header.text = 'ร้านยืนยันคิวของคุณแล้ว';
-  flex.altText = `ร้านยืนยันคิว ${payload.queueNumber} — ${payload.date} ${payload.time}`;
+  header.text = tx(lang, 'approved_title');
+  flex.altText = tx(lang, 'approved_alt', { queue: payload.queueNumber, date: payload.date, time: payload.time });
   return flex;
 }
 
@@ -311,17 +364,19 @@ export function bookingCalledFlex(payload: {
   assignedLabel?: string | null;
   callCount: number;
   liffUrl?: string;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const repeat = payload.callCount > 1;
-  const title = repeat ? `เรียกคิวของคุณอีกครั้ง (ครั้งที่ ${payload.callCount})` : 'ถึงคิวของคุณแล้ว';
+  const title = repeat ? tx(lang, 'called_title_repeat', { n: payload.callCount }) : tx(lang, 'called_title');
   const bodyRows: Array<Record<string, unknown>> = [
-    { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'xxl', color: '#111827' },
+    { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'xxl', color: '#111827' },
     { type: 'text', text: `${payload.service} · ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
   ];
   if (payload.assignedTo) {
     bodyRows.push({
       type: 'text',
-      text: `เชิญที่ ${payload.assignedLabel || 'ผู้ให้บริการ'}: ${payload.assignedTo}`,
+      text: tx(lang, 'called_go_to', { label: inSentence(payload.assignedLabel || tx(lang, 'provider'), lang), v: payload.assignedTo }),
       size: 'md',
       weight: 'bold',
       color: '#111827',
@@ -336,19 +391,19 @@ export function bookingCalledFlex(payload: {
       type: 'button',
       style: 'secondary',
       height: 'sm',
-      action: { type: 'uri', label: 'ดูคิวของฉัน', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'btn_my_queue'), uri: payload.liffUrl },
     });
   }
   footerButtons.push({
     type: 'button',
     style: 'secondary',
     height: 'sm',
-    action: { type: 'message', label: 'ติดต่อเจ้าหน้าที่', text: 'ติดต่อเจ้าหน้าที่' },
+    action: { type: 'message', label: tx(lang, 'btn_contact_staff'), text: tx(lang, 'say_contact_staff') },
   });
 
   return {
     type: 'flex',
-    altText: `${title} เลขคิว ${payload.queueNumber}`,
+    altText: tx(lang, 'confirm_alt', { title, queue: payload.queueNumber }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -378,9 +433,7 @@ export function bookingCalledFlex(payload: {
             contents: [
               {
                 type: 'text',
-                text: repeat
-                  ? 'เจ้าหน้าที่กำลังรอคุณอยู่ กรุณามาที่จุดบริการทันที หากไม่มาภายในเวลาที่กำหนดร้านอาจข้ามคิวนี้'
-                  : 'กรุณามาที่จุดบริการได้เลยค่ะ',
+                text: tx(lang, repeat ? 'called_note_repeat' : 'called_note'),
                 size: 'xs',
                 color: repeat ? '#92400e' : '#1e3a8a',
                 wrap: true,
@@ -394,17 +447,21 @@ export function bookingCalledFlex(payload: {
   };
 }
 
-export function liffEntryMessage(url: string) {
+/**
+ * Bot reply with a quick-reply link to the LIFF booking page.
+ * @param lang Language of the reply.
+ */
+export function liffEntryMessage(url: string, lang: Lang = 'th') {
   return {
     type: 'text',
-    text: 'กดลิงก์เพื่อจองคิวผ่านหน้า LIFF ได้เลยค่ะ',
+    text: tx(lang, 'liff_entry_text'),
     quickReply: {
       items: [
         {
           type: 'action',
           action: {
             type: 'uri',
-            label: 'เปิดหน้าจองคิว',
+            label: tx(lang, 'liff_entry_btn'),
             uri: url,
           },
         },
@@ -434,23 +491,25 @@ export function bookingChangedFlex(payload: {
   assignedTo?: string | null;
   assignedLabel?: string | null;
   liffUrl?: string;
+  lang?: Lang;
 }) {
-  const title = payload.reassignedOnly ? `เปลี่ยน${payload.assignedLabel || 'ผู้ให้บริการ'}ของคุณ` : 'ร้านเลื่อนคิวของคุณ';
+  const lang = payload.lang;
+  const label = payload.assignedLabel || tx(lang, 'provider');
+  const title = payload.reassignedOnly ? tx(lang, 'changed_title_reassigned', { label: inSentence(label, lang) }) : tx(lang, 'changed_title_moved');
   const slotChanged = payload.prevDate !== payload.newDate || payload.prevTime !== payload.newTime;
   const assignedChanged = (payload.prevAssignedTo ?? null) !== (payload.assignedTo ?? null);
-  const label = payload.assignedLabel || 'ผู้ให้บริการ';
 
   const changeRows: Array<Record<string, unknown>> = [];
   if (slotChanged) {
     changeRows.push(
-      { type: 'text', text: `เดิม: ${payload.prevDate} ${payload.prevTime}`, size: 'sm', color: '#9ca3af', wrap: true },
-      { type: 'text', text: `ใหม่: ${payload.newDate} ${payload.newTime}`, size: 'md', weight: 'bold', color: '#111827', wrap: true },
+      { type: 'text', text: tx(lang, 'changed_prev', { date: payload.prevDate, time: payload.prevTime }), size: 'sm', color: '#9ca3af', wrap: true },
+      { type: 'text', text: tx(lang, 'changed_new', { date: payload.newDate, time: payload.newTime }), size: 'md', weight: 'bold', color: '#111827', wrap: true },
     );
   }
   if (assignedChanged) {
     changeRows.push(
-      { type: 'text', text: `${label}เดิม: ${payload.prevAssignedTo ?? 'ไม่ระบุ'}`, size: 'sm', color: '#9ca3af', wrap: true, margin: slotChanged ? 'md' : 'none' },
-      { type: 'text', text: `${label}ใหม่: ${payload.assignedTo ?? 'ไม่ระบุ'}`, size: 'md', weight: 'bold', color: '#111827', wrap: true },
+      { type: 'text', text: tx(lang, 'changed_prev_assigned', { label: inSentence(label, lang), v: payload.prevAssignedTo ?? tx(lang, 'not_specified') }), size: 'sm', color: '#9ca3af', wrap: true, margin: slotChanged ? 'md' : 'none' },
+      { type: 'text', text: tx(lang, 'changed_new_assigned', { label: inSentence(label, lang), v: payload.assignedTo ?? tx(lang, 'not_specified') }), size: 'md', weight: 'bold', color: '#111827', wrap: true },
     );
   }
 
@@ -462,9 +521,9 @@ export function bookingChangedFlex(payload: {
       height: 'sm',
       action: {
         type: 'postback',
-        label: 'รับทราบ',
+        label: tx(lang, 'changed_ack'),
         data: `action=ack_change&booking_id=${encodeURIComponent(payload.bookingId)}`,
-        displayText: `รับทราบค่ะ (คิว ${payload.queueNumber})`,
+        displayText: tx(lang, 'changed_ack_display', { queue: payload.queueNumber }),
       },
     },
   ];
@@ -473,13 +532,13 @@ export function bookingChangedFlex(payload: {
       type: 'button',
       style: 'secondary',
       height: 'sm',
-      action: { type: 'uri', label: 'ไม่สะดวก / ยกเลิกคิว', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'changed_cannot'), uri: payload.liffUrl },
     });
   }
 
   return {
     type: 'flex',
-    altText: `${title} เลขคิว ${payload.queueNumber} — ${payload.newDate} ${payload.newTime}`,
+    altText: tx(lang, 'changed_alt', { title, queue: payload.queueNumber, date: payload.newDate, time: payload.newTime }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -498,7 +557,7 @@ export function bookingChangedFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           { type: 'text', text: `${payload.service} · ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
           { type: 'separator', margin: 'md' },
           { type: 'box', layout: 'vertical', margin: 'md', spacing: 'xs', contents: changeRows },
@@ -510,7 +569,7 @@ export function bookingChangedFlex(payload: {
             cornerRadius: '10px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: 'กรุณากด "รับทราบ" เพื่อยืนยันว่าคุณเห็นการเปลี่ยนแปลงนี้ หากไม่สะดวกสามารถยกเลิกคิวได้', size: 'xs', color: '#92400e', wrap: true },
+              { type: 'text', text: tx(lang, 'changed_note'), size: 'xs', color: '#92400e', wrap: true },
             ],
           },
         ],
@@ -537,15 +596,17 @@ export function bookingReminderFlex(payload: {
   liffUrl?: string;
   /** When set, adds the one-tap "ยกเลิกคิว" postback button. */
   bookingId?: string;
+  lang?: Lang;
 }) {
-  const lead = reminderLeadLabel(payload.minutesBefore);
+  const lang = payload.lang;
+  const lead = reminderLeadLabel(payload.minutesBefore, lang ?? 'th');
   const bodyRows: Array<Record<string, unknown>> = [
-    { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+    { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
     { type: 'text', text: `${payload.service} · ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
     { type: 'text', text: `${payload.date} ${payload.time}`, size: 'md', weight: 'bold', color: '#111827' },
   ];
   if (payload.assignedTo) {
-    bodyRows.push({ type: 'text', text: `ผู้ให้บริการ: ${payload.assignedTo}`, size: 'sm', color: '#374151', wrap: true });
+    bodyRows.push({ type: 'text', text: tx(lang, 'row_provider', { v: payload.assignedTo }), size: 'sm', color: '#374151', wrap: true });
   }
 
   const footerButtons: Array<Record<string, unknown>> = [];
@@ -555,22 +616,22 @@ export function bookingReminderFlex(payload: {
       style: 'primary',
       color: '#12a862',
       height: 'sm',
-      action: { type: 'uri', label: 'ดูคิวของฉัน', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'btn_my_queue'), uri: payload.liffUrl },
     });
   }
   if (payload.bookingId) {
-    footerButtons.push(cancelBookingButton(payload.bookingId, payload.queueNumber));
+    footerButtons.push(cancelBookingButton(payload.bookingId, payload.queueNumber, 'secondary', lang));
   }
   footerButtons.push({
     type: 'button',
     style: 'secondary',
     height: 'sm',
-    action: { type: 'message', label: 'ติดต่อเจ้าหน้าที่', text: 'ติดต่อเจ้าหน้าที่' },
+    action: { type: 'message', label: tx(lang, 'btn_contact_staff'), text: tx(lang, 'say_contact_staff') },
   });
 
   return {
     type: 'flex',
-    altText: `เตือนคิว ${payload.queueNumber} อีก ${lead} — ${payload.date} ${payload.time}`,
+    altText: tx(lang, 'reminder_alt', { queue: payload.queueNumber, lead, date: payload.date, time: payload.time }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -581,7 +642,7 @@ export function bookingReminderFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: `ถึงคิวของคุณในอีก ${lead}`, color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
+          { type: 'text', text: tx(lang, 'reminder_title', { lead }), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
         ],
       },
       body: {
@@ -598,7 +659,7 @@ export function bookingReminderFlex(payload: {
             cornerRadius: '10px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: 'กรุณามาถึงก่อนเวลาเล็กน้อย หากไม่สะดวกสามารถยกเลิกคิวได้จากปุ่มด้านล่าง', size: 'xs', color: '#166534', wrap: true },
+              { type: 'text', text: tx(lang, 'reminder_note'), size: 'xs', color: '#166534', wrap: true },
             ],
           },
         ],
@@ -619,7 +680,9 @@ export function bookingCancelledFlex(payload: {
   date: string;
   time: string;
   liffUrl?: string;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const footerButtons: Array<Record<string, unknown>> = [];
   if (payload.liffUrl) {
     footerButtons.push({
@@ -627,19 +690,19 @@ export function bookingCancelledFlex(payload: {
       style: 'primary',
       color: '#12a862',
       height: 'sm',
-      action: { type: 'uri', label: 'จองคิวใหม่', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'btn_book_again'), uri: payload.liffUrl },
     });
   }
   footerButtons.push({
     type: 'button',
     style: 'secondary',
     height: 'sm',
-    action: { type: 'message', label: 'ติดต่อเจ้าหน้าที่', text: 'ติดต่อเจ้าหน้าที่' },
+    action: { type: 'message', label: tx(lang, 'btn_contact_staff'), text: tx(lang, 'say_contact_staff') },
   });
 
   return {
     type: 'flex',
-    altText: `ร้านยกเลิกคิว ${payload.queueNumber} (${payload.date} ${payload.time})`,
+    altText: tx(lang, 'shop_cancelled_alt', { queue: payload.queueNumber, date: payload.date, time: payload.time }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -650,7 +713,7 @@ export function bookingCancelledFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: 'ร้านยกเลิกคิวของคุณ', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'shop_cancelled_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -658,7 +721,7 @@ export function bookingCancelledFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           { type: 'text', text: `${payload.service} · ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
           { type: 'text', text: `${payload.date} ${payload.time}`, size: 'sm', color: '#374151' },
           {
@@ -669,7 +732,7 @@ export function bookingCancelledFlex(payload: {
             cornerRadius: '10px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: 'ขออภัยในความไม่สะดวก คุณสามารถจองคิวใหม่ได้ทันที หรือติดต่อเจ้าหน้าที่ค่ะ', size: 'xs', color: '#991b1b', wrap: true },
+              { type: 'text', text: tx(lang, 'shop_cancelled_note'), size: 'xs', color: '#991b1b', wrap: true },
             ],
           },
         ],
@@ -693,20 +756,22 @@ export function bookingCancelPromptFlex(payload: {
   date: string;
   time: string;
   liffUrl?: string;
+  lang?: Lang;
 }) {
-  const footerButtons: Array<Record<string, unknown>> = [cancelBookingButton(payload.bookingId, payload.queueNumber, 'primary')];
+  const lang = payload.lang;
+  const footerButtons: Array<Record<string, unknown>> = [cancelBookingButton(payload.bookingId, payload.queueNumber, 'primary', lang)];
   if (payload.liffUrl) {
     footerButtons.push({
       type: 'button',
       style: 'secondary',
       height: 'sm',
-      action: { type: 'uri', label: 'ดูคิวของฉัน', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'btn_my_queue'), uri: payload.liffUrl },
     });
   }
 
   return {
     type: 'flex',
-    altText: `ยืนยันยกเลิกคิว ${payload.queueNumber} — ${payload.date} ${payload.time}`,
+    altText: tx(lang, 'cancel_prompt_alt', { queue: payload.queueNumber, date: payload.date, time: payload.time }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -717,7 +782,7 @@ export function bookingCancelPromptFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: 'ต้องการยกเลิกคิวนี้ใช่ไหม?', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
+          { type: 'text', text: tx(lang, 'cancel_prompt_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm', wrap: true },
         ],
       },
       body: {
@@ -725,7 +790,7 @@ export function bookingCancelPromptFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           { type: 'text', text: `${payload.service} · ${payload.branch}`, size: 'sm', color: '#374151', wrap: true },
           { type: 'text', text: `${payload.date} ${payload.time}`, size: 'md', weight: 'bold', color: '#111827' },
           {
@@ -736,7 +801,7 @@ export function bookingCancelPromptFlex(payload: {
             cornerRadius: '10px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: 'กดปุ่มด้านล่างเพื่อยกเลิกคิวทันที (ระบบจะไม่ถามซ้ำ)', size: 'xs', color: '#92400e', wrap: true },
+              { type: 'text', text: tx(lang, 'cancel_prompt_note'), size: 'xs', color: '#92400e', wrap: true },
             ],
           },
         ],
@@ -758,7 +823,9 @@ export function bookingSelfCancelledFlex(payload: {
   liffUrl?: string;
   /** What the cancel gave back under the shop's cancellation policy, e.g. "ได้เครดิต 500 บาท ใช้จองครั้งถัดไปได้". */
   outcomeText?: string | null;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const footerButtons: Array<Record<string, unknown>> = [];
   if (payload.liffUrl) {
     footerButtons.push({
@@ -766,19 +833,19 @@ export function bookingSelfCancelledFlex(payload: {
       style: 'primary',
       color: '#12a862',
       height: 'sm',
-      action: { type: 'uri', label: 'จองคิวใหม่', uri: payload.liffUrl },
+      action: { type: 'uri', label: tx(lang, 'btn_book_again'), uri: payload.liffUrl },
     });
   }
   footerButtons.push({
     type: 'button',
     style: 'secondary',
     height: 'sm',
-    action: { type: 'message', label: 'ติดต่อเจ้าหน้าที่', text: 'ติดต่อเจ้าหน้าที่' },
+    action: { type: 'message', label: tx(lang, 'btn_contact_staff'), text: tx(lang, 'say_contact_staff') },
   });
 
   return {
     type: 'flex',
-    altText: `ยกเลิกคิว ${payload.queueNumber} (${payload.date} ${payload.time}) แล้วค่ะ`,
+    altText: tx(lang, 'self_cancelled_alt', { queue: payload.queueNumber, date: payload.date, time: payload.time }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -789,7 +856,7 @@ export function bookingSelfCancelledFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: 'ยกเลิกคิวแล้ว', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'self_cancelled_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -797,7 +864,7 @@ export function bookingSelfCancelledFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           { type: 'text', text: `${payload.date} ${payload.time}`, size: 'md', color: '#374151' },
           {
             type: 'box',
@@ -807,7 +874,7 @@ export function bookingSelfCancelledFlex(payload: {
             cornerRadius: '10px',
             paddingAll: '10px',
             contents: [
-              { type: 'text', text: `ยกเลิกคิว ${payload.queueNumber} (วันที่ ${payload.date} เวลา ${payload.time}) แล้วค่ะ หากต้องการใช้บริการสามารถจองคิวใหม่ได้ทันที`, size: 'xs', color: '#4b5563', wrap: true },
+              { type: 'text', text: tx(lang, 'self_cancelled_note', { queue: payload.queueNumber, date: payload.date, time: payload.time }), size: 'xs', color: '#4b5563', wrap: true },
               ...(payload.outcomeText
                 ? [{ type: 'text', text: payload.outcomeText, size: 'xs', color: '#111827', weight: 'bold', wrap: true, margin: 'sm' }]
                 : []),
@@ -831,15 +898,17 @@ export function bookingPaymentExpiredFlex(payload: {
   date: string;
   time: string;
   liffUrl?: string;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   const flex = bookingSelfCancelledFlex(payload);
   const header = flex.contents.header.contents[1] as { text: string; wrap?: boolean };
-  header.text = 'คิวถูกยกเลิก (เลยเวลาชำระเงิน)';
+  header.text = tx(lang, 'expired_title');
   // Longer than the self-cancel title: wrap instead of LINE's ellipsis.
   header.wrap = true;
   const noteBox = flex.contents.body.contents[2] as unknown as { contents: Array<{ text: string }> };
-  noteBox.contents[0].text = `ไม่พบการชำระเงินของคิว ${payload.queueNumber} (วันที่ ${payload.date} เวลา ${payload.time}) ภายในเวลาที่กำหนด ระบบจึงยกเลิกคิวให้อัตโนมัติ หากชำระเงินแล้ว กรุณาติดต่อร้าน หรือจองคิวใหม่ได้ทันที`;
-  flex.altText = `คิว ${payload.queueNumber} ถูกยกเลิกเพราะเลยเวลาชำระเงิน`;
+  noteBox.contents[0].text = tx(lang, 'expired_note', { queue: payload.queueNumber, date: payload.date, time: payload.time });
+  flex.altText = tx(lang, 'expired_alt', { queue: payload.queueNumber });
   return flex;
 }
 
@@ -859,10 +928,12 @@ export function bookingCancelLateFlex(payload: {
   warning: string;
   /** Button label: what the customer gives up. */
   confirmLabel: string;
+  lang?: Lang;
 }) {
+  const lang = payload.lang;
   return {
     type: 'flex',
-    altText: `คิว ${payload.queueNumber} ยังไม่ถูกยกเลิก — ${payload.warning}`,
+    altText: tx(lang, 'late_alt', { queue: payload.queueNumber, warning: payload.warning }),
     contents: {
       type: 'bubble',
       size: 'kilo',
@@ -873,7 +944,7 @@ export function bookingCancelLateFlex(payload: {
         paddingAll: '16px',
         contents: [
           { type: 'text', text: payload.shopName, color: '#ffffffcc', size: 'xs' },
-          { type: 'text', text: 'ยังไม่ได้ยกเลิกคิว', color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
+          { type: 'text', text: tx(lang, 'late_title'), color: '#ffffff', weight: 'bold', size: 'xl', margin: 'sm' },
         ],
       },
       body: {
@@ -881,7 +952,7 @@ export function bookingCancelLateFlex(payload: {
         layout: 'vertical',
         spacing: 'sm',
         contents: [
-          { type: 'text', text: `เลขคิว ${payload.queueNumber}`, weight: 'bold', size: 'lg', color: '#111827' },
+          { type: 'text', text: tx(lang, 'queue_no', { queue: payload.queueNumber }), weight: 'bold', size: 'lg', color: '#111827' },
           { type: 'text', text: `${payload.date} ${payload.time}`, size: 'md', color: '#374151' },
           {
             type: 'box',
@@ -892,7 +963,7 @@ export function bookingCancelLateFlex(payload: {
             paddingAll: '10px',
             contents: [
               { type: 'text', text: payload.warning, size: 'xs', color: '#92400e', wrap: true },
-              { type: 'text', text: 'ถ้ายังต้องการยกเลิก กดปุ่มด้านล่างอีกครั้ง', size: 'xs', color: '#92400e', wrap: true, margin: 'sm' },
+              { type: 'text', text: tx(lang, 'late_note'), size: 'xs', color: '#92400e', wrap: true, margin: 'sm' },
             ],
           },
         ],
@@ -911,7 +982,7 @@ export function bookingCancelLateFlex(payload: {
               type: 'postback',
               label: payload.confirmLabel.slice(0, 20),
               data: cancelBookingPostbackData(payload.bookingId, { confirm: true }),
-              displayText: `ยืนยันยกเลิกคิว ${payload.queueNumber}`,
+              displayText: tx(lang, 'late_confirm_display', { queue: payload.queueNumber }),
             },
           },
         ],

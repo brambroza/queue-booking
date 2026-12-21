@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -34,10 +37,11 @@ const PatchSchema = z
   .strict()
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to update' });
 
-const NOT_MIGRATED = { error: 'ฟีเจอร์นี้ยังไม่พร้อมใช้งานบนระบบ กรุณาแจ้งผู้ดูแลระบบ', code: 'not_migrated' };
+/** Text in the caller's language. @param lang Request language. */
+const NOT_MIGRATED = (lang: Lang) => ({ error: staffText(lang, 'feature_not_ready'), code: 'not_migrated' });
 
 /** The shop's showcase settings + review state. Readable by every staff role. */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { profile, roles } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     // Service role: rows are written only server side (see migration); scoped to the caller's shop.
@@ -65,6 +69,7 @@ export async function GET() {
 
 /** Owner changes consent, display fields or quote; `submit: true` sends it for review. */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const body = PatchSchema.parse(await req.json());
@@ -92,9 +97,9 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ data: { row: next, published: isShowcasePublished(next) } });
   } catch (e) {
     if (e instanceof ShowcaseRuleError) return NextResponse.json({ error: e.message, code: e.code }, { status: 409 });
-    if (e instanceof ShowcaseNotMigratedError) return NextResponse.json(NOT_MIGRATED, { status: 400 });
-    if (e instanceof z.ZodError) return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง' }, { status: 400 });
+    if (e instanceof ShowcaseNotMigratedError) return NextResponse.json(NOT_MIGRATED(lang), { status: 400 });
+    if (e instanceof z.ZodError) return NextResponse.json({ error: staffText(lang, 'invalid_payload') }, { status: 400 });
     console.error('[shop_showcase_update_failed]', e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: 'บันทึกไม่สำเร็จ' }, { status: getErrorStatus(e) });
+    return NextResponse.json({ error: staffText(lang, 'save_failed') }, { status: getErrorStatus(e) });
   }
 }

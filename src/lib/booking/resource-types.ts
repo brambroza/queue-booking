@@ -1,3 +1,5 @@
+import type { Lang } from '@/lib/i18n/types';
+
 /**
  * Resource types and their Thai labels.
  *
@@ -20,6 +22,16 @@ const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
   trainer: 'เทรนเนอร์',
 };
 
+const RESOURCE_TYPE_LABELS_EN: Record<ResourceType, string> = {
+  table: 'Table',
+  buffet_zone: 'Buffet zone',
+  meeting_room: 'Meeting room',
+  counter: 'Counter',
+  service_area: 'Service area',
+  court: 'Court',
+  trainer: 'Trainer',
+};
+
 const RESOURCE_TYPE_ICONS: Record<ResourceType, string> = {
   table: '🍽️',
   buffet_zone: '🍲',
@@ -34,11 +46,14 @@ const RESOURCE_TYPE_ICONS: Record<ResourceType, string> = {
 const PERSON_RESOURCE_TYPES: ReadonlySet<string> = new Set<string>(['trainer']);
 
 /**
- * Thai label for a resource type. Falls back to a neutral word so an unknown
+ * Label for a resource type. Falls back to a neutral word so an unknown
  * type coming from the database never renders as a raw enum key.
+ * @param resourceType Value of `booking_resources.resource_type`.
+ * @param lang Display language (Thai when omitted, as before).
  */
-export function resourceTypeLabel(resourceType?: string | null): string {
+export function resourceTypeLabel(resourceType?: string | null, lang: Lang = 'th'): string {
   const key = (resourceType || '').toLowerCase() as ResourceType;
+  if (lang === 'en') return RESOURCE_TYPE_LABELS_EN[key] ?? 'Resource';
   return RESOURCE_TYPE_LABELS[key] ?? 'ทรัพยากร';
 }
 

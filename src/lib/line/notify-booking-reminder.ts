@@ -1,14 +1,17 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { pushMessage } from '@/lib/line/client';
-import { bookingReminderFlex } from '@/lib/line/messages';
+import { bookingReminderFlex, cardDateLabel } from '@/lib/line/messages';
+import { getLineUserLanguage } from '@/lib/line/line-user-language';
+import type { Lang } from '@/lib/i18n/types';
 import { resolveCustomerLiffUrl } from '@/lib/line/liff-url';
-import { formatThaiDateLabel } from '@/lib/utils/date-format';
 
 export type BookingReminderArgs = {
   shopId: string;
   bookingId: string;
   /** Lead time the shop configured, shown in the message ("อีก 30 นาที"). */
   minutesBefore: number;
+  /** Language of the card; when omitted it is the language stored for the customer (`line_users.language`). */
+  lang?: Lang;
 };
 
 export type BookingReminderResult = {
@@ -93,6 +96,9 @@ export async function safeNotifyBookingReminder(args: BookingReminderArgs, deps:
       return { sent: false, reason: 'no_token' };
     }
 
+    // Card language = what this customer reads in LIFF (Thai when nothing is stored).
+    const lang: Lang = args.lang ?? (await getLineUserLanguage(admin, { shopId: args.shopId, lineUserId: externalLineId }));
+
     const shopRow = shop as { name?: string | null; shop_key?: string | null; liff_id?: string | null; liff_id_login_shop?: string | null } | null;
     const shopName = shopRow?.name ?? 'Queue Booking';
     // "ดูคิวของฉัน" opens the LIFF account tab; "ยกเลิกคิว" is a one-tap postback.
@@ -109,12 +115,13 @@ export async function safeNotifyBookingReminder(args: BookingReminderArgs, deps:
       queueNumber: booking.queue_number ?? '-',
       branch: one(booking.branches)?.branch_name ?? '-',
       service: one(booking.services)?.service_name ?? '-',
-      date: formatThaiDateLabel(booking.booking_date),
+      date: cardDateLabel(booking.booking_date, lang),
       time: String(booking.start_time).slice(0, 5),
       assignedTo: booking.resource_name ?? null,
       minutesBefore: args.minutesBefore,
       liffUrl,
       bookingId: booking.id,
+      lang,
     });
 
     try {

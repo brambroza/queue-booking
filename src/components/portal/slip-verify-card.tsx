@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { localeTag } from '@/lib/i18n/format';
 import { useUpgrade } from '@/components/subscription/upgrade-provider';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import type { SlipAutoMode } from '@/lib/payments/slip/auto-mode';
@@ -28,46 +30,33 @@ export interface SlipVerifyView {
   providers: SlipVerifyProviderView[];
 }
 
-const AUTO_MODE_OPTIONS: { value: SlipAutoMode; title: string; detail: string }[] = [
-  {
-    value: 'auto_approve',
-    title: 'ตรวจและอนุมัติให้อัตโนมัติ',
-    detail: 'ธนาคารยืนยันครบ (รายการจริง ยอดตรง เข้าบัญชีร้าน เวลาถูกต้อง) = อนุมัติทันที ลูกค้าได้คิวโดยไม่ต้องรอ',
-  },
-  {
-    value: 'check_only',
-    title: 'ตรวจให้ แต่พนักงานกดอนุมัติเอง',
-    detail: 'ระบบแสดงผลจากธนาคารให้ดูในหน้าตรวจสลิป ไม่มีสลิปไหนถูกอนุมัติถ้าคนยังไม่กด',
-  },
-  {
-    value: 'off',
-    title: 'ไม่ตรวจกับธนาคาร',
-    detail: 'พนักงานตรวจเองทุกใบ ไม่ใช้โควต้าตรวจสลิป — ยังเช็กสลิปซ้ำจาก QR ให้เหมือนเดิม',
-  },
+/** Radio options; `titleKey` / `detailKey` are `portalForms` keys. */
+const AUTO_MODE_OPTIONS: { value: SlipAutoMode; titleKey: string; detailKey: string }[] = [
+  { value: 'auto_approve', titleKey: 'sv_mode_auto_title', detailKey: 'sv_mode_auto_detail' },
+  { value: 'check_only', titleKey: 'sv_mode_check_title', detailKey: 'sv_mode_check_detail' },
+  { value: 'off', titleKey: 'sv_mode_off_title', detailKey: 'sv_mode_off_detail' },
 ];
 
-const ONBOARDING: Record<string, string[]> = {
-  easyslip: [
-    'สมัครที่ easyslip.com แล้วยืนยันตัวตน (KYC) ตามที่ผู้ให้บริการกำหนด',
-    'สร้าง Application → คัดลอก API Key มาวางด้านล่าง',
-    'เติมโควต้า/เลือกแพ็กเกจกับผู้ให้บริการ (คิดเป็นรายครั้งที่ตรวจ)',
-    'กด "ทดสอบการเชื่อมต่อ" — ระบบจะเช็ก key และโควต้าที่เหลือโดยไม่กินโควต้า',
-  ],
+/** `portalForms` keys of the sign-up steps per vendor. */
+const ONBOARDING_KEYS: Record<string, string[]> = {
+  easyslip: ['sv_easyslip_step1', 'sv_easyslip_step2', 'sv_easyslip_step3', 'sv_easyslip_step4'],
 };
 
+/** Chip that says which key answers slip checks: platform, the shop's own, or none. */
 function SourceBadge({ view }: { view: SlipVerifyView }) {
+  const { t } = useTranslation('portalForms');
   if (view.source === 'platform') {
-    return <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">✓ ใช้ระบบกลาง (รวมในแพ็กเกจ)</span>;
+    return <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">✓ {t('sv_source_platform')}</span>;
   }
   if (view.source === 'shop') {
     const row = view.providers.find((p) => p.provider === view.provider);
     return (
       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-        ✓ ใช้ API key ของร้าน{row?.credentials_hint ? ` (…${row.credentials_hint})` : ''}
+        ✓ {t('sv_source_shop')}{row?.credentials_hint ? ` (…${row.credentials_hint})` : ''}
       </span>
     );
   }
-  return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">ยังไม่เปิดใช้</span>;
+  return <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{t('sv_source_none')}</span>;
 }
 
 /**
@@ -78,6 +67,7 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
   const { push } = useToast();
   const { openUpgrade } = useUpgrade();
   const confirm = useConfirm();
+  const { t, lang } = useTranslation('portalForms');
   const vendor = view.providers[0];
   const [autoMode, setAutoMode] = useState<SlipAutoMode>(view.auto_mode);
   const [enabled, setEnabled] = useState(vendor?.enabled ?? false);
@@ -95,9 +85,9 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
     if (modeChanged && autoMode === 'auto_approve') {
       const ok = await confirm({
         tone: 'warning',
-        title: 'ให้ระบบอนุมัติสลิปแทนพนักงาน?',
-        description: 'สลิปที่ธนาคารยืนยันครบจะถูกนับว่าชำระแล้วทันที โดยไม่มีคนกดอนุมัติ สลิปที่มีข้อสงสัยยังเข้าคิวให้คนตรวจเหมือนเดิม',
-        confirmLabel: 'เปิดอนุมัติอัตโนมัติ',
+        title: t('sv_auto_confirm_title'),
+        description: t('sv_auto_confirm_desc'),
+        confirmLabel: t('sv_auto_confirm_label'),
       });
       if (!ok) return;
     }
@@ -112,11 +102,11 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
       body: JSON.stringify(body),
     }).catch(() => null);
     setSaving(false);
-    if (!res) return push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+    if (!res) return push(t('server_unreachable'), 'error');
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'บันทึกไม่สำเร็จ', 'error');
+    if (!res.ok) return push(json.error ?? t('save_failed'), 'error');
     setApiKey('');
-    push('บันทึกการตั้งค่าตรวจสลิปอัตโนมัติแล้ว');
+    push(t('sv_saved'));
     onSaved();
   }
 
@@ -128,10 +118,10 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
       body: JSON.stringify({ provider: vendor.provider }),
     }).catch(() => null);
     setTesting(false);
-    if (!res) return push('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง', 'error');
+    if (!res) return push(t('server_unreachable'), 'error');
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return push(json.error ?? 'เชื่อมต่อไม่สำเร็จ', 'error');
-    push(`เชื่อมต่อ ${vendor.display_name} สำเร็จ${json.data?.detail ? ` — ${json.data.detail}` : ''}`);
+    if (!res.ok) return push(json.error ?? t('connect_failed'), 'error');
+    push(`${t('sv_connected', undefined, { name: vendor.display_name })}${json.data?.detail ? ` — ${json.data.detail}` : ''}`);
     onSaved();
   }
 
@@ -141,17 +131,16 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
     <section id="slip-verify" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 scroll-mt-24">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-base font-semibold text-slate-800">ตรวจสลิปอัตโนมัติกับธนาคาร</h2>
+          <h2 className="text-base font-semibold text-slate-800">{t('sv_title')}</h2>
           <p className="mt-1 text-xs text-slate-500">
-            ระบบอ่าน QR บนสลิป แล้วถามผู้ให้บริการที่เชื่อมกับธนาคารว่ามีรายการโอนจริง ยอดตรง และเข้าบัญชีร้านนี้
-            ร้านเลือกได้ว่าจะให้ระบบทำแค่ไหน สลิปที่มีข้อสงสัยเข้าคิวให้คนตรวจเสมอ — ไม่มีการปฏิเสธอัตโนมัติ
+            {t('sv_desc')}
           </p>
         </div>
         <SourceBadge view={view} />
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-semibold text-slate-800">เมื่อลูกค้าส่งสลิป ให้ระบบ</legend>
+        <legend className="mb-2 text-sm font-semibold text-slate-800">{t('sv_mode_legend')}</legend>
         {AUTO_MODE_OPTIONS.map((option) => (
           <label
             key={option.value}
@@ -167,8 +156,8 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
               onChange={() => setAutoMode(option.value)}
             />
             <span>
-              <span className="text-sm font-medium text-slate-800">{option.title}</span>
-              <span className="mt-0.5 block text-xs text-slate-500">{option.detail}</span>
+              <span className="text-sm font-medium text-slate-800">{t(option.titleKey)}</span>
+              <span className="mt-0.5 block text-xs text-slate-500">{t(option.detailKey)}</span>
             </span>
           </label>
         ))}
@@ -176,37 +165,37 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
 
       {view.source === 'none' && autoMode !== 'off' && !view.plan_locked && view.platform_available && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-          ยังไม่มี key ที่ใช้งานได้ ระบบจึงยังถามธนาคารไม่ได้ สลิปทุกใบเข้าคิวให้คนตรวจ
+          {t('sv_no_key')}
         </div>
       )}
 
       {view.source === 'none' && view.plan_locked && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-          <p className="font-medium">แพ็กเกจปัจจุบันยังไม่รวมการตรวจสลิปอัตโนมัติ</p>
-          <p className="mt-1">อัปเกรดเป็น Professional ขึ้นไปเพื่อใช้ระบบกลางได้ทันที หรือใส่ {vendor.display_name} API key ของร้านเองด้านล่าง (ใช้ได้ทุกแพ็กเกจ)</p>
+          <p className="font-medium">{t('sv_plan_locked_title')}</p>
+          <p className="mt-1">{t('sv_plan_locked_desc', undefined, { name: vendor.display_name })}</p>
           <button type="button" className="btn-primary mt-2 !py-1 !text-xs" onClick={() => openUpgrade('settings')}>
-            ดูแพ็กเกจ
+            {t('sv_view_plans')}
           </button>
         </div>
       )}
       {view.source === 'none' && !view.plan_locked && !view.platform_available && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-          ระบบกลางยังไม่ได้ตั้งค่า key ตรวจสลิป (แจ้งผู้ดูแลระบบ) — ร้านยังใส่ key ของตัวเองด้านล่างได้
+          {t('sv_platform_unset')}
         </div>
       )}
       {!vendor.available && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-          ผู้ให้บริการนี้ถูกปิดใช้ชั่วคราวในระบบ — บันทึก key ไว้ล่วงหน้าได้ แต่ยังไม่ทำงาน
+          {t('sv_vendor_off')}
         </div>
       )}
       {!view.credentials_key_configured && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-          ระบบยังไม่ได้ตั้งค่า key สำหรับเข้ารหัส credentials — บันทึก API key ของร้านไม่ได้ (แจ้งผู้ดูแลระบบ)
+          {t('sv_no_credentials_key')}
         </div>
       )}
       {misconfigured && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-          ⚠️ เปิดใช้ key ของร้านไว้ แต่ยังไม่ได้ใส่ API key
+          {t('sv_misconfigured')}
         </div>
       )}
 
@@ -219,9 +208,9 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
           onChange={(e) => setEnabled(e.target.checked)}
         />
         <label htmlFor="slip-verify-own-key" className="cursor-pointer">
-          <span className="text-sm font-semibold text-slate-800">ใช้ {vendor.display_name} API key ของร้านเอง</span>
+          <span className="text-sm font-semibold text-slate-800">{t('sv_own_key', undefined, { name: vendor.display_name })}</span>
           <p className="mt-0.5 text-xs text-slate-500">
-            key ของร้านจะถูกใช้ก่อนระบบกลางเสมอ (โควต้าเป็นของร้าน) — ปิดไว้ = ใช้ระบบกลางตามแพ็กเกจ
+            {t('sv_own_key_hint')}
           </p>
         </label>
       </div>
@@ -230,40 +219,42 @@ export function SlipVerifyCard({ view, onSaved }: { view: SlipVerifyView; onSave
         <label className="text-xs font-medium text-slate-600">
           {vendor.display_name} API Key
           {vendor.credentials_set && (
-            <span className="ml-2 font-normal text-green-600">✓ ตั้งค่าแล้ว {vendor.credentials_hint ? `(…${vendor.credentials_hint})` : ''}</span>
+            <span className="ml-2 font-normal text-green-600">✓ {t('configured')} {vendor.credentials_hint ? `(…${vendor.credentials_hint})` : ''}</span>
           )}
         </label>
         <input
           className="input"
           type="password"
           autoComplete="new-password"
-          placeholder={vendor.credentials_set ? 'กรอกใหม่เพื่อเปลี่ยน' : 'วาง API key จาก easyslip.com'}
+          placeholder={vendor.credentials_set ? t('retype_to_change') : t('sv_key_ph')}
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
         />
         <p className="text-xs text-slate-400">
-          เก็บแบบเข้ารหัสและไม่ถูกส่งกลับมาที่หน้าจอนี้อีก
+          {t('sv_key_hint')}
           {vendor.last_test_at && (
             <span className={vendor.last_test_ok ? ' text-green-600' : ' text-red-600'}>
-              {' '}· ทดสอบล่าสุด {new Date(vendor.last_test_at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })} {vendor.last_test_ok ? 'สำเร็จ' : 'ไม่สำเร็จ'}
+              {' '}· {t(vendor.last_test_ok ? 'sv_last_test_ok' : 'sv_last_test_failed', undefined, {
+                when: new Date(vendor.last_test_at).toLocaleString(localeTag(lang), { dateStyle: 'short', timeStyle: 'short' }),
+              })}
             </span>
           )}
         </p>
       </div>
 
       <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-        <summary className="cursor-pointer font-medium text-slate-700">ขั้นตอนสมัคร {vendor.display_name}</summary>
+        <summary className="cursor-pointer font-medium text-slate-700">{t('sv_onboarding_title', undefined, { name: vendor.display_name })}</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
-          {(ONBOARDING[vendor.provider] ?? []).map((step) => <li key={step}>{step}</li>)}
+          {(ONBOARDING_KEYS[vendor.provider] ?? []).map((key) => <li key={key}>{t(key)}</li>)}
         </ol>
       </details>
 
       <div className="flex flex-wrap gap-2 pt-1">
         <button type="button" className="btn-primary" disabled={saving} onClick={() => void save()}>
-          {saving ? 'กำลังบันทึก...' : 'บันทึกการตรวจสลิป'}
+          {saving ? t('saving') : t('sv_save')}
         </button>
         <button type="button" className="btn-outline" disabled={testing || !vendor.credentials_set} onClick={() => void testConnection()}>
-          {testing ? 'กำลังทดสอบ...' : 'ทดสอบการเชื่อมต่อ'}
+          {testing ? t('testing') : t('test_connection')}
         </button>
       </div>
     </section>

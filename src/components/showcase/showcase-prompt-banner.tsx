@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AlertTitle, Button, Stack } from '@mui/material';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 /** Record the dismissal; failure only means the banner may show once more. */
 async function dismissPrompt() {
@@ -24,6 +25,7 @@ async function dismissPrompt() {
  */
 export function ShowcasePromptBanner({ hidden = false }: { hidden?: boolean }) {
   const router = useRouter();
+  const { t } = useTranslation('portalAdmin');
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -64,16 +66,16 @@ export function ShowcasePromptBanner({ hidden = false }: { hidden?: boolean }) {
       action={
         <Stack direction="row" spacing={1} sx={{ mr: 1 }}>
           <Button size="small" variant="contained" color="success" onClick={open}>
-            ดูรายละเอียด
+            {t('showcase.prompt_open')}
           </Button>
           <Button size="small" color="inherit" onClick={close}>
-            ไม่สนใจ
+            {t('showcase.prompt_dismiss')}
           </Button>
         </Stack>
       }
     >
-      <AlertTitle sx={{ mb: 0.4 }}>ใหม่: ให้ร้านของคุณขึ้นหน้าแรก GoAlong Queue ฟรี</AlertTitle>
-      แสดงชื่อร้าน โลโก้ และปุ่มจองคิวให้ลูกค้าใหม่เห็น เลือกได้ว่าจะแสดงอะไร ทีมงานตรวจก่อนทุกครั้ง และปิดได้ทุกเมื่อ
+      <AlertTitle sx={{ mb: 0.4 }}>{t('showcase.prompt_title')}</AlertTitle>
+      {t('showcase.prompt_body')}
     </Alert>
   );
 }

@@ -1,3 +1,6 @@
+import type { Lang } from '@/lib/i18n/types';
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -57,6 +60,7 @@ async function provisionStaffUser(input: {
   shopId: string;
   actorId: string;
   redirectTo: string;
+  lang: Lang;
 }): Promise<{ userId: string; invited: boolean }> {
   const admin = createAdminClient();
 
@@ -86,7 +90,7 @@ async function provisionStaffUser(input: {
     });
     if (inviteError || !invited?.user?.id) {
       console.error('[staff] invite failed:', inviteError?.message);
-      throw new StaffAccessError('ส่งอีเมลเชิญไม่สำเร็จ กรุณารอสักครู่แล้วลองใหม่', 502);
+      throw new StaffAccessError(staffText(input.lang, 'invite_failed'), 502);
     }
     userId = invited.user.id;
   }
@@ -231,6 +235,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: [...STAFF_ADMIN_ROLES] });
     const parsed = staffSchema.safeParse(await req.json());
@@ -249,9 +254,9 @@ export async function POST(req: Request) {
 
     if (!payload.user_id) {
       if (payload.branch_ids.length === 0) {
-        return NextResponse.json({ error: 'กรุณาเลือกสาขาอย่างน้อย 1 สาขา' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'branch_required') }, { status: 400 });
       }
-      if (!(await hitRateLimit(createAdminClient(), 'staffInvite', profile.shop_id))) return tooManyRequests();
+      if (!(await hitRateLimit(createAdminClient(), 'staffInvite', profile.shop_id))) return tooManyRequests(lang);
     } else {
       const { data: member, error: memberError } = await supabase
         .from('users_profile')
@@ -260,12 +265,13 @@ export async function POST(req: Request) {
         .eq('shop_id', profile.shop_id)
         .maybeSingle();
       if (memberError) throw memberError;
-      if (!member) return NextResponse.json({ error: 'ไม่พบผู้ใช้นี้ในร้าน' }, { status: 400 });
+      if (!member) return NextResponse.json({ error: staffText(lang, 'user_not_in_shop') }, { status: 400 });
     }
 
     const provisioned = payload.user_id
       ? null
       : await provisionStaffUser({
+          lang,
           email: payload.email!,
           displayName: payload.display_name,
           role: payload.role ?? 'staff',
@@ -315,13 +321,14 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ data: true, invited: provisioned?.invited ?? false });
   } catch (e) {
-    const quota = subscriptionErrorResponse(e);
+    const quota = subscriptionErrorResponse(e, lang);
     if (quota) return quota;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }
 }
 
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: [...STAFF_ADMIN_ROLES] });
     const body = await req.json();
@@ -341,7 +348,7 @@ export async function PATCH(req: Request) {
       .eq('is_deleted', false)
       .maybeSingle();
     if (currentError) throw currentError;
-    if (!current) return NextResponse.json({ error: 'ไม่พบพนักงาน' }, { status: 404 });
+    if (!current) return NextResponse.json({ error: staffText(lang, 'staff_not_found') }, { status: 404 });
 
     const access = { userId: current.user_id as string, shopId: profile.shop_id as string, actorId: user.id };
     if (payload.active && !current.active) {
@@ -380,6 +387,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner'] });
     const { searchParams } = new URL(req.url);
@@ -393,7 +401,7 @@ export async function DELETE(req: Request) {
       .eq('shop_id', profile.shop_id)
       .maybeSingle();
     if (targetError) throw targetError;
-    if (!target) return NextResponse.json({ error: 'ไม่พบพนักงาน' }, { status: 404 });
+    if (!target) return NextResponse.json({ error: staffText(lang, 'staff_not_found') }, { status: 404 });
 
     const { error } = await supabase
       .from('staff')

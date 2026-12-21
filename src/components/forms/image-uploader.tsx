@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useRef, useState } from 'react';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { compressImage } from '@/lib/utils/image-compress';
 import { SHOP_IMAGE_MAX_BYTES, type ShopImageKind } from '@/lib/storage/shop-assets';
 
@@ -30,6 +31,7 @@ export function ImageUploader({
   label: string;
   hint?: string;
 }) {
+  const { t: tr } = useTranslation('portalCatalog');
   const { push } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -38,12 +40,12 @@ export function ImageUploader({
   /** Upload one file and return its public URL, or null after toasting the reason. */
   async function uploadOne(file: File): Promise<string | null> {
     if (file.size > MAX_RAW_BYTES) {
-      push(`"${file.name}" ใหญ่เกินไป`, 'error');
+      push(tr('img_too_big', undefined, { name: file.name }), 'error');
       return null;
     }
     const compressed = await compressImage(file, { maxEdge: 1600, quality: 0.85 });
     if (compressed.size > SHOP_IMAGE_MAX_BYTES) {
-      push(`"${file.name}" ใหญ่เกิน 5 MB`, 'error');
+      push(tr('img_over_5mb', undefined, { name: file.name }), 'error');
       return null;
     }
     const body = new FormData();
@@ -53,12 +55,12 @@ export function ImageUploader({
       const res = await fetch('/api/shop-assets/image', { method: 'POST', body });
       const json = (await res.json()) as { data?: { url?: string }; error?: string };
       if (!res.ok || !json.data?.url) {
-        push(json.error ?? 'อัปโหลดรูปไม่สำเร็จ', 'error');
+        push(json.error ?? tr('img_upload_failed'), 'error');
         return null;
       }
       return json.data.url;
     } catch {
-      push('อัปโหลดรูปไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', 'error');
+      push(tr('img_upload_network'), 'error');
       return null;
     }
   }
@@ -67,7 +69,7 @@ export function ImageUploader({
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
     if (files.length === 0) return;
-    if (files.length > remaining) push(`เพิ่มได้อีก ${remaining} รูป (สูงสุด ${max} รูป)`, 'error');
+    if (files.length > remaining) push(tr('img_remaining', undefined, { remaining, max }), 'error');
 
     setUploading(true);
     const added: string[] = [];
@@ -89,18 +91,18 @@ export function ImageUploader({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt={`${label} ${index + 1}`} className="h-full w-full object-cover" />
             {max > 1 && index === 0 ? (
-              <span className="absolute left-1 top-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-medium text-white">รูปปก</span>
+              <span className="absolute left-1 top-1 rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-medium text-white">{tr('img_cover')}</span>
             ) : null}
             <div className="absolute inset-x-0 bottom-0 flex justify-between bg-slate-900/60 px-1 py-0.5 text-[10px] text-white">
               {max > 1 && index > 0 ? (
                 <button type="button" onClick={() => onChange([url, ...value.filter((u) => u !== url)])}>
-                  ตั้งเป็นรูปปก
+                  {tr('img_make_cover')}
                 </button>
               ) : (
                 <span />
               )}
-              <button type="button" aria-label={`ลบรูปที่ ${index + 1}`} onClick={() => onChange(value.filter((u) => u !== url))}>
-                ลบ
+              <button type="button" aria-label={tr('img_delete_n', undefined, { n: index + 1 })} onClick={() => onChange(value.filter((u) => u !== url))}>
+                {tr('delete')}
               </button>
             </div>
           </div>
@@ -113,7 +115,7 @@ export function ImageUploader({
             className="flex h-24 w-24 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-60"
           >
             <span className="text-xl leading-none">{uploading ? '…' : '+'}</span>
-            <span className="mt-1">{uploading ? 'กำลังอัปโหลด' : 'เพิ่มรูป'}</span>
+            <span className="mt-1">{uploading ? tr('img_uploading') : tr('img_add')}</span>
           </button>
         ) : null}
       </div>

@@ -5,11 +5,14 @@ import Link from 'next/link';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { createClient } from '@/lib/supabase/client';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { OTP_MAX, isOtpComplete } from '@/lib/auth/otp';
 
 type Step = 'email' | 'otp' | 'password' | 'done';
 
+/** Password reset by emailed OTP: email, code, new password. */
 export default function ForgotPasswordPage() {
+  const { t } = useTranslation('portalShell');
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -60,12 +63,12 @@ export default function ForgotPasswordPage() {
   return (
     <main className="min-h-screen grid place-items-center p-4">
       <section className="card w-full max-w-md p-6">
-        <h1 className="text-2xl font-bold">ลืมรหัสผ่าน</h1>
+        <h1 className="text-2xl font-bold">{t('forgot_title')}</h1>
 
         {step === 'email' && (
           <>
             <p className="mt-1 text-sm text-slate-600">
-              กรอก Email ของคุณ ระบบจะส่งรหัส OTP ให้ทางอีเมล
+              {t('forgot_intro')}
             </p>
             <div className="mt-4 space-y-3">
               <input
@@ -82,7 +85,7 @@ export default function ForgotPasswordPage() {
                 onClick={sendOtp}
                 className="btn-primary w-full"
               >
-                {loading ? 'กำลังส่ง...' : 'ส่งรหัส OTP'}
+                {loading ? t('sending') : t('send_otp')}
               </button>
             </div>
           </>
@@ -91,7 +94,7 @@ export default function ForgotPasswordPage() {
         {step === 'otp' && (
           <>
             <p className="mt-1 text-sm text-slate-600">
-              กรอกรหัสที่ส่งไปยัง{' '}
+              {t('otp_sent_to')}{' '}
               <span className="font-medium text-slate-800">{email}</span>
             </p>
             <div className="mt-4 space-y-3">
@@ -100,7 +103,7 @@ export default function ForgotPasswordPage() {
                 type="text"
                 inputMode="numeric"
                 maxLength={OTP_MAX}
-                placeholder="รหัสจากอีเมล"
+                placeholder={t('otp_placeholder')}
                 value={otp}
                 onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
                 autoComplete="one-time-code"
@@ -112,14 +115,14 @@ export default function ForgotPasswordPage() {
                 onClick={verifyOtp}
                 className="btn-primary w-full"
               >
-                {loading ? 'กำลังตรวจสอบ...' : 'ยืนยัน OTP'}
+                {loading ? t('verifying') : t('verify_otp')}
               </button>
               <button
                 type="button"
                 onClick={() => { setStep('email'); setOtp(''); setError(''); }}
                 className="w-full text-sm text-brand-700 hover:underline"
               >
-                ส่งรหัสใหม่
+                {t('resend_code')}
               </button>
             </div>
           </>
@@ -127,13 +130,13 @@ export default function ForgotPasswordPage() {
 
         {step === 'password' && (
           <>
-            <p className="mt-1 text-sm text-slate-600">ตั้งรหัสผ่านใหม่</p>
+            <p className="mt-1 text-sm text-slate-600">{t('new_password_intro')}</p>
             <div className="mt-4 space-y-3">
               <div className="relative">
                 <input
                   className="input w-full pr-10"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)"
+                  placeholder={t('new_password_placeholder', undefined, { min: 8 })}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   autoFocus
@@ -143,7 +146,7 @@ export default function ForgotPasswordPage() {
                   onClick={() => setShowPassword(p => !p)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                   tabIndex={-1}
-                  aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                  aria-label={showPassword ? t('hide_password') : t('show_password')}
                 >
                   {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
                 </button>
@@ -154,7 +157,7 @@ export default function ForgotPasswordPage() {
                 onClick={updatePassword}
                 className="btn-primary w-full"
               >
-                {loading ? 'กำลังบันทึก...' : 'เปลี่ยนรหัสผ่าน'}
+                {loading ? t('saving') : t('change_password')}
               </button>
             </div>
           </>
@@ -162,9 +165,9 @@ export default function ForgotPasswordPage() {
 
         {step === 'done' && (
           <div className="mt-4 space-y-3">
-            <p className="text-sm text-green-600 font-medium">เปลี่ยนรหัสผ่านสำเร็จ</p>
+            <p className="text-sm text-green-600 font-medium">{t('password_changed')}</p>
             <Link href="/login" className="btn-primary w-full block text-center">
-              เข้าสู่ระบบ
+              {t('login_title')}
             </Link>
           </div>
         )}
@@ -172,7 +175,7 @@ export default function ForgotPasswordPage() {
         {step !== 'done' && (
           <p className="mt-4 text-sm">
             <Link href="/login" className="text-brand-700 hover:underline">
-              กลับหน้าเข้าสู่ระบบ
+              {t('back_to_login')}
             </Link>
           </p>
         )}

@@ -64,6 +64,7 @@ export function LineUserPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation('bookings');
+  const { t: tb, lang } = useTranslation('portalBookings');
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [open, setOpen] = useState(false);
@@ -122,7 +123,7 @@ export function LineUserPicker({
         fullWidth
         label={label}
         value={value ? lineUserPrimaryLabel(value) : ''}
-        placeholder={t('line_user_search_placeholder', 'แตะเพื่อค้นหา LINE User')}
+        placeholder={tb('line_user_search_placeholder', 'แตะเพื่อค้นหา LINE User')}
         helperText={secondaryOfValue || undefined}
         disabled={disabled}
         onClick={() => { if (!disabled) setOpen(true); }}
@@ -145,7 +146,7 @@ export function LineUserPicker({
                 <IconButton
                   size="small"
                   edge="end"
-                  aria-label={t('line_user_clear', 'ไม่เลือก LINE User')}
+                  aria-label={tb('line_user_clear', 'ไม่เลือก LINE User')}
                   onClick={(e) => { e.stopPropagation(); onChange(null); }}
                 >
                   <ClearRoundedIcon fontSize="small" />
@@ -162,7 +163,7 @@ export function LineUserPicker({
         fullScreen={mobile}
         fullWidth
         maxWidth="xs"
-        aria-label={t('line_user_search_title', 'ค้นหา LINE User')}
+        aria-label={tb('line_user_search_title', 'ค้นหา LINE User')}
         slotProps={{
           paper: {
             sx: {
@@ -177,7 +178,7 @@ export function LineUserPicker({
         }}
       >
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ pl: 2, pr: 1, py: 1 }}>
-          <Typography variant="subtitle1" fontWeight={700}>{t('line_user_search_title', 'ค้นหา LINE User')}</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{tb('line_user_search_title', 'ค้นหา LINE User')}</Typography>
           <IconButton onClick={close} aria-label={t('close', 'ปิด')}><CloseRoundedIcon /></IconButton>
         </Stack>
         <Box sx={{ px: 2, pb: 1.5 }}>
@@ -188,7 +189,7 @@ export function LineUserPicker({
             type="search"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={t('line_user_search_hint', 'ชื่อ LINE ชื่อเล่น ชื่อจำ หรือเบอร์โทร')}
+            placeholder={tb('line_user_search_hint', 'ชื่อ LINE ชื่อเล่น ชื่อจำ หรือเบอร์โทร')}
             slotProps={{
               htmlInput: {
                 inputMode: 'search',
@@ -197,7 +198,7 @@ export function LineUserPicker({
                 autoCorrect: 'off',
                 autoCapitalize: 'none',
                 spellCheck: false,
-                'aria-label': t('line_user_search_title', 'ค้นหา LINE User'),
+                'aria-label': tb('line_user_search_title', 'ค้นหา LINE User'),
                 // 16px stops iOS Safari from zooming the page when the field gets focus.
                 style: { fontSize: 16 },
               },
@@ -222,19 +223,19 @@ export function LineUserPicker({
         <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
           {failed ? (
             <Typography variant="body2" color="error" sx={{ px: 2, py: 3, textAlign: 'center' }}>
-              {t('line_user_search_failed', 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง')}
+              {tb('line_user_search_failed', 'ค้นหาไม่สำเร็จ ลองใหม่อีกครั้ง')}
             </Typography>
           ) : !loading && options.length === 0 ? (
             <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 3, textAlign: 'center' }}>
               {text.trim()
-                ? t('line_user_search_empty', 'ไม่พบ LINE User ลองพิมพ์ชื่อ LINE ชื่อเล่น ชื่อจำ หรือเบอร์โทร')
-                : t('line_user_none_yet', 'ยังไม่มี LINE User ของร้าน')}
+                ? tb('line_user_search_empty', 'ไม่พบ LINE User ลองพิมพ์ชื่อ LINE ชื่อเล่น ชื่อจำ หรือเบอร์โทร')
+                : tb('line_user_none_yet', 'ยังไม่มี LINE User ของร้าน')}
             </Typography>
           ) : (
             <List disablePadding>
               {value ? (
                 <ListItemButton onClick={() => pick(null)} sx={{ minHeight: 52 }}>
-                  <ListItemText primary={t('line_user_clear', 'ไม่เลือก LINE User')} slotProps={{ primary: { color: 'text.secondary' } }} />
+                  <ListItemText primary={tb('line_user_clear', 'ไม่เลือก LINE User')} slotProps={{ primary: { color: 'text.secondary' } }} />
                 </ListItemButton>
               ) : null}
               {options.map((u) => {
@@ -252,7 +253,7 @@ export function LineUserPicker({
               })}
               {!text.trim() && options.length >= 30 ? (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, py: 1.5, textAlign: 'center' }}>
-                  {t('line_user_search_more', 'แสดง 30 คนล่าสุด พิมพ์ค้นหาเพื่อหาคนอื่น')}
+                  {tb('line_user_search_more', 'แสดง 30 คนล่าสุด พิมพ์ค้นหาเพื่อหาคนอื่น')}
                 </Typography>
               ) : null}
             </List>

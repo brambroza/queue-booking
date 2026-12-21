@@ -8,6 +8,8 @@ import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded';
 import { useToast } from '@/components/ui/toast';
 import { LiffFnbPhotoMenu } from '@/components/line/liff-fnb-photo-menu';
 import { FnbMenuBadges } from '@/components/line/liff-fnb-menu-badges';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatMoney, formatTime } from '@/lib/i18n/format';
 
 type MenuItem = {
   id: string;
@@ -59,9 +61,7 @@ type Bill = {
   payment?: FnbPayment | null;
 };
 
-const STATUS_LABEL: Record<MyOrder['status'], string> = { scheduled: 'สั่งล่วงหน้าแล้ว', new: 'ส่งแล้ว รอร้านรับ', preparing: 'กำลังเตรียม', served: 'เสิร์ฟแล้ว', cancelled: 'ยกเลิก' };
 const STATUS_COLOR: Record<MyOrder['status'], 'warning' | 'info' | 'success' | 'default'> = { scheduled: 'default', new: 'warning', preparing: 'info', served: 'success', cancelled: 'default' };
-const baht = (n: number) => `${n.toLocaleString('th-TH')} บาท`;
 
 type Props = {
   open: boolean;
@@ -104,8 +104,11 @@ type Props = {
 
 /** LIFF bottom sheet: pick from the menu, send the order, follow its status. */
 export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabel, lineUserId, getIdToken, variant = 'sheet', mode = 'onsite', preorder, photoMenu = false }: Props) {
+  const { t, lang } = useTranslation('liffFnb');
+  /** Baht amount in the display language. */
+  const baht = (n: number) => formatMoney(n, lang);
   const isPreorder = mode === 'preorder';
-  const servedAt = isPreorder && preorder?.pickup ? 'รับที่ร้าน' : `เสิร์ฟที่ ${placeLabel}`;
+  const servedAt = isPreorder && preorder?.pickup ? t('pickup_at_shop') : t('served_at', undefined, { place: placeLabel });
   const { push } = useToast();
   const [items, setItems] = useState<MenuItem[]>([]);
   const [enabled, setEnabled] = useState(true);
@@ -148,7 +151,7 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
     });
     const json = await res.json().catch(() => ({}));
     setBillLoading(false);
-    if (!res.ok) return push((json as { error?: string }).error ?? 'โหลดบิลไม่สำเร็จ', 'error');
+    if (!res.ok) return push((json as { error?: string }).error ?? t('bill_load_failed'), 'error');
     setBill((json as { data: Bill }).data);
   }, [shopKey, identity, push]);
 
@@ -162,8 +165,8 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
     });
     const json = await res.json().catch(() => ({}));
     setRequesting('');
-    if (!res.ok) return push((json as { error?: string }).error ?? 'ส่งคำขอไม่สำเร็จ', 'error');
-    push(type === 'bill' ? 'แจ้งร้านขอเช็คบิลแล้ว' : 'เรียกพนักงานแล้ว');
+    if (!res.ok) return push((json as { error?: string }).error ?? t('request_failed'), 'error');
+    push(type === 'bill' ? t('bill_requested_toast') : t('staff_called_toast'));
     await loadOrders();
   }
 
@@ -235,9 +238,9 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
     setSending(false);
     if (!res.ok) {
       if (res.status === 409) void loadMenu();
-      return push((json as { error?: string }).error ?? 'ส่งออเดอร์ไม่สำเร็จ', 'error');
+      return push((json as { error?: string }).error ?? t('order_failed'), 'error');
     }
-    push(isPreorder ? 'รับออเดอร์ล่วงหน้าแล้ว' : 'ส่งออเดอร์ให้ร้านแล้ว');
+    push(isPreorder ? t('preorder_received_toast') : t('order_sent_toast'));
     setCart({});
     setNote('');
     await loadOrders();
@@ -261,10 +264,10 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
         ) : (
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
             <Box>
-              <Typography variant="h6" fontWeight={800}>{isPreorder ? 'สั่งอาหารล่วงหน้า' : 'สั่งอาหาร / เครื่องดื่ม'}</Typography>
+              <Typography variant="h6" fontWeight={800}>{isPreorder ? t('title_preorder') : t('title_order')}</Typography>
               <Typography variant="caption" color="text.secondary">{servedAt}{isPreorder && preorder ? ` · ${preorder.whenLabel}` : ''}</Typography>
             </Box>
-            <IconButton aria-label="ปิด" onClick={onClose}><CloseRoundedIcon /></IconButton>
+            <IconButton aria-label={t('close')} onClick={onClose}><CloseRoundedIcon /></IconButton>
           </Stack>
         )}
 
@@ -273,12 +276,12 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
             {preorder ? (
               <Alert severity="info">
                 {preorder.requirePrepay
-                  ? `ร้านจะเริ่มทำเมื่อชำระเงินแล้ว ประมาณ ${preorder.kitchenTime} น. เพื่อให้พร้อม${preorder.pickup ? 'รับ' : 'เสิร์ฟ'}ตามเวลา`
-                  : `ชำระแล้วร้านเริ่มทำประมาณ ${preorder.kitchenTime} น. ถ้ายังไม่ชำระ ร้านจะเริ่มทำเมื่อคุณมาถึง`}
+                  ? t(preorder.pickup ? 'prepay_required_pickup' : 'prepay_required_serve', undefined, { time: preorder.kitchenTime })
+                  : t('prepay_optional', undefined, { time: preorder.kitchenTime })}
               </Alert>
             ) : null}
             <Button fullWidth variant={view === 'bill' ? 'contained' : 'outlined'} onClick={() => (view === 'bill' ? setView('menu') : openBill())} sx={{ minHeight: 44 }}>
-              {view === 'bill' ? 'กลับไปสั่งอาหาร' : 'ดูยอด / ชำระเงิน'}
+              {view === 'bill' ? t('back_to_menu') : t('view_total_pay')}
             </Button>
           </Stack>
         ) : (() => {
@@ -294,10 +297,10 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                 onClick={() => void sendRequest('call_staff')}
                 sx={{ minHeight: 44 }}
               >
-                {callReq ? (callReq.status === 'acknowledged' ? 'พนักงานรับทราบแล้ว' : 'เรียกแล้ว รอพนักงาน') : 'เรียกพนักงาน'}
+                {callReq ? (callReq.status === 'acknowledged' ? t('staff_acknowledged') : t('staff_called_waiting')) : t('call_staff')}
               </Button>
               <Button fullWidth variant={view === 'bill' ? 'contained' : 'outlined'} onClick={() => (view === 'bill' ? setView('menu') : openBill())} sx={{ minHeight: 44 }}>
-                {billReq ? (billReq.status === 'acknowledged' ? 'ร้านรับเรื่องเช็คบิลแล้ว' : 'ขอเช็คบิลแล้ว') : view === 'bill' ? 'กลับไปสั่งอาหาร' : 'เช็คบิล'}
+                {billReq ? (billReq.status === 'acknowledged' ? t('bill_acknowledged') : t('bill_requested')) : view === 'bill' ? t('back_to_menu') : t('check_bill')}
               </Button>
             </Stack>
           );
@@ -312,8 +315,8 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                 <Box sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', p: 1.5 }}>
                   {isPreorder && preorder?.pickup && bill.booking_amount === 0 ? null : (
                     <Stack direction="row" justifyContent="space-between">
-                      <Typography>ค่าบริการ {placeLabel}</Typography>
-                      <Typography>{bill.booking_paid ? 'ชำระแล้ว' : baht(bill.booking_amount)}</Typography>
+                      <Typography>{t('service_fee', undefined, { place: placeLabel })}</Typography>
+                      <Typography>{bill.booking_paid ? t('paid') : baht(bill.booking_amount)}</Typography>
                     </Stack>
                   )}
                   {bill.fnb_lines.map((l) => (
@@ -322,15 +325,15 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                       <Typography color="text.secondary">{baht(l.amount)}</Typography>
                     </Stack>
                   ))}
-                  {bill.fnb_lines.length === 0 ? <Typography variant="body2" color="text.secondary">ยังไม่มีรายการอาหาร</Typography> : null}
+                  {bill.fnb_lines.length === 0 ? <Typography variant="body2" color="text.secondary">{t('no_food_lines')}</Typography> : null}
                   {(bill.fnb_paid ?? 0) > 0 ? (
                     <Stack direction="row" justifyContent="space-between">
-                      <Typography color="success.main">ชำระค่าอาหารแล้ว</Typography>
+                      <Typography color="success.main">{t('food_paid')}</Typography>
                       <Typography color="success.main">−{baht(bill.fnb_paid ?? 0)}</Typography>
                     </Stack>
                   ) : null}
                   <Stack direction="row" justifyContent="space-between" sx={{ mt: 1, pt: 1, borderTop: 1, borderColor: 'divider' }}>
-                    <Typography fontWeight={800}>ยอดที่ต้องชำระ</Typography>
+                    <Typography fontWeight={800}>{t('amount_due')}</Typography>
                     <Typography fontWeight={800}>{baht(bill.due_total)}</Typography>
                   </Stack>
                 </Box>
@@ -349,12 +352,12 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                     }}
                   />
                 ) : null}
-                {isPreorder ? null : <Alert severity="info">ยอดนี้เป็นยอดโดยประมาณ พนักงานจะยืนยันยอดจริงที่บูท (เช่น กรณีใช้เวลาเกิน)</Alert>}
+                {isPreorder ? null : <Alert severity="info">{t('estimate_notice')}</Alert>}
                 {isPreorder ? null : requests.some((r) => r.request_type === 'bill') ? (
-                  <Alert severity="success">แจ้งร้านแล้ว พนักงานจะนำบิลมาให้ที่ {placeLabel}</Alert>
+                  <Alert severity="success">{t('bill_on_the_way', undefined, { place: placeLabel })}</Alert>
                 ) : (
                   <Button fullWidth variant="contained" size="large" disabled={requesting === 'bill'} onClick={() => void sendRequest('bill')} sx={{ minHeight: 48 }}>
-                    {requesting === 'bill' ? 'กำลังส่ง…' : 'ขอเช็คบิล'}
+                    {requesting === 'bill' ? t('sending') : t('ask_for_bill')}
                   </Button>
                 )}
               </>
@@ -368,11 +371,11 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
               <Box key={o.id} sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', p: 1.25 }}>
                 <Stack direction="row" justifyContent="space-between" alignItems="center">
                   <Typography variant="body2" fontWeight={700}>
-                    ออเดอร์ {new Date(o.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}
+                    {t('order_at', undefined, { time: formatTime(o.created_at) })}
                   </Typography>
                   <Stack direction="row" spacing={0.5} alignItems="center">
-                    {o.paid ? <Chip size="small" color="success" variant="outlined" label="ชำระแล้ว" /> : null}
-                    <Chip size="small" color={STATUS_COLOR[o.status] ?? 'default'} label={STATUS_LABEL[o.status] ?? o.status} />
+                    {o.paid ? <Chip size="small" color="success" variant="outlined" label={t('paid')} /> : null}
+                    <Chip size="small" color={STATUS_COLOR[o.status] ?? 'default'} label={t(`status_${o.status}`, o.status)} />
                   </Stack>
                 </Stack>
                 <Typography variant="body2" color="text.secondary">
@@ -386,11 +389,11 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
         {view === 'bill' ? null : loading ? (
           <Stack alignItems="center" sx={{ py: 4 }}><CircularProgress size={28} /></Stack>
         ) : !enabled || items.length === 0 ? (
-          <Alert severity="info">ตอนนี้ยังไม่เปิดให้สั่งอาหารผ่าน LINE กรุณาติดต่อพนักงาน</Alert>
+          <Alert severity="info">{t('not_open')}</Alert>
         ) : photoMenu ? (
           <Stack spacing={2}>
             <LiffFnbPhotoMenu grouped={grouped} cart={cart} onChange={change} barBackground={isPage ? 'background.default' : 'background.paper'} />
-            <TextField label="หมายเหตุถึงร้าน (ไม่บังคับ)" size="small" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
+            <TextField label={t('note_label')} size="small" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
           </Stack>
         ) : (
           <Stack spacing={2}>
@@ -418,14 +421,14 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                           <Stack direction="row" alignItems="center" spacing={0.5}>
                             {qty > 0 ? (
                               <>
-                                <IconButton size="small" aria-label="ลด" onClick={() => change(item.id, -1)}><RemoveRoundedIcon fontSize="small" /></IconButton>
+                                <IconButton size="small" aria-label={t('decrease')} onClick={() => change(item.id, -1)}><RemoveRoundedIcon fontSize="small" /></IconButton>
                                 <Typography sx={{ minWidth: 20, textAlign: 'center' }} fontWeight={700}>{qty}</Typography>
                               </>
                             ) : null}
-                            <IconButton size="small" color="primary" aria-label="เพิ่ม" onClick={() => change(item.id, 1)}><AddRoundedIcon fontSize="small" /></IconButton>
+                            <IconButton size="small" color="primary" aria-label={t('increase')} onClick={() => change(item.id, 1)}><AddRoundedIcon fontSize="small" /></IconButton>
                           </Stack>
                         ) : (
-                          <Chip size="small" label="หมด" />
+                          <Chip size="small" label={t('sold_out')} />
                         )}
                       </Stack>
                     );
@@ -433,7 +436,7 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
                 </Stack>
               </Box>
             ))}
-            <TextField label="หมายเหตุถึงร้าน (ไม่บังคับ)" size="small" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
+            <TextField label={t('note_label')} size="small" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 300 }} />
           </Stack>
         )}
       </Box>
@@ -454,7 +457,7 @@ export function LiffFnbOrderSheet({ open, onClose, shopKey, bookingId, placeLabe
           }}
         >
           <Button fullWidth variant="contained" size="large" disabled={sending} onClick={() => void send()} sx={{ minHeight: 48 }}>
-            {sending ? 'กำลังส่ง…' : `${isPreorder ? 'สั่งล่วงหน้า' : 'ส่งออเดอร์'} ${count} รายการ · ${baht(total)}`}
+            {sending ? t('sending') : t(isPreorder ? 'submit_preorder' : 'submit_order', undefined, { count, amount: baht(total) })}
           </Button>
         </Box>
       ) : null}
@@ -493,6 +496,9 @@ type PayBlockProps = {
  */
 function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, payment, onChanged }: PayBlockProps) {
   const { push } = useToast();
+  const { t, lang } = useTranslation('liffFnb');
+  /** Baht amount in the display language. */
+  const baht = (n: number) => formatMoney(n, lang);
   const [current, setCurrent] = useState<FnbPayment | null>(payment);
   const [busy, setBusy] = useState<'' | 'open' | 'slip'>('');
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -511,7 +517,7 @@ function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, pay
     const json = await res.json().catch(() => ({}));
     setBusy('');
     if (!res.ok) {
-      push((json as { error?: string }).error ?? 'เริ่มการชำระเงินไม่สำเร็จ', 'error');
+      push((json as { error?: string }).error ?? t('pay_start_failed'), 'error');
       return onChanged();
     }
     setCurrent((json as { data: FnbPayment }).data);
@@ -531,14 +537,14 @@ function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, pay
     const res = await fetch(`/api/public/shop/${shopKey}/fnb/pay/slip`, { method: 'POST', body: form });
     const json = await res.json().catch(() => ({}));
     setBusy('');
-    if (!res.ok) return push((json as { error?: string }).error ?? 'ส่งสลิปไม่สำเร็จ', 'error');
-    push('ส่งสลิปแล้ว รอร้านตรวจสอบ');
+    if (!res.ok) return push((json as { error?: string }).error ?? t('slip_failed'), 'error');
+    push(t('slip_sent_toast'));
     setCurrent({ ...current, status: 'awaiting_verification', reject_reason: null });
     onChanged();
   }
 
   if (due <= 0) {
-    return paid > 0 ? <Alert severity="success">ชำระค่าอาหารครบแล้ว {baht(paid)}</Alert> : null;
+    return paid > 0 ? <Alert severity="success">{t('food_fully_paid', undefined, { amount: baht(paid) })}</Alert> : null;
   }
 
   const slipInput = <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void sendSlip(e)} />;
@@ -546,7 +552,7 @@ function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, pay
   if (!current || current.status === 'paid' || current.status === 'cancelled') {
     return (
       <Button fullWidth variant="contained" size="large" disabled={busy === 'open'} onClick={() => void openPayment()} sx={{ minHeight: 48 }}>
-        {busy === 'open' ? 'กำลังสร้าง QR…' : `ชำระค่าอาหาร ${baht(due)} ด้วย QR พร้อมเพย์`}
+        {busy === 'open' ? t('creating_qr') : t('pay_food_qr', undefined, { amount: baht(due) })}
       </Button>
     );
   }
@@ -555,9 +561,9 @@ function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, pay
     return (
       <Stack spacing={1}>
         {slipInput}
-        <Alert severity="info">ส่งสลิป {baht(current.amount)} แล้ว รอร้านตรวจสอบ ผลจะขึ้นที่หน้านี้และในแชท LINE</Alert>
+        <Alert severity="info">{t('slip_in_review', undefined, { amount: baht(current.amount) })}</Alert>
         <Button variant="text" size="small" disabled={busy === 'slip'} onClick={() => fileRef.current?.click()}>
-          {busy === 'slip' ? 'กำลังส่ง…' : 'ส่งสลิปใหม่ (ถ้าส่งผิดรูป)'}
+          {busy === 'slip' ? t('sending') : t('resend_slip')}
         </Button>
       </Stack>
     );
@@ -567,23 +573,23 @@ function FnbPayBlock({ shopKey, identity, lineUserId, getIdToken, due, paid, pay
     <Stack spacing={1.25} alignItems="center" sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', p: 1.5 }}>
       {slipInput}
       {current.status === 'rejected' ? (
-        <Alert severity="error" sx={{ width: '100%' }}>สลิปไม่ผ่านการตรวจสอบ{current.reject_reason ? `: ${current.reject_reason}` : ''} กรุณาส่งสลิปใหม่</Alert>
+        <Alert severity="error" sx={{ width: '100%' }}>{current.reject_reason ? t('slip_rejected_reason', undefined, { reason: current.reject_reason }) : t('slip_rejected')}</Alert>
       ) : null}
-      <Typography fontWeight={800}>สแกนจ่ายค่าอาหาร {baht(current.amount)}</Typography>
+      <Typography fontWeight={800}>{t('scan_to_pay', undefined, { amount: baht(current.amount) })}</Typography>
       {current.amount !== due ? (
         <Alert severity="warning" sx={{ width: '100%' }}>
-          ยอดค้างชำระเปลี่ยนเป็น {baht(due)} แล้ว
-          <Button size="small" onClick={() => void openPayment()} disabled={busy === 'open'} sx={{ ml: 1 }}>อัปเดต QR</Button>
+          {t('due_changed', undefined, { amount: baht(due) })}
+          <Button size="small" onClick={() => void openPayment()} disabled={busy === 'open'} sx={{ ml: 1 }}>{t('update_qr')}</Button>
         </Alert>
       ) : null}
       {current.qr_image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={current.qr_image_url} alt="QR พร้อมเพย์สำหรับชำระค่าอาหาร" style={{ width: 220, height: 220, borderRadius: 8 }} />
+        <img src={current.qr_image_url} alt={t('qr_alt')} style={{ width: 220, height: 220, borderRadius: 8 }} />
       ) : null}
-      {current.promptpay_display_name ? <Typography variant="body2" color="text.secondary">ผู้รับ: {current.promptpay_display_name}</Typography> : null}
-      <Typography variant="caption" color="text.secondary" textAlign="center">บันทึกรูป QR แล้วสแกนในแอปธนาคาร จ่ายเสร็จส่งสลิปที่ปุ่มด้านล่าง ยอดนี้เฉพาะค่าอาหาร</Typography>
+      {current.promptpay_display_name ? <Typography variant="body2" color="text.secondary">{t('payee', undefined, { name: current.promptpay_display_name })}</Typography> : null}
+      <Typography variant="caption" color="text.secondary" textAlign="center">{t('qr_help')}</Typography>
       <Button fullWidth variant="contained" size="large" disabled={busy === 'slip'} onClick={() => fileRef.current?.click()} sx={{ minHeight: 48 }}>
-        {busy === 'slip' ? 'กำลังส่งสลิป…' : 'ส่งสลิปการโอน'}
+        {busy === 'slip' ? t('sending_slip') : t('send_slip')}
       </Button>
     </Stack>
   );

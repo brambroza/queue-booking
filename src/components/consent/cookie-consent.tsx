@@ -28,6 +28,7 @@ import {
   getConsent,
   saveConsent,
 } from '@/lib/consent/cookie-consent';
+import { useTranslation } from '@/lib/i18n/useTranslation';
 
 const PRIVACY_HREF = '/privacy';
 
@@ -36,32 +37,16 @@ const HIDDEN_PREFIXES = ['/liff', '/display'];
 
 type Prefs = { analytics: boolean; marketing: boolean };
 
-const categories: Array<{
-  key: keyof Prefs | 'necessary';
-  title: string;
-  desc: string;
-  locked?: boolean;
-}> = [
-  {
-    key: 'necessary',
-    title: 'คุกกี้ที่จำเป็น',
-    desc: 'จำเป็นต่อการทำงานพื้นฐานของระบบ เช่น การเข้าสู่ระบบและความปลอดภัย ไม่สามารถปิดได้',
-    locked: true,
-  },
-  {
-    key: 'analytics',
-    title: 'คุกกี้เพื่อการวิเคราะห์',
-    desc: 'ช่วยให้เราเข้าใจการใช้งานเว็บไซต์ เพื่อปรับปรุงประสบการณ์ให้ดียิ่งขึ้น',
-  },
-  {
-    key: 'marketing',
-    title: 'คุกกี้เพื่อการตลาด',
-    desc: 'ใช้เพื่อนำเสนอเนื้อหาและโฆษณาให้ตรงกับความสนใจของคุณ',
-  },
+/** Cookie categories of the settings dialog; texts are `cookie_<key>_title` / `_desc` in `portalShell`. */
+const categories: Array<{ key: keyof Prefs | 'necessary'; locked?: boolean }> = [
+  { key: 'necessary', locked: true },
+  { key: 'analytics' },
+  { key: 'marketing' },
 ];
 
 export function CookieConsent() {
   const pathname = usePathname();
+  const { t } = useTranslation('portalShell');
   const [open, setOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>({ analytics: false, marketing: false });
@@ -149,20 +134,19 @@ export function CookieConsent() {
               </Box>
               <Box sx={{ minWidth: 0 }}>
                 <Typography fontWeight={800} sx={{ fontSize: 15 }}>
-                  เว็บไซต์นี้ใช้คุกกี้ 🍪
+                  {t('cookie_banner_title')}
                 </Typography>
                 {/* Phones get one short line so the banner does not cover half the screen; the full text stays from sm up. */}
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, lineHeight: 1.6, display: { xs: 'block', sm: 'none' } }}>
-                  เพื่อให้ระบบทำงานและวิเคราะห์การใช้งาน{' '}
+                  {t('cookie_banner_short')}{' '}
                   <MLink component={Link} href={PRIVACY_HREF} underline="hover" sx={{ fontWeight: 600 }}>
-                    นโยบาย
+                    {t('cookie_policy_short')}
                   </MLink>
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, lineHeight: 1.7, display: { xs: 'none', sm: 'block' } }}>
-                  เราใช้คุกกี้เพื่อให้ระบบทำงานได้อย่างสมบูรณ์และวิเคราะห์การใช้งาน เพื่อพัฒนาประสบการณ์ให้ดียิ่งขึ้น
-                  อ่านเพิ่มเติมได้ที่{' '}
+                  {t('cookie_banner_long')}{' '}
                   <MLink component={Link} href={PRIVACY_HREF} underline="hover" sx={{ fontWeight: 600 }}>
-                    นโยบายความเป็นส่วนตัว
+                    {t('cookie_policy_long')}
                   </MLink>
                 </Typography>
               </Box>
@@ -177,14 +161,14 @@ export function CookieConsent() {
                 size="small"
                 sx={{ color: 'text.secondary', flexShrink: 0 }}
               >
-                ตั้งค่า
+                {t('cookie_settings')}
               </Button>
               <Box sx={{ flex: 1 }} />
               <Button onClick={rejectAll} variant="outlined" size="small" sx={{ flexShrink: 0 }}>
-                ปฏิเสธ
+                {t('cookie_reject')}
               </Button>
               <Button onClick={acceptAll} variant="contained" size="small" sx={{ flexShrink: 0 }}>
-                ยอมรับทั้งหมด
+                {t('cookie_accept_all')}
               </Button>
             </Stack>
           </Paper>
@@ -199,11 +183,11 @@ export function CookieConsent() {
         PaperProps={{ sx: { borderRadius: 3 } }}
       >
         <DialogTitle sx={{ pr: 6, fontWeight: 800 }}>
-          ตั้งค่าคุกกี้
+          {t('cookie_settings_title')}
           <IconButton
             onClick={() => setSettingsOpen(false)}
             sx={{ position: 'absolute', right: 12, top: 12 }}
-            aria-label="ปิด"
+            aria-label={t('close')}
           >
             <CloseRoundedIcon />
           </IconButton>
@@ -223,10 +207,10 @@ export function CookieConsent() {
                 >
                   <Box sx={{ minWidth: 0 }}>
                     <Typography fontWeight={700} sx={{ fontSize: 14.5 }}>
-                      {c.title}
+                      {t(`cookie_${c.key}_title`)}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3, lineHeight: 1.6 }}>
-                      {c.desc}
+                      {t(`cookie_${c.key}_desc`)}
                     </Typography>
                   </Box>
                   <Switch
@@ -244,14 +228,14 @@ export function CookieConsent() {
         </DialogContent>
         <DialogActions sx={{ p: 2, gap: 1 }}>
           <Button onClick={rejectAll} variant="text" color="inherit" sx={{ color: 'text.secondary' }}>
-            ปฏิเสธทั้งหมด
+            {t('cookie_reject_all')}
           </Button>
           <Box sx={{ flex: 1 }} />
           <Button onClick={savePrefs} variant="outlined">
-            บันทึกการตั้งค่า
+            {t('cookie_save')}
           </Button>
           <Button onClick={acceptAll} variant="contained">
-            ยอมรับทั้งหมด
+            {t('cookie_accept_all')}
           </Button>
         </DialogActions>
       </Dialog>

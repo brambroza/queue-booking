@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { safeCreateNotification } from '@/lib/notifications/createNotification';
@@ -24,29 +26,30 @@ function randomHex(bytes: number) {
  * POST multipart: customer_package_id, file, id_token, line_user_id.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    return apiError(lang, 'invalid_payload', 400);
   }
   const id = String(form.get('customer_package_id') ?? '').trim();
   const idToken = String(form.get('id_token') ?? '').trim() || null;
   const lineUserId = String(form.get('line_user_id') ?? '').trim() || null;
   const file = form.get('file');
   if (!/^[0-9a-f-]{36}$/i.test(id) || !(file instanceof File) || file.size === 0) {
-    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    return apiError(lang, 'invalid_payload', 400);
   }
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, idToken ?? undefined)))) return tooManyRequests();
-  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', liffSubject(req, idToken ?? undefined)))) return tooManyRequests(lang);
+  if (!(await hitRateLimit(admin, 'liffIp', clientIp(req)))) return tooManyRequests(lang);
 
   const caller = await resolveLiffPackageCaller(admin, shopKey, lineUserId, idToken);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
   const { shop, customerId, lineUserPk } = caller;
-  if (!customerId) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
+  if (!customerId) return apiError(lang, 'package_not_found', 404);
 
   const { data: pkg } = await admin
     .from('customer_packages')
@@ -55,32 +58,32 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
     .eq('shop_id', shop.id)
     .eq('customer_id', customerId)
     .maybeSingle();
-  if (!pkg) return NextResponse.json({ error: 'ไม่พบแพ็กเกจ' }, { status: 404 });
-  if (!UPLOADABLE.has(String(pkg.status))) return NextResponse.json({ error: 'แพ็กเกจนี้ไม่ต้องส่งสลิปแล้ว' }, { status: 409 });
+  if (!pkg) return apiError(lang, 'package_not_found', 404);
+  if (!UPLOADABLE.has(String(pkg.status))) return apiError(lang, 'package_slip_not_needed', 409);
 
-  if (file.size > SLIP_MAX_BYTES) return NextResponse.json({ error: 'ไฟล์ใหญ่เกิน 5MB' }, { status: 400 });
+  if (file.size > SLIP_MAX_BYTES) return apiError(lang, 'file_too_large', 400);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffImageMime(bytes);
-  if (!mime || !SLIP_ALLOWED_MIME.includes(mime)) return NextResponse.json({ error: 'รองรับเฉพาะไฟล์รูป JPG, PNG หรือ WebP' }, { status: 400 });
+  if (!mime || !SLIP_ALLOWED_MIME.includes(mime)) return apiError(lang, 'file_type', 400);
 
   const { count } = await admin
     .from('package_slips')
     .select('id', { count: 'exact', head: true })
     .eq('customer_package_id', pkg.id)
     .gte('created_at', new Date(Date.now() - 3600_000).toISOString());
-  if ((count ?? 0) >= MAX_SLIPS_PER_PACKAGE_PER_HOUR) return NextResponse.json({ error: 'อัปโหลดบ่อยเกินไป กรุณารอสักครู่' }, { status: 429 });
+  if ((count ?? 0) >= MAX_SLIPS_PER_PACKAGE_PER_HOUR) return apiError(lang, 'upload_too_often', 429);
 
   try {
     await ensurePaymentSlipBucket(admin);
   } catch (e) {
     console.error('[package-slip] bucket error:', e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
   const storagePath = `${shop.id}/packages/${pkg.id}/${Date.now()}-${randomHex(6)}.${EXT_BY_MIME[mime]}`;
   const { error: uploadError } = await admin.storage.from(PAYMENT_SLIP_BUCKET).upload(storagePath, bytes, { contentType: mime, upsert: false });
   if (uploadError) {
     console.error('[package-slip] upload error:', uploadError.message);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
 
   // Older pending slips are replaced by this one.
@@ -96,7 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   if (insertError) {
     console.error('[package-slip] insert error:', insertError.message);
     await admin.storage.from(PAYMENT_SLIP_BUCKET).remove([storagePath]);
-    return NextResponse.json({ error: 'อัปโหลดไม่สำเร็จ' }, { status: 500 });
+    return apiError(lang, 'upload_failed', 500);
   }
   await admin
     .from('customer_packages')

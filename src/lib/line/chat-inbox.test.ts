@@ -96,3 +96,18 @@ describe('conversationMatches', () => {
     expect(conversationMatches({ display_name: null }, '  ')).toBe(true);
   });
 });
+
+describe('English labels', () => {
+  it('formats time, list time, day label and preview in English', () => {
+    expect(formatChatTime('2026-10-15T07:53:00Z', 'en')).toBe('14:53');
+    expect(formatChatListTime('2026-10-15T02:05:00Z', NOW, 'en')).toBe('09:05');
+    expect(formatChatListTime('2026-10-14T02:05:00Z', NOW, 'en')).toBe('Yesterday');
+    expect(formatChatListTime('2026-09-08T02:05:00Z', NOW, 'en')).toBe('8 Sep');
+    expect(formatChatListTime('2025-09-08T02:05:00Z', NOW, 'en')).toBe('8/9/25');
+    expect(formatChatDayLabel('2026-10-15', NOW, 'en')).toBe('Today');
+    expect(formatChatDayLabel('2026-07-15', NOW, 'en')).toBe('15 Jul (Wed)');
+    expect(formatChatDayLabel('2025-07-15', NOW, 'en')).toBe('15 Jul 2025 (Tue)');
+    expect(messagePreview({ direction: 'outbound', message_type: 'sticker', message_text: null }, 'en')).toBe('You: Sent a sticker');
+    expect(messagePreview({ direction: 'inbound', message_type: 'image', message_text: null }, 'en')).toBe('Sent a photo');
+  });
+});

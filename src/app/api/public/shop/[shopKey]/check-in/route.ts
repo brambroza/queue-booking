@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -21,19 +23,20 @@ const schema = z.object({
  * Ownership and eligibility are enforced inside `checkInBookingByCustomer`.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
   const payload = parsed.data;
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffAction', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const result = await checkInBookingByCustomer(admin, {
     shopId: shop.id,
@@ -44,9 +47,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
   });
   if (!result.ok) {
     if (result.reason === 'line_user_not_found' || result.reason === 'booking_not_found') {
-      return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
+      return apiError(lang, 'booking_not_found', 404);
     }
-    return NextResponse.json({ error: checkInDenialMessage(result.reason) }, { status: 400 });
+    return NextResponse.json({ error: checkInDenialMessage(result.reason, lang), code: `checkin_${result.reason}` }, { status: 400 });
   }
   // The customer is here: food they ordered ahead goes to the kitchen now.
   // Never throws, and is one indexed read for a booking without a pre-order.

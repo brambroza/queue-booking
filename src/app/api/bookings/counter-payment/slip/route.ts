@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -22,16 +24,17 @@ const EXT_BY_MIME: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 
  * payment state. Kept in the private slip bucket like customer slips.
  */
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile, branchScope } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'] });
     const form = await req.formData().catch(() => null);
     const bookingId = String(form?.get('booking_id') ?? '');
     const file = form?.get('file');
     if (!form || !UUID_RE.test(bookingId) || !(file instanceof File)) {
-      return NextResponse.json({ error: 'ข้อมูลไม่ถูกต้อง กรุณาเลือกรูปสลิป' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'counter_slip_invalid') }, { status: 400 });
     }
     if (file.size === 0 || file.size > SLIP_MAX_BYTES) {
-      return NextResponse.json({ error: 'รูปสลิปต้องไม่เกิน 5 MB' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'counter_slip_too_big') }, { status: 400 });
     }
 
     const { data: booking } = await supabase
@@ -40,16 +43,16 @@ export async function POST(req: Request) {
       .eq('id', bookingId)
       .eq('shop_id', profile.shop_id)
       .maybeSingle();
-    if (!booking) return NextResponse.json({ error: 'ไม่พบคิวนี้' }, { status: 404 });
+    if (!booking) return NextResponse.json({ error: staffText(lang, 'booking_not_found') }, { status: 404 });
     assertBranchAllowed(branchScope, booking.branch_id);
     if (booking.payment_status !== 'paid' || !isCounterPaymentMethod(booking.payment_method as string | null)) {
-      return NextResponse.json({ error: 'แนบสลิปได้เฉพาะคิวที่ร้านบันทึกรับเงินแล้ว', code: 'not_counter_payment' }, { status: 409 });
+      return NextResponse.json({ error: staffText(lang, 'counter_slip_not_counter'), code: 'not_counter_payment' }, { status: 409 });
     }
 
     const bytes = new Uint8Array(await file.arrayBuffer());
     const mime = sniffImageMime(bytes);
     if (!mime || !EXT_BY_MIME[mime]) {
-      return NextResponse.json({ error: 'รองรับเฉพาะรูป JPEG, PNG หรือ WebP' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'image_types_only') }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -60,7 +63,7 @@ export async function POST(req: Request) {
       .eq('shop_id', profile.shop_id)
       .eq('is_deleted', false);
     if ((count ?? 0) >= COUNTER_SLIP_MAX_PER_BOOKING) {
-      return NextResponse.json({ error: `คิวนี้แนบสลิปครบ ${COUNTER_SLIP_MAX_PER_BOOKING} รูปแล้ว` }, { status: 409 });
+      return NextResponse.json({ error: staffText(lang, 'counter_slip_full', { max: COUNTER_SLIP_MAX_PER_BOOKING }) }, { status: 409 });
     }
 
     await ensurePaymentSlipBucket(admin);
@@ -70,7 +73,7 @@ export async function POST(req: Request) {
       .upload(storagePath, bytes, { contentType: mime, upsert: false });
     if (uploadError) {
       console.error('[counter_slip] upload error:', uploadError.message);
-      return NextResponse.json({ error: 'อัปโหลดสลิปไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status: 500 });
+      return NextResponse.json({ error: staffText(lang, 'slip_upload_failed') }, { status: 500 });
     }
 
     const now = new Date().toISOString();
@@ -97,7 +100,7 @@ export async function POST(req: Request) {
     if (insertError || !slip) {
       console.error('[counter_slip] insert error:', insertError?.message);
       await admin.storage.from(PAYMENT_SLIP_BUCKET).remove([storagePath]);
-      return NextResponse.json({ error: 'อัปโหลดสลิปไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status: 500 });
+      return NextResponse.json({ error: staffText(lang, 'slip_upload_failed') }, { status: 500 });
     }
 
     const { error: logError } = await admin.from('booking_logs').insert({
@@ -115,6 +118,6 @@ export async function POST(req: Request) {
   } catch (e) {
     const status = getErrorStatus(e);
     if (status !== 401 && status !== 403) console.error('[counter_slip] failed:', e);
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'ไม่มีสิทธิ์ทำรายการนี้' : 'อัปโหลดสลิปไม่สำเร็จ ลองใหม่อีกครั้ง' }, { status });
+    return NextResponse.json({ error: status === 401 || status === 403 ? staffText(lang, 'forbidden_action') : staffText(lang, 'slip_upload_failed') }, { status });
   }
 }

@@ -9,10 +9,14 @@ import {
   EMAIL_BRAND,
   SUPPORT_CONTACT,
   contactBox,
+  emailText,
   layout as emailLayout,
+  ownerDisplayName,
   p as emailParagraph,
   type BuiltEmail,
 } from '@/lib/notifications/onboarding-emails';
+import { formatDate, localeTag } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
 import { quotaPeriodLabel, quotaPeriodUnit } from '@/lib/subscription/billing-cycle';
 import type { QuotaAlertThreshold } from '@/lib/subscription/quota-alerts';
 
@@ -91,15 +95,36 @@ function button(href: string, label: string, color: string): string {
 }
 
 /**
+ * Round of a quota in the email's language. Thai keeps the wording of
+ * `quotaPeriodLabel` (Buddhist year); English prints "Dec 2026" for a calendar
+ * month and "15 Dec 2026 – 14 Jan 2027" for a payment cycle.
+ * @param period Period key from `quotaPeriodKey` (`yyyy-mm` or `from_to`).
+ * @param lang Language of the email.
+ */
+export function quotaPeriodLabelFor(period: string, lang: Lang): string {
+  if (lang === 'th') return quotaPeriodLabel(period);
+  const range = /^(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})$/.exec(period);
+  if (range) return `${formatDate(range[1], lang)} – ${formatDate(range[2], lang)}`;
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!month) return period;
+  return new Intl.DateTimeFormat(localeTag(lang), { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 15)),
+  );
+}
+
+/**
  * Owner email when usage crosses 80 / 90 / 100 % of the month's booking quota.
  *
  * @param input - Shop, usage and plan; text fields are escaped here.
+ * @param lang - Language the owner reads (Thai when unknown).
  */
-export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
-  const owner = escapeHtml(input.ownerName);
+export function buildOwnerQuotaEmail(input: QuotaEmailInput, lang: Lang = 'th'): BuiltEmail {
+  const t = (key: string, params?: Record<string, string | number>) => emailText(lang, key, params);
+  const ownerName = ownerDisplayName(input.ownerName, lang);
+  const owner = escapeHtml(ownerName);
   const shop = escapeHtml(input.shopName);
-  const unit = quotaPeriodUnit(input.period);
-  const period = `${unit} ${quotaPeriodLabel(input.period)}`;
+  const unit = t(quotaPeriodUnit(input.period) === 'รอบ' ? 'q_unit_round' : 'q_unit_month');
+  const period = t('q_period', { unit, label: quotaPeriodLabelFor(input.period, lang) });
   const remaining = Math.max(0, input.limit - input.used);
   const full = input.threshold >= 100;
   const tone = toneFor(input.threshold);
@@ -109,60 +134,61 @@ export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
   const planUrl = base ? `${base}/portal/settings` : null;
 
   const headline = full
-    ? `โควต้าการจอง${period} ของร้าน ${shop} ครบแล้ว`
-    : `โควต้าการจอง${period} ของร้าน ${shop} ใช้ไปแล้ว ${input.threshold}%`;
+    ? t('q_headline_full', { period, shop })
+    : t('q_headline_pct', { period, shop, pct: input.threshold });
 
   const consequence = full
-    ? `ตั้งแต่ตอนนี้ ลูกค้าจะ<b>ไม่สามารถจองคิวที่มีวันนัดใน${unit}นี้เพิ่มได้</b> ทั้งผ่าน LINE และการสร้างคิวในระบบหลังร้าน จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ`
-    : `เหลืออีก <b>${remaining} คิว</b> ก่อนครบโควต้า เมื่อครบแล้วลูกค้าจะจองคิวที่มีวันนัดใน${unit}นี้เพิ่มไม่ได้ เพื่อไม่ให้เสียโอกาสรับลูกค้า แนะนำให้ปรับแพ็กเกจก่อนโควต้าเต็ม`;
+    ? t('q_consequence_full_html', { unit })
+    : t('q_consequence_left_html', { remaining, unit });
 
   const html = emailLayout(
     [
       `<div style="border-left:4px solid ${tone};padding:2px 0 2px 14px;margin:0 0 18px;font-size:18px;font-weight:700;color:${tone};">${headline}</div>`,
-      emailParagraph(`เรียน คุณ${owner}`),
-      emailParagraph(`ขอแจ้งสถานะการใช้งานโควต้าการจองของร้าน <b>${shop}</b> ประจำ${period} ดังนี้`),
+      emailParagraph(t('q_greeting', { owner })),
+      emailParagraph(t('q_intro_html', { shop, period })),
       statRow([
-        ['จองแล้ว', `${input.used} / ${input.limit}`, tone],
-        ['คงเหลือ', `${remaining} คิว`],
-        ['แพ็กเกจปัจจุบัน', plan],
+        [t('q_stat_used'), `${input.used} / ${input.limit}`, tone],
+        [t('q_stat_left'), t('q_queues', { n: remaining })],
+        [t('q_stat_plan'), plan],
       ]),
       usageBar(input.used, input.limit, tone),
-      `<div style="font-size:12px;color:#5b6b62;margin:0 0 18px;">นับเฉพาะคิวที่มีวันนัดใน${period} · คิวของ${unit}ถัดไปนับโควต้าแยกใหม่</div>`,
+      `<div style="font-size:12px;color:#5b6b62;margin:0 0 18px;">${t('q_count_note', { period, unit })}</div>`,
       emailParagraph(consequence),
       next
-        ? emailParagraph(`แพ็กเกจที่แนะนำ: <b>${escapeHtml(planLabel(next))}</b> รองรับจำนวนคิวต่อเดือนมากขึ้น ทีมงานพร้อมช่วยปรับให้ภายในวันทำการ`)
-        : emailParagraph('ทีมงานพร้อมช่วยปรับโควต้าให้เหมาะกับปริมาณลูกค้าของร้าน'),
-      planUrl ? button(planUrl, full ? 'ปรับแพ็กเกจเพื่อเปิดรับคิวต่อ' : 'ดูแพ็กเกจและการใช้งาน', tone === EMAIL_BRAND ? EMAIL_BRAND : tone) : '',
-      emailParagraph('หากต้องการคำแนะนำหรือปรับแพ็กเกจ ติดต่อทีมงานได้ทาง'),
+        ? emailParagraph(t('q_next_plan_html', { plan: escapeHtml(planLabel(next)) }))
+        : emailParagraph(t('q_no_next_plan')),
+      planUrl ? button(planUrl, full ? t('q_button_full') : t('q_button_view'), tone === EMAIL_BRAND ? EMAIL_BRAND : tone) : '',
+      emailParagraph(t('q_contact_intro')),
       contactBox([
-        ['LINE OA', SUPPORT_CONTACT.line],
-        ['โทร', SUPPORT_CONTACT.phone],
-        ['อีเมล', SUPPORT_CONTACT.emailSecondary],
+        [t('label_line_oa'), SUPPORT_CONTACT.line],
+        [t('label_phone'), SUPPORT_CONTACT.phone],
+        [t('label_email'), SUPPORT_CONTACT.emailSecondary],
       ]),
-      emailParagraph('ขอแสดงความนับถือ<br><b>QueueBooking Team</b><br>GO Along Co., Ltd.'),
-      `<div style="font-size:12px;color:#8a978f;margin-top:8px;">อีเมลนี้ส่งอัตโนมัติเมื่อการใช้งานถึง 80%, 90% และ 100% ของโควต้า (ระดับละครั้งต่อ${unit})</div>`,
+      emailParagraph(`${t('regards')}<br><b>QueueBooking Team</b><br>GO Along Co., Ltd.`),
+      `<div style="font-size:12px;color:#8a978f;margin-top:8px;">${t('q_auto_note', { unit })}</div>`,
     ].join(''),
+    lang,
   );
 
   const text = [
-    full ? `โควต้าการจอง${period} ของร้าน ${input.shopName} ครบแล้ว` : `โควต้าการจอง${period} ของร้าน ${input.shopName} ใช้ไปแล้ว ${input.threshold}%`,
-    '',
-    `เรียน คุณ${input.ownerName}`,
-    '',
-    `จองแล้ว: ${input.used} / ${input.limit} คิว`,
-    `คงเหลือ: ${remaining} คิว`,
-    `แพ็กเกจปัจจุบัน: ${plan}`,
-    `(นับเฉพาะคิวที่มีวันนัดใน${period})`,
-    '',
     full
-      ? `ลูกค้าจะไม่สามารถจองคิวที่มีวันนัดใน${unit}นี้เพิ่มได้จนกว่าจะปรับแพ็กเกจ คิวที่จองไว้แล้วยังใช้งานได้ตามปกติ`
-      : `เหลืออีก ${remaining} คิวก่อนครบโควต้า แนะนำให้ปรับแพ็กเกจก่อนโควต้าเต็ม`,
-    next ? `แพ็กเกจที่แนะนำ: ${planLabel(next)}` : '',
-    planUrl ? `ดูแพ็กเกจ: ${planUrl}` : '',
+      ? t('q_headline_full', { period, shop: input.shopName })
+      : t('q_headline_pct', { period, shop: input.shopName, pct: input.threshold }),
     '',
-    `LINE OA: ${SUPPORT_CONTACT.line} · โทร: ${SUPPORT_CONTACT.phone} · อีเมล: ${SUPPORT_CONTACT.emailSecondary}`,
+    t('q_greeting', { owner: ownerName }),
     '',
-    'ขอแสดงความนับถือ',
+    t('q_text_used', { used: input.used, limit: input.limit }),
+    t('q_text_left', { remaining }),
+    t('q_text_plan', { plan }),
+    t('q_text_count', { period }),
+    '',
+    full ? t('q_text_full', { unit }) : t('q_text_left_note', { remaining }),
+    next ? t('q_text_next_plan', { plan: planLabel(next) }) : '',
+    planUrl ? t('q_text_plan_url', { url: planUrl }) : '',
+    '',
+    t('q_text_contacts', { line: SUPPORT_CONTACT.line, phone: SUPPORT_CONTACT.phone, email: SUPPORT_CONTACT.emailSecondary }),
+    '',
+    t('regards'),
     'QueueBooking Team',
     'GO Along Co., Ltd.',
   ]
@@ -170,8 +196,8 @@ export function buildOwnerQuotaEmail(input: QuotaEmailInput): BuiltEmail {
     .join('\n');
 
   const subject = full
-    ? `[QueueBooking] โควต้าการจอง${period} ของ ${input.shopName} ครบแล้ว`
-    : `[QueueBooking] ${input.shopName} ใช้โควต้าการจอง${period} ไปแล้ว ${input.threshold}%`;
+    ? t('q_subject_full', { period, shop: input.shopName })
+    : t('q_subject_pct', { shop: input.shopName, period, pct: input.threshold });
   return { subject, html, text };
 }
 

@@ -17,6 +17,9 @@
  * and `/api/bookings` so they never disagree.
  */
 
+import { serverT } from '@/lib/i18n/server-text';
+import type { Lang } from '@/lib/i18n/types';
+
 /** `code` on the 400 when more than one slot is asked for without a resource. */
 export const MULTI_SLOT_NEEDS_RESOURCE_CODE = 'multi_slot_needs_resource';
 
@@ -39,6 +42,14 @@ export const EXTENDABLE_STATUSES = [
 
 /** Customer-facing message when slot_count > 1 is sent for a booking without a resource. */
 export const MULTI_SLOT_NEEDS_RESOURCE_MESSAGE = 'จองหลายรอบต่อเนื่องได้เฉพาะเมื่อเลือกสนาม/ห้อง/ผู้ให้บริการ';
+
+/**
+ * Customer-facing message when slot_count > 1 is sent without a resource, in the display language.
+ * @param lang - Display language (default Thai, same text as `MULTI_SLOT_NEEDS_RESOURCE_MESSAGE`).
+ */
+export function multiSlotNeedsResourceMessage(lang: Lang = 'th'): string {
+  return serverT(lang, 'api.multi_slot_needs_resource');
+}
 
 /** Service fields the multi-slot rules read. */
 export type MultiSlotService = {
@@ -241,9 +252,10 @@ export function isExtendableStatus(status: string | null | undefined): boolean {
  *
  * @param start - First slot.
  * @param end - End of the run.
+ * @param lang - Display language (default Thai).
  */
-export function multiSlotUnavailableMessage(start: string, end: string): string {
-  return `ช่วง ${start.slice(0, 5)}–${end.slice(0, 5)} ไม่ว่างครบทุกรอบแล้ว กรุณาเลือกเวลาหรือจำนวนรอบใหม่`;
+export function multiSlotUnavailableMessage(start: string, end: string, lang: Lang = 'th'): string {
+  return serverT(lang, 'api.multi_slot_unavailable', { start: start.slice(0, 5), end: end.slice(0, 5) });
 }
 
 /**

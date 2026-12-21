@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -17,6 +17,9 @@ import {
   Typography,
 } from '@mui/material';
 import { useToast } from '@/components/ui/toast';
+import { useTranslation } from '@/lib/i18n/useTranslation';
+import { formatNumber, localeTag } from '@/lib/i18n/format';
+import type { Lang } from '@/lib/i18n/types';
 
 type LedgerLine = {
   id: string;
@@ -28,22 +31,28 @@ type LedgerLine = {
   created_at: string;
 };
 
-const KIND_LABEL: Record<string, string> = {
-  grant: 'ยกเลิกคิว ได้เครดิต',
-  redeem: 'ใช้จองคิว',
-  reverse: 'กู้คิวกลับ หักเครดิตคืน',
-  adjust: 'ร้านปรับ',
+/** `portalForms` key of each ledger line kind. */
+const KIND_LABEL_KEY: Record<string, string> = {
+  grant: 'cr_kind_grant',
+  redeem: 'cr_kind_redeem',
+  reverse: 'cr_kind_reverse',
+  adjust: 'cr_kind_adjust',
 };
 
-/** "9 ธ.ค. 13:10" in Bangkok time. */
-function formatWhen(iso: string): string {
+/**
+ * "9 ธ.ค. 13:10" / "Dec 9, 01:10 PM" in Bangkok time.
+ * @param iso - Timestamp of the ledger line.
+ * @param lang - Display language.
+ */
+function formatWhen(iso: string, lang: Lang): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '-';
-  return d.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(localeTag(lang), { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
+/** Amount with thousands separators and at most 2 decimals (no currency word). */
 function baht(value: number): string {
-  return value.toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  return formatNumber(value, 2);
 }
 
 /**
@@ -56,6 +65,9 @@ function baht(value: number): string {
  */
 export function CustomerCreditDialog({ customer, onClose }: { customer: { id: string; name: string } | null; onClose: () => void }) {
   const { push } = useToast();
+  const { t, lang } = useTranslation('portalForms');
+  const tRef = useRef(t);
+  tRef.current = t;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(true);
@@ -75,12 +87,12 @@ export function CustomerCreditDialog({ customer, onClose }: { customer: { id: st
     try {
       const res = await fetch(`/api/customer-credits?customer_id=${encodeURIComponent(customerId)}`, { cache: 'no-store' });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return setError(json.error ?? 'โหลดเครดิตไม่สำเร็จ');
+      if (!res.ok) return setError(json.error ?? tRef.current('cr_load_failed'));
       setReady(json.data?.ready !== false);
       setBalance(Number(json.data?.balance ?? 0));
       setLedger((json.data?.ledger ?? []) as LedgerLine[]);
     } catch {
-      setError('โหลดเครดิตไม่สำเร็จ กรุณาลองใหม่');
+      setError(tRef.current('cr_load_failed_retry'));
     } finally {
       setLoading(false);
     }
@@ -110,13 +122,13 @@ export function CustomerCreditDialog({ customer, onClose }: { customer: { id: st
         body: JSON.stringify({ customer_id: customerId, amount: direction === 'add' ? amount : -amount, note: note.trim() }),
       });
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) return push(json.error ?? 'ปรับเครดิตไม่สำเร็จ', 'error');
-      push(direction === 'add' ? `เพิ่มเครดิต ${baht(amount)} บาทแล้ว` : `ลดเครดิต ${baht(amount)} บาทแล้ว`);
+      if (!res.ok) return push(json.error ?? t('cr_adjust_failed'), 'error');
+      push(t(direction === 'add' ? 'cr_added' : 'cr_subtracted', undefined, { amount: baht(amount) }));
       setAmountText('');
       setNote('');
       await load();
     } catch {
-      push('ปรับเครดิตไม่สำเร็จ กรุณาลองใหม่', 'error');
+      push(t('cr_adjust_failed_retry'), 'error');
     } finally {
       setSaving(false);
     }
@@ -124,69 +136,69 @@ export function CustomerCreditDialog({ customer, onClose }: { customer: { id: st
 
   return (
     <Dialog open={Boolean(customer)} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>เครดิตของ {customer?.name ?? ''}</DialogTitle>
+      <DialogTitle>{t('cr_title', undefined, { name: customer?.name ?? '' })}</DialogTitle>
       <DialogContent dividers>
         {loading ? (
           <Stack sx={{ alignItems: 'center', py: 4 }}><CircularProgress size={28} /></Stack>
         ) : error ? (
-          <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void load()}>ลองใหม่</Button>}>{error}</Alert>
+          <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => void load()}>{t('retry')}</Button>}>{error}</Alert>
         ) : !ready ? (
-          <Alert severity="info">ระบบเครดิตยังไม่พร้อม (รอเปิดใช้ฐานข้อมูล)</Alert>
+          <Alert severity="info">{t('cr_not_ready')}</Alert>
         ) : (
           <Stack spacing={2}>
             <div>
-              <Typography variant="caption" color="text.secondary">เครดิตคงเหลือ</Typography>
-              <Typography variant="h4" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{baht(balance)} บาท</Typography>
-              <Typography variant="caption" color="text.secondary">ลูกค้าใช้เครดิตนี้จ่ายตอนจองคิวใน LINE ได้ แลกเป็นเงินสดไม่ได้</Typography>
+              <Typography variant="caption" color="text.secondary">{t('cr_balance')}</Typography>
+              <Typography variant="h4" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{t('baht_amount', undefined, { amount: baht(balance) })}</Typography>
+              <Typography variant="caption" color="text.secondary">{t('cr_balance_hint')}</Typography>
             </div>
 
             <Divider />
-            <Typography variant="subtitle2">ปรับเครดิต</Typography>
+            <Typography variant="subtitle2">{t('cr_adjust')}</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'flex-start' } }}>
               <ToggleButtonGroup size="small" exclusive value={direction} onChange={(_, v) => v && setDirection(v)}>
-                <ToggleButton value="add">เพิ่ม</ToggleButton>
-                <ToggleButton value="subtract">ลด</ToggleButton>
+                <ToggleButton value="add">{t('cr_add')}</ToggleButton>
+                <ToggleButton value="subtract">{t('cr_subtract')}</ToggleButton>
               </ToggleButtonGroup>
               <TextField
                 id="credit-adjust-amount"
                 size="small"
-                label="จำนวน (บาท)"
+                label={t('cr_amount')}
                 value={amountText}
                 onChange={(e) => setAmountText(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
                 error={overdraw}
-                helperText={overdraw ? `ลดได้ไม่เกิน ${baht(balance)} บาท` : undefined}
+                helperText={overdraw ? t('cr_overdraw', undefined, { amount: baht(balance) }) : undefined}
                 slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                 sx={{ width: { sm: 150 } }}
               />
               <TextField
                 id="credit-adjust-note"
                 size="small"
-                label="เหตุผล"
+                label={t('cr_reason')}
                 value={note}
                 onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                placeholder="เช่น ชดเชยสนามไม่พร้อม"
+                placeholder={t('cr_reason_ph')}
                 sx={{ flex: 1 }}
               />
               <Button variant="contained" disabled={!canSave} onClick={() => void onAdjust()}>
-                {saving ? 'กำลังบันทึก…' : direction === 'add' ? 'เพิ่มเครดิต' : 'ลดเครดิต'}
+                {saving ? t('saving') : direction === 'add' ? t('cr_add_credit') : t('cr_subtract_credit')}
               </Button>
             </Stack>
 
             <Divider />
-            <Typography variant="subtitle2">ประวัติ (ล่าสุด 50 รายการ)</Typography>
+            <Typography variant="subtitle2">{t('cr_history')}</Typography>
             {ledger.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">ยังไม่มีรายการเครดิต</Typography>
+              <Typography variant="body2" color="text.secondary">{t('cr_empty')}</Typography>
             ) : (
               <Stack divider={<Divider flexItem />}>
                 {ledger.map((line) => (
                   <Stack key={line.id} direction="row" spacing={1.5} sx={{ py: 1, alignItems: 'baseline', justifyContent: 'space-between' }}>
                     <div>
                       <Typography variant="body2">
-                        {KIND_LABEL[line.kind] ?? line.kind}
-                        {line.queue ? ` · คิว ${line.queue}` : ''}
+                        {KIND_LABEL_KEY[line.kind] ? t(KIND_LABEL_KEY[line.kind]) : line.kind}
+                        {line.queue ? ` · ${t('queue_no', undefined, { queue: line.queue })}` : ''}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {formatWhen(line.created_at)}
+                        {formatWhen(line.created_at, lang)}
                         {line.kind === 'adjust' && line.note ? ` · ${line.note}` : ''}
                       </Typography>
                     </div>
@@ -195,7 +207,7 @@ export function CustomerCreditDialog({ customer, onClose }: { customer: { id: st
                         {line.amount >= 0 ? '+' : '−'}{baht(Math.abs(line.amount))}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        คงเหลือ {baht(line.balance_after)}
+                        {t('cr_balance_after', undefined, { amount: baht(line.balance_after) })}
                       </Typography>
                     </Stack>
                   </Stack>
@@ -206,7 +218,7 @@ export function CustomerCreditDialog({ customer, onClose }: { customer: { id: st
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>ปิด</Button>
+        <Button onClick={onClose}>{t('close')}</Button>
       </DialogActions>
     </Dialog>
   );

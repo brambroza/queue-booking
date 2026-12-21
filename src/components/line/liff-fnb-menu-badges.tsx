@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from '@/lib/i18n/useTranslation';
 import { Box } from '@mui/material';
 import LocalFireDepartmentRoundedIcon from '@mui/icons-material/LocalFireDepartmentRounded';
 import ThumbUpAltRoundedIcon from '@mui/icons-material/ThumbUpAltRounded';
@@ -33,6 +34,7 @@ const pill = {
  * is drawn exactly as before.
  */
 export function FnbMenuBadges({ recommended, bestseller, layout = 'inline' }: Props) {
+  const { t } = useTranslation('liffFnb');
   if (!recommended && !bestseller) return null;
   return (
     <Box
@@ -47,13 +49,13 @@ export function FnbMenuBadges({ recommended, bestseller, layout = 'inline' }: Pr
       {bestseller ? (
         <Box component="span" sx={{ ...pill, bgcolor: 'error.main', boxShadow: layout === 'stack' ? 1 : 0 }}>
           <LocalFireDepartmentRoundedIcon sx={{ fontSize: 13 }} />
-          ขายดี
+          {t('badge_bestseller')}
         </Box>
       ) : null}
       {recommended ? (
         <Box component="span" sx={{ ...pill, bgcolor: 'primary.main', boxShadow: layout === 'stack' ? 1 : 0 }}>
           <ThumbUpAltRoundedIcon sx={{ fontSize: 12 }} />
-          แนะนำ
+          {t('badge_recommended')}
         </Box>
       ) : null}
     </Box>

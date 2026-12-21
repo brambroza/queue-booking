@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
@@ -46,7 +48,7 @@ const PatchSchema = z
   });
 
 /** Read the shop's customer-facing booking flags. Staff read them too (bookings page). */
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const { supabase, profile } = await requireAuthContext({
       roles: ['super_admin', 'shop_owner', 'branch_manager', 'staff'],
@@ -98,6 +100,7 @@ export async function GET() {
 
 /** Update the shop's customer-facing booking flags (only the keys sent). */
 export async function PATCH(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({
       roles: ['super_admin', 'shop_owner'],
@@ -114,7 +117,7 @@ export async function PATCH(req: Request) {
     const patch: Record<string, boolean | string | number> = { updated_by: user.id };
     if (body.cancel_policy_enabled !== undefined || body.cancel_cutoff_hours !== undefined) {
       if (!(await isCreditSchemaReady(supabase, profile.shop_id))) {
-        return NextResponse.json({ error: 'ยังใช้นโยบายยกเลิกคิวไม่ได้ (รอเปิดใช้ฐานข้อมูล)', code: 'cancel_policy_not_ready' }, { status: 503 });
+        return NextResponse.json({ error: staffText(lang, 'cancel_policy_not_ready'), code: 'cancel_policy_not_ready' }, { status: 503 });
       }
       if (body.cancel_cutoff_hours !== undefined) patch.cancel_cutoff_hours = body.cancel_cutoff_hours;
       if (body.cancel_policy_enabled !== undefined) {
@@ -140,7 +143,7 @@ export async function PATCH(req: Request) {
     const { error } = await supabase.from('shops').update(patch).eq('id', profile.shop_id);
     if (error) {
       console.error('[shop_display_settings_update_failed]', error.message);
-      return NextResponse.json({ error: 'บันทึกการตั้งค่าไม่สำเร็จ' }, { status: 400 });
+      return NextResponse.json({ error: staffText(lang, 'settings_save_failed') }, { status: 400 });
     }
     // LIFF reads these flags from /meta; drop the cached copy so the change shows within the CDN window.
     await invalidateCache([`meta:${profile.shop_id}`, `packages-flag:${profile.shop_id}`]);
@@ -162,7 +165,7 @@ export async function PATCH(req: Request) {
       },
     });
   } catch (e) {
-    const subscription = subscriptionErrorResponse(e);
+    const subscription = subscriptionErrorResponse(e, lang);
     if (subscription) return subscription;
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Unexpected error' }, { status: getErrorStatus(e) });
   }

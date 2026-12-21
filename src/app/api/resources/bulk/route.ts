@@ -1,3 +1,5 @@
+import { staffText } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { requireAuthContext, getErrorStatus } from '@/lib/auth/context';
 import { bookingResourceBulkSchema } from '@/lib/booking/schemas';
@@ -21,6 +23,7 @@ function getErrorPayload(e: unknown) {
 }
 
 export async function POST(req: Request) {
+  const lang = langFromRequest(req);
   try {
     const { supabase, user, profile } = await requireAuthContext({ roles: ['super_admin', 'shop_owner', 'branch_manager'] });
     const body = await req.json();
@@ -53,7 +56,7 @@ export async function POST(req: Request) {
         .eq('is_deleted', false)
         .maybeSingle();
       if (branchError) throw branchError;
-      if (!branch) return NextResponse.json({ error: 'branch_id ไม่ถูกต้องหรือไม่อยู่ในร้านนี้' }, { status: 400 });
+      if (!branch) return NextResponse.json({ error: staffText(lang, 'branch_id_invalid') }, { status: 400 });
     }
 
     // Optional service link, shared by every generated row. Ids must be live
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
       if (serviceError) throw serviceError;
       const known = new Set((knownServices ?? []).map((s) => s.id as string));
       if (serviceIds.some((id) => !known.has(id))) {
-        return NextResponse.json({ error: 'service_ids มีบริการที่ไม่อยู่ในร้านนี้' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'service_ids_foreign') }, { status: 400 });
       }
     }
 
@@ -110,10 +113,10 @@ export async function POST(req: Request) {
     const { error } = await supabase.from('booking_resources').insert(rows);
     if (error) {
       if (error.code === '23505') {
-        return NextResponse.json({ error: 'resource_code ซ้ำในสาขาเดียวกัน (บางรายการอาจซ้ำ)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'resource_code_dup_bulk') }, { status: 400 });
       }
       if (error.code === '23503') {
-        return NextResponse.json({ error: 'ข้อมูลอ้างอิงไม่ถูกต้อง (branch/company/shop)' }, { status: 400 });
+        return NextResponse.json({ error: staffText(lang, 'reference_invalid') }, { status: 400 });
       }
       throw error;
     }

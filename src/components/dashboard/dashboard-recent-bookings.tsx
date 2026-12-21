@@ -13,7 +13,7 @@ import { rangeLabel, shortThaiDate } from './dashboard-utils';
  * Pagination is server-side (`recent_page` / `recent_limit`).
  */
 export function DashboardRecentBookings({ data, onPageChange, onLimitChange }: { data: DashboardData; onPageChange: (page: number) => void; onLimitChange: (limit: number) => void }) {
-  const { t } = useTranslation('dashboard');
+  const { t, lang } = useTranslation('dashboard');
   const { rows, total, page, limit } = data.recent_bookings;
 
   return (
@@ -21,7 +21,7 @@ export function DashboardRecentBookings({ data, onPageChange, onLimitChange }: {
       <CardContent>
         <Typography fontWeight={700}>{t('recent_bookings', 'การจองล่าสุด')}</Typography>
         <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-          {t('recent_hint', 'จองเข้ามาล่าสุดในช่วง')} {rangeLabel(t, data.range.kind, data.range.from, data.range.to)} · {total} {t('items_unit', 'รายการ')}
+          {t('recent_hint', 'จองเข้ามาล่าสุดในช่วง')} {rangeLabel(t, data.range.kind, data.range.from, data.range.to, lang)} · {total} {t('items_unit', 'รายการ')}
         </Typography>
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">
@@ -47,7 +47,7 @@ export function DashboardRecentBookings({ data, onPageChange, onLimitChange }: {
                 rows.map((b) => (
                   <TableRow key={b.id} hover>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                      <Typography component="span" variant="body2" fontWeight={600}>{shortThaiDate(b.booking_date)}</Typography>{' '}
+                      <Typography component="span" variant="body2" fontWeight={600}>{shortThaiDate(b.booking_date, lang)}</Typography>{' '}
                       <Typography component="span" variant="body2" color="text.secondary">{b.start_time}</Typography>
                     </TableCell>
                     <TableCell>{b.queue_number}</TableCell>

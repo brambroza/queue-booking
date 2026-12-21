@@ -1,3 +1,5 @@
+import { apiCallerError, apiError } from '@/lib/i18n/api-error';
+import { langFromRequest } from '@/lib/i18n/resolve-lang';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -13,26 +15,26 @@ const schema = z.object({
   picture_url: z.string().max(500).nullish().transform((v) => (v && /^https:\/\//i.test(v) ? v : null)),
 });
 
-const LOAD_FAILED = 'โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่';
 
 /**
  * LIFF member entry: registers the verified LINE user as a shop customer on
  * first visit and returns the customer record.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ shopKey: string }> }) {
+  const lang = langFromRequest(req);
   const { shopKey } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  if (!parsed.success) return apiError(lang, 'invalid_payload', 400);
 
   const admin = createAdminClient();
-  if (!(await hitRateLimit(admin, 'liffProfile', clientIp(req)))) return tooManyRequests();
+  if (!(await hitRateLimit(admin, 'liffProfile', clientIp(req)))) return tooManyRequests(lang);
 
   const shop = await resolveShopByKeyOrId(admin, shopKey);
-  if (!shop) return NextResponse.json({ error: 'Shop not found' }, { status: 404 });
+  if (!shop) return apiError(lang, 'shop_not_found', 404);
 
   const payload = parsed.data;
   const caller = await resolveLiffCaller(admin, shop.id, payload.line_user_id, payload.id_token);
-  if (!caller.ok) return NextResponse.json({ error: caller.error }, { status: caller.status });
+  if (!caller.ok) return apiCallerError(lang, caller);
 
   const { data: lineUser, error: lineUserError } = await admin
     .from('line_users')
@@ -51,7 +53,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   if (lineUserError || !lineUser) {
     console.error('[member-context] line user upsert failed', lineUserError?.message);
-    return NextResponse.json({ error: LOAD_FAILED }, { status: 500 });
+    return apiError(lang, 'load_failed', 500);
   }
 
   const { data: existingCustomers, error: customerFindError } = await admin
@@ -65,7 +67,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   if (customerFindError) {
     console.error('[member-context] customer lookup failed', customerFindError.message);
-    return NextResponse.json({ error: LOAD_FAILED }, { status: 500 });
+    return apiError(lang, 'load_failed', 500);
   }
 
   const existingCustomer = (existingCustomers ?? [])[0] ?? null;
@@ -93,7 +95,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ shopKey
 
   if (createCustomerError || !newCustomer) {
     console.error('[member-context] customer create failed', createCustomerError?.message);
-    return NextResponse.json({ error: LOAD_FAILED }, { status: 500 });
+    return apiError(lang, 'load_failed', 500);
   }
 
   return NextResponse.json({
