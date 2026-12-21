@@ -6,7 +6,7 @@ export class LineApiError extends Error {
   readonly body: string;
   readonly quotaExceeded: boolean;
 
-  constructor(kind: 'push' | 'reply', status: number, body: string) {
+  constructor(kind: 'push' | 'reply' | 'multicast', status: number, body: string) {
     super(`LINE ${kind} failed: ${body}`);
     this.name = 'LineApiError';
     this.status = status;
@@ -65,4 +65,29 @@ export async function pushMessage(channelAccessToken: string, to: string, messag
     }
     throw err;
   }
+}
+
+/** LINE accepts at most this many user ids in one multicast request. */
+export const MULTICAST_MAX_RECIPIENTS = 500;
+
+/**
+ * Send the same messages to several users in one request. Counts one message
+ * per recipient against the OA's monthly plan. Users who blocked the OA are
+ * skipped by LINE without an error.
+ *
+ * @param channelAccessToken - Token of the OA that sends.
+ * @param to - LINE user ids (1–500) as seen by that OA.
+ * @param messages - Up to 5 message objects.
+ * @throws LineApiError when LINE rejects the call.
+ */
+export async function multicastMessage(channelAccessToken: string, to: string[], messages: object[]) {
+  const res = await fetch('https://api.line.me/v2/bot/message/multicast', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${channelAccessToken}`,
+    },
+    body: JSON.stringify({ to: to.slice(0, MULTICAST_MAX_RECIPIENTS), messages }),
+  });
+  if (!res.ok) throw new LineApiError('multicast', res.status, await res.text());
 }

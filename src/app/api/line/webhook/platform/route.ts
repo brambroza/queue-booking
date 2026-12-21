@@ -1,9 +1,12 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { verifyLineSignature } from '@/lib/line/signature';
 import { replyMessage } from '@/lib/line/client';
 import { looksLikeOwnerLinkMessage, parseOwnerLinkMessage } from '@/lib/line/owner-line';
 import { fetchLineDisplayName, linkPlatformLineFromCode, platformLineToken } from '@/lib/line/owner-line-server';
+import { linkOutcomeMessage } from '@/lib/line/platform-links';
+import { handlePlatformBotEvent, isPlatformBotEnabled, type DeferredTask } from '@/lib/platform-bot/bot-server';
+import { linkResultMessages } from '@/lib/platform-bot/messages';
 import type { LineWebhookBody, LineWebhookEvent } from '@/lib/line/types';
 
 /**
@@ -11,10 +14,19 @@ import type { LineWebhookBody, LineWebhookEvent } from '@/lib/line/types';
  * secret from env — the only webhook that uses env credentials; shop webhooks
  * (`/api/line/webhook/[shopKey]`) never fall back to them.
  *
- * Handles one thing: a shop owner sending the `OWNER-XXXXXXXX` code a
- * super_admin created on /portal/shop-subscriptions. Everything else is left
- * for the admin team to answer in LINE OA Manager (no auto reply).
+ * Two jobs, in this order:
+ * 1. A shop person sending the `OWNER-XXXXXXXX` code from the portal: links
+ *    that LINE account to the shop. Always on, never gated by the bot switch.
+ * 2. Everything else: the self-service bot (`src/lib/platform-bot/`), unless
+ *    `PLATFORM_BOT_ENABLED=false`. Reply messages only.
+ *
+ * After the signature check the answer is always 200, even when a handler
+ * fails, so LINE does not redeliver.
  */
+
+function isLinkEvent(event: LineWebhookEvent): boolean {
+  return event.type === 'message' && event.message?.type === 'text' && looksLikeOwnerLinkMessage(event.message.text);
+}
 
 async function handleLinkEvent(admin: ReturnType<typeof createAdminClient>, event: LineWebhookEvent, token: string) {
   const userId = event.source?.userId;
@@ -23,15 +35,13 @@ async function handleLinkEvent(admin: ReturnType<typeof createAdminClient>, even
 
   const code = parseOwnerLinkMessage(event.message?.text);
   const displayName = code ? await fetchLineDisplayName(token, userId) : null;
-  const result = code ? await linkPlatformLineFromCode(admin, { userId, code, displayName }) : { outcome: 'invalid' as const };
+  const result = code
+    ? await linkPlatformLineFromCode(admin, { userId, code, displayName })
+    : { outcome: 'invalid' as const, shopName: undefined, linkId: undefined };
 
-  const text = result.outcome === 'linked'
-    ? `เชื่อม LINE นี้กับร้าน "${result.shopName ?? 'ของคุณ'}" แล้ว ✅\nระบบจะแจ้งเรื่องสำคัญของร้าน เช่น โควต้าการจองใกล้เต็ม มาที่แชทนี้`
-    : result.outcome === 'error'
-      ? 'เชื่อมไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
-      : 'รหัสไม่ถูกต้องหรือหมดอายุ กรุณาขอรหัสใหม่จากทีมงาน';
+  const linkId = result.outcome === 'linked' || result.outcome === 'already_linked' ? result.linkId : null;
   try {
-    await replyMessage(token, replyToken, [{ type: 'text', text }]);
+    await replyMessage(token, replyToken, linkResultMessages(linkOutcomeMessage(result.outcome, result.shopName), isPlatformBotEnabled() ? linkId : null));
   } catch (e) {
     console.error('[platform-webhook] reply failed:', e instanceof Error ? e.message : e);
   }
@@ -59,12 +69,36 @@ export async function POST(req: Request) {
   }
 
   // LINE's "Verify" button sends an empty events array: answer 200.
-  const links = (body.events ?? []).filter(
-    (e) => e.type === 'message' && e.message?.type === 'text' && looksLikeOwnerLinkMessage(e.message.text),
-  );
-  if (links.length > 0) {
-    const admin = createAdminClient();
-    await Promise.all(links.map((event) => handleLinkEvent(admin, event, token)));
+  const events = Array.isArray(body.events) ? body.events : [];
+  const links = events.filter(isLinkEvent);
+  const others = isPlatformBotEnabled() ? events.filter((e) => !isLinkEvent(e)) : [];
+  if (links.length === 0 && others.length === 0) {
+    return NextResponse.json({ ok: true, linked_attempts: 0 });
+  }
+
+  const admin = createAdminClient();
+  const deferred: DeferredTask[] = [];
+  await Promise.all([
+    ...links.map((event) =>
+      handleLinkEvent(admin, event, token).catch((e) => {
+        console.error('[platform-webhook] link handler failed:', e instanceof Error ? e.message : e);
+      }),
+    ),
+    ...others.map(async (event) => {
+      try {
+        const result = await handlePlatformBotEvent(admin, event, token);
+        deferred.push(...result.deferred);
+      } catch (e) {
+        console.error('[platform-webhook] bot handler failed:', e instanceof Error ? e.message : e);
+      }
+    }),
+  ]);
+
+  // Email and profile lookups must not delay the 200 LINE is waiting for.
+  if (deferred.length > 0) {
+    after(async () => {
+      await Promise.allSettled(deferred.map((task) => task()));
+    });
   }
   return NextResponse.json({ ok: true, linked_attempts: links.length });
 }

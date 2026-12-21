@@ -96,7 +96,7 @@ src/
 ### Portal (ต้องมี auth context)
 | Route | Resource |
 |---|---|
-| `/api/bookings` | Booking CRUD + status update |
+| `/api/bookings` | Booking CRUD + status update; POST `counter_payment: { method, amount }` = queue created paid, no payment card, confirm + receipt in one push (response `id`, `counter_payment_recorded`, `receipt_sent`) |
 | `/api/branches` | Branch CRUD |
 | `/api/services` | Service CRUD |
 | `/api/staff` | Staff management: invite by email (`redirectTo` = `/auth/accept-invite`, refuses accounts of another shop 409, branch required, rate limit `staffInvite`); delete / `active:false` revoke the staff grants and detach `users_profile` (`src/lib/staff/`) |
@@ -106,6 +106,10 @@ src/
 | `/api/packages` | Prepaid hour package templates (`credit_packages`): GET (staff may read), POST/PATCH/DELETE `?id=` (Professional+ except switching off) |
 | `/api/customer-packages` | Packages sold to customers: GET list `?status=&q=` / `?id=` detail + ledger + slips (signed URLs); POST sell at counter (activates at once); PATCH `approve\|reject\|adjust\|cancel` |
 | `/api/customer-credits` | Store credit of one customer (cancellation policy): GET `?customer_id=` balance + last 50 ledger lines (staff may read); POST `{ customer_id, amount, note }` staff correction +/- baht (shop_owner / branch_manager, audit-logged `customer_credit_adjusted`) |
+| `/api/bookings/counter-payment` | POST `{ booking_id, method: cash\|counter_transfer\|counter_other, amount }` → staff received the money for an existing queue: marks it paid + LINE receipt (all staff roles). 409 `code` = `already_paid \| slip_in_review \| package \| cancelled \| paid_by_other_queue` |
+| `/api/bookings/counter-payment/slip` | POST multipart `booking_id`, `file` → staff attach the transfer slip of a counter payment (evidence only, stored `approved`, max 3 per booking) |
+| `/api/bookings/receipt-resend` | POST `{ booking_id }` → send the LINE receipt of a paid queue again (same number / amount, payment untouched; rate limit `receiptResend` 3 per 10 min per booking; 409 `not_paid \| no_amount \| no_line`, 502 `push_failed`) |
+| `/api/line-users` | GET `?q=&limit=` (≤50, default 30) → light LINE-user search for staff pickers: LINE display name + customer name / nickname / memo name / phone; no `q` = most recently active |
 | `/api/bookings/cancel-preview` | GET `?id=` → what a staff cancel would give back (`choice`, `kind`, `credit_amount`, `minutes`); `choice:false` = no dialog (no policy / nothing paid) |
 | `/api/resources` | Resource management |
 | `/api/working-hours` | Shop working hours |
@@ -117,8 +121,9 @@ src/
 | `/api/cron/customer-automations` | pg_cron (`Bearer CRON_SECRET`): `?job=followup` every 5 min, `?job=winback` daily 10:00 Bangkok |
 | `/api/notifications` | Notification center |
 | `/api/owner-line` | Owner LINE for shop alerts: GET status, POST `create_code` (one-time `OWNER-XXXXXXXX`, 15 min, hash only stored; owner sends it to the shop OA, webhook links the sender) / `test` (push), DELETE unlink. Rate limit `ownerLine` |
+| `/api/platform-line-links` | LINE accounts linked to this shop on the platform OA (QueueBooking): GET list + `link_limit` (shop_owner / branch_manager), POST `create_code` (one-time `OWNER-XXXXXXXX`, 409 `link_limit` at 5 people) / `test` with `link_id`, DELETE `link_id`. Tenant-scoped, rate limit `ownerLine`, audit-logged |
 | `/api/chat-inbox` | LINE chat inbox + push reply |
-| `/api/line-settings` | LINE OA configuration |
+| `/api/line-settings` | LINE OA configuration (incl. `auto_reply_enabled`, `fallback_reply_enabled`, `check_queue_reply_enabled`) |
 | `/api/customer-guide` | Data for the customer how-to image on `/portal/line-settings`: OA `basic_id` + add-friend URL (LINE `/v2/bot/info` with the shop token), saved rich menu config (or business template) + `is_saved` / `is_published`, first 3 active services, example `slot_times` from working hours, first `branch_name`, `logo_url` (https only) |
 | `/api/settings` | Shop settings |
 | `/api/shop-display-settings` | Customer-facing flags on `shops`: `show_service_duration`, `one_booking_per_day`, `multi_slot_enabled`, `require_resource_choice`, `show_resource_capacity`, `liff_show_packages`, `liff_show_multi_pick_hint`, `liff_show_price_bands`, `liff_show_consecutive_discount` (GET all, staff may read; PATCH keys optional, invalidates `meta:`) |
@@ -173,7 +178,7 @@ src/
 | `/api/public/shop/[shopKey]/me` | LIFF user profile |
 | `/api/public/shop/[shopKey]/member-context` | Member context |
 | `/api/line/webhook/[shopKey]` | LINE Webhook handler |
-| `/api/line/webhook/platform` | Webhook of the platform OA (QueueBooking), signed with env `LINE_CHANNEL_SECRET`; only links shop owners by `OWNER-XXXXXXXX` code (`linkPlatformLineFromCode`), no auto reply |
+| `/api/line/webhook/platform` | Webhook of the platform OA (QueueBooking), signed with env `LINE_CHANNEL_SECRET`: links shop owners by `OWNER-XXXXXXXX` code (`linkPlatformLineFromCode`, always on) and runs the self-answer bot (`handlePlatformBotEvent`, off with `PLATFORM_BOT_ENABLED=false`). Always 200 after a valid signature |
 
 ### Admin (`super_admin` only)
 | Route | Resource |
@@ -181,6 +186,7 @@ src/
 | `/api/admin/shop-subscriptions` | Manage shop plans; GET also returns `setup` (5-step progress per shop, `src/lib/onboarding/status.ts`, same rules as the dashboard checklist) and `email_log` (last onboarding email per shop) |
 | `/api/admin/shop-subscriptions/send-email` | Send an onboarding email to the shop owner: `kind=setup_guide` (LINE OA setup nudge + PDF `public/docs/line-setup-guide.pdf`, source `docs/guides/line-setup-guide.html`) or `kind=go_live` (needs 5/5 steps; closes demo mode via `disableDemoMode` then sends). 409 `line_already_connected` / `recently_sent` need `force`; every send is audit-logged `onboarding_email_sent` |
 | `/api/admin/shop-line` | Owner LINE on the platform OA per shop: GET status of all shops + platform OA (`webhook_url`, `basic_id`, configured), POST `{ shop_id, action: create_code\|test }`, DELETE `{ shop_id }` unlink; audit-logged. UI on `/portal/shop-subscriptions` (column "LINE เจ้าของ" + drawer panel) |
+| `/api/admin/platform-oa/handoffs` · `/stats` · `/rich-menu` | Platform OA bot: people waiting for a human (GET, PATCH back to bot), 7 / 30-day intent counts, rich menu of the platform OA (GET state, POST publish `public/images/platform-oa/rich-menu.png`, DELETE unpublish). UI `PlatformOaBotCard` on `/portal/shop-subscriptions` |
 | `/api/admin/shop-subscriptions/quota-email` | Preview / send one quota email for a shop (`threshold` 80\|90\|100, `audience` owner\|team, `recipient` me\|owner\|team; numbers set to the threshold of the real limit; `me` = admin's login email with `[ทดสอบ]` subject). Rate limit `quotaEmailTest`, audit-logged. UI `QuotaEmailPanel` in the shop-subscriptions drawer |
 | `/api/admin/active-shop` | Acting shop for super_admin (GET list + current, POST select, DELETE clear) — stored in httpOnly cookie `portal_admin_shop_id`, applied by `requireAuthContext` |
 | `/api/admin/shop-showcase` | Showcase review queue (GET, with real-booking count + LINE flag) and `approve\|reject\|unpublish\|feature\|unfeature` (PATCH, reason required for reject/unpublish, notifies the shop, audit-logged) |
@@ -317,6 +323,7 @@ await safeCreateNotification({ shopId, type: 'booking_created', ... });
 - `reassigned` ส่งเฉพาะ resource ที่เป็นคน (`isPersonResourceType`) — เปลี่ยนโต๊ะ/ห้องไม่แจ้ง
 - `cancelled` ไม่ต้อง ack
 - Postback events (`ack_change`, `cancel_booking`) ถูก handle **ก่อน** เช็ค `auto_reply_enabled` ใน webhook
+- ปิด `auto_reply_enabled` แล้วข้อความ "เช็คคิวของฉัน" ยังตอบได้ถ้าร้านเปิด `check_queue_reply_enabled` (ดูหัวข้อ Check-queue Reply)
 
 แจ้งเตือน **ลูกค้าล่วงหน้าก่อนถึงคิว** (ค่าเริ่มต้นปิด) — ตั้งค่าที่ `/portal/line-settings` (`shops.reminder_enabled`, `shops.reminder_minutes` preset 15/30/60/120/180/1440)
 - Scheduler: **Supabase pg_cron + pg_net** ทุก 5 นาที (migration `202609120005`) เรียก `GET /api/cron/booking-reminders` ด้วย `Bearer CRON_SECRET` — Vercel Hobby ยิง cron ได้แค่รายวัน จึงไม่ใช้ `vercel.json`
@@ -349,6 +356,19 @@ Booking quota (`max_monthly_bookings`, counted by `booking_date` inside the shop
 - **Platform OA link (super_admin)**: `/portal/shop-subscriptions` drawer `ShopLinePanel` (`src/components/admin/shop-line-link.tsx`) → `/api/admin/shop-line` creates a code → admin copies a ready message for the owner (add-friend URL + code + prefilled link) → owner sends it to the QueueBooking OA → `/api/line/webhook/platform` finds the shop by code hash and stores `shops.platform_line_user_id`. Separate columns from the shop-OA link because LINE user ids are per provider. `safePushOwnerLine` tries **platform first** (env token), then the shop OA link; test buttons use `only`. Migration `202611020003_platform_line_link.sql` (**run before deploy**; without it alerts use the shop OA link only). Set the webhook URL `${NEXT_PUBLIC_APP_URL}/api/line/webhook/platform` in LINE Developers for the QueueBooking channel and turn on Use webhook
 - Not done: several owner/manager LINE accounts per shop, choosing which alerts go to LINE, alerts for other quotas (branches/services/staff)
 
+## Platform OA Bot — QueueBooking OA answers by itself (2026-12-21)
+
+Phase 1 of `docs/specs/QB-OA-P1-platform-oa-self-service-bot.md`: the platform OA (the QueueBooking channel, env token / secret) answers shop owners and prospects with rules, **no LLM**, replies only (free). Migration `202612210002_platform_oa_bot.sql` (**run before use**; not run = the bot still answers but keeps no state: no dedup, no human mode, no stats, and links fall back to `shops.platform_line_user_id`, one person per shop)
+- **Intents** (`src/lib/platform-bot/intents.ts`, pure + vitest): rich menu + quick reply ราคา / ทดลองใช้ / วิธีเชื่อม LINE / คุยกับคน, plus demo by business type, "ตรวจการเชื่อมต่อ", link help. Keywords are compared with spaces removed (Thai has none). Postback data is a Zod allowlist (`a`, `code`, `type`, `n`, `link`, `s`); anything else = menu
+- **Answers come from the website data**: plans from `src/lib/subscription/plan-content.ts` (`pricingPlans`, moved out of `components/public/content.ts`, which re-exports it), setup steps from the 6-step infographic. Never write a price or a limit into the bot by hand
+- **Secrets**: `looksLikeSecret` (32-hex, long base64, text labelled secret / access token) is checked **first**. Such a message is answered with a warning, logged as `[redacted]`, never emailed, never printed. The bot never asks for a token or secret in chat. Keep it that way
+- **Setup check** (`setup-diagnosis.ts`, `checkShopSetup` in `bot-server.ts`): the shop is found **only** from the signed LINE user id through its links; a postback may carry a `link` uuid and the server checks it belongs to the sender (`resolveOwnLink`). Reads the shop's setup + LINE `/v2/bot/info` and webhook endpoint with the shop token (cached 30 s) and answers booleans + fixed text only: no token, secret, LIFF id or email in any answer
+- **Human handoff** (`conversation.ts`): "คุยกับคน" = Sales Inbox lead (`upgrade_requests` source `line_oa`) + email to the team, once per 30 min; the bot then stays silent for that person until they send "เมนู", the team hands them back, or 24 h pass. Support hours จ-ศ 09:00–18:00 Bangkok; "ระบบล่ม" outside hours = P1 email, once per 60 min. Team replies by hand in LINE OA Manager
+- **Links are many-to-many** (`shop_platform_line_links`, `src/lib/line/platform-links.ts`): up to `MAX_PLATFORM_LINKS_PER_SHOP` = 5 people per shop (DB trigger backstop `link_limit`), one LINE may link several shops and picks one in chat. Owners manage theirs on `/portal/line-settings#platform-line` (`PlatformLineLinksCard`); super_admin per person in the `ShopLinePanel` drawer. `safePushOwnerLine` sends platform alerts to **every** active link (push for one, `multicastMessage` for more); unfollow marks the links blocked, follow clears it
+- Guards: rate limit `platformBot` 20 / min per LINE user (memory), dedup on `webhookEventId`, `platform_line_events` kept 90 days (pg_cron purge), kill switch `PLATFORM_BOT_ENABLED=false` (link codes keep working)
+- Rich menu: `public/images/platform-oa/rich-menu.png` (rebuild `node scripts/build-platform-rich-menu.mjs "$PWD"`), published from `PlatformOaBotCard`. Chat bar text is "เมนูช่วยเหลือ" (LINE allows 14 characters; the spec's "เมนู QueueBooking" is too long)
+- Not done: LLM fallback (Phase 2), answering from the portal, the linked shop's plan in the handoff email, `created_by` on link rows, privacy-policy line about chat logs, runbook for LINE OA Manager settings (chat mode / auto-response must let the webhook answer). Untested against a real LINE OA / DB
+
 ## Customer Guide Image (`/portal/line-settings`, 2026-10-28)
 
 `CustomerGuideCard` (`src/components/line-settings/customer-guide-card.tsx`) draws **one** 1080×1920 PNG of this shop's booking flow for the shop to post on Facebook or send in LINE — 5 rows, text left + mock screen right: 1) scan the OA add-friend QR (`https://line.me/R/ti/p/%40{basicId}`) + id, 2) the shop's saved rich menu (`renderRichMenu`) with the booking button ringed + "แตะ", 3) up to 3 real active services (name, duration, price; first selected), 4) date strip (next 5 days from today, Bangkok) + 6 time chips from the shop's first active `working_hours` row (one picked, one "เต็ม"), 5) the **real** booking-confirmed Flex — `exampleConfirmBubble` calls `bookingConfirmFlex` (queue A001, first branch, picks from steps 3–4) and `src/lib/line/flex-canvas.ts` paints it on a LINE chat background (subset renderer: bubble header/body/footer, box, text, button, separator; LINE px sizes — a likeness, not LINE's renderer; a builder change shows up automatically). Step 4 hint says dates are examples. Theme color = rich menu color unless the shop picks a preset / custom color; logo = none, the shop's `logo_url` (needs CORS on storage, else disabled) or a local file (PNG/JPG/WebP ≤5 MB, never uploaded) — shown in the header and as the chat avatar; color/logo changes redraw live. Drawn in the browser only — nothing stored, no migration
@@ -356,6 +376,31 @@ Booking quota (`max_monthly_bookings`, counted by `booking_date` inside the shop
 - Pure rules + vitest: `src/lib/line/customer-guide.ts` (`normalizeBasicId`, `lineAddFriendUrl`, `bookingButtonIndex`, `serviceSubtitle`, `sampleSlotTimes`, `guideFileName`, `isHexColor`, `exampleDays`, `exampleConfirmBubble`), `flex-canvas.ts` (`flexTextSize`, `flexSpace`, `flexBubbleWidth`); painter `customer-guide-render.ts` (browser only, `loadGuideAssets`, `drawGuideImage`)
 - Share = `navigator.share` with the PNG (mobile share sheet → LINE / Facebook), falls back to download
 - Not done: saving the chosen color/logo, per-branch QR / hours (uses the first working-hours row of any branch), real LIFF screenshots
+
+## Counter Payment + Receipt (2026-12-21)
+
+Staff record money received outside the online flow (cash, a transfer straight to the shop) and the customer gets the same LINE receipt as after an approved slip. Why: a customer who paid the admin directly got no receipt and still received a QR. No migration
+- **New queue**: step 2 of `BookingCreateDrawer` shows the checkbox "รับเงินแล้ว ส่งใบเสร็จให้ลูกค้า" when the quoted total > 0 → method (เงินสด / โอนเงิน / อื่น ๆ), amount (prefilled from the quote, editable), optional slip photo for a transfer. `/api/bookings` POST `counter_payment` skips the payment card and sends `bookingConfirmFlex` + receipt in **one** push (`leadMessages` of `pushPaymentReceipt`). Unticked = the old flow exactly (QR sent when the shop takes online payment). Refused with `customer_package_id` (400)
+- **Existing queue**: `BookingEditDrawer` button "รับเงินแล้ว ส่งใบเสร็จ" → `CounterPaymentDialog` → `/api/bookings/counter-payment`. Shown only when `counterPaymentBlock` is null: not cancelled / no_show, not paid, no customer slip in review (approve that in the slip inbox, so the money is not recorded twice), no package, not a sibling of an order paid on another queue
+- One write path `recordCounterPayment` (`src/lib/payments/counter-payment-server.ts`): conditional update on an open payment state (`unpaid | pending_payment | failed | rejected`, affected row checked) → `payment_status = paid`, `payment_method` `cash | counter_transfer | counter_other` (`CounterPaymentMethod`, **not** in `PAYMENT_METHODS` — those drive the online method pickers), `payment_amount`, `paid_at`; `payment_transactions` `counter.received`, `booking_logs` `payment_counter_received`, audit `booking_counter_payment`, bell `payment_verified`, `releasePaymentHold` (held queues of the order → confirmed), then the receipt. The receipt push is best effort: a LINE failure leaves the payment recorded (`receipt_sent: false`). No LINE user = recorded, no receipt
+- Receipt: `paymentReceiptFlex` gained optional `paidBy` → line "รับชำระโดย: เงินสด"; number `counterReceiptRef` = `RCP-<queue>-<Bangkok yyyymmdd>`
+- Staff slip: private `payment-slips` bucket + a `payment_slips` row stored `approved` (`reviewed_by` = staff), never in the review queue, never sent to the customer; seen from the drawer link `/portal/payment-verification?booking_id=…&tab=approved` (`initialTab`)
+- **ส่งใบเสร็จอีกครั้ง**: drawer button for any paid queue with an amount and a LINE user (slip, Omise, bank app or counter) → `useConfirm` → `/api/bookings/receipt-resend`. The receipt number is **not stored**: `receiptRefForBooking` (`src/lib/payments/receipt-resend.ts`) rebuilds it per method the way the first send did — change both together. Logs `payment_receipt_resent`, audit `booking_receipt_resent`
+- Every portal role that can add a queue may do all of this. Pure rules + vitest `src/lib/payments/counter-payment.ts`, `receipt-resend.ts`; UI `src/components/bookings/counter-payment-fields.tsx`
+- Not done: undo a counter payment, an open Omise charge of the same queue stays payable until it expires, reports do not split counter money, counter payment for a multi-pick order created by staff (staff create one queue at a time). Untested against a real DB / LINE OA
+
+## Portal Booking Drawers (2026-12-21)
+
+- **LINE user search**: `LineUserPicker` (`src/components/bookings/line-user-picker.tsx`) replaced the select in `BookingCreateDrawer` (it listed only the 100 latest chat users, no search). Tap the field → search screen (full screen on a phone, dialog on desktop; 16px input against iOS zoom, native list scroll) fed by `/api/line-users`, debounced 300 ms. Picking prefills name, nickname and phone without overwriting typed values. `/portal/bookings` no longer calls `/api/chat-inbox?page_size=100` on load. Labels + merge rules, vitest: `src/lib/line/line-user-pick.ts`
+- **`BookingEditDrawer` layout**: the body is a scrolling flex column, so every child needs `flexShrink: 0` (`Section` sets it) — without it the cards are squeezed and clip their own buttons. Next-status buttons live in a sticky footer; status chips sit in the header
+- Untested on real devices
+
+## Check-queue Reply with Auto Reply off (2026-12-21)
+
+`shops.check_queue_reply_enabled` (default off), checkbox under "เปิด Auto Reply" on `/portal/line-settings`. With `auto_reply_enabled` off and this on, the webhook answers **only** the `check_my_booking` intent (button text "เช็คคิวของฉัน", typed "เช็คคิว" / "คิวของฉัน" / "นัดของฉัน"); every other text stays unanswered and is not logged to the chat inbox, as before. A reply message, so no push quota
+- Same parser as the bot (`isCheckQueueText` → `parseIntent`), so "ยกเลิกคิวของฉัน" (cancel) does not pass. The flag is read only when such a message is in the delivery (`isCheckQueueReplyEnabled`, `src/lib/line/check-queue-reply.ts`, vitest; error = off)
+- No effect while Auto Reply is on (checkbox disabled)
+- Migration `202612210001_check_queue_reply.sql` (**run before use**; not run = off, turning it on returns 500 with a Thai message, other settings still save)
 
 ## Reports (`/portal/reports`)
 

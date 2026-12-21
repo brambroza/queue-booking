@@ -10,14 +10,29 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
  * the shop has no OA of its own. Data from `/api/admin/shop-line`.
  */
 
+export type ShopLinePerson = { id: string; display_name: string | null; linked_at: string | null; blocked: boolean };
+
 export type ShopLineStatus = {
-  platform: { linked: boolean; display_name: string | null; linked_at: string | null; code_pending_until: string | null };
+  platform: {
+    linked: boolean;
+    display_name: string | null;
+    linked_at: string | null;
+    code_pending_until: string | null;
+    people?: ShopLinePerson[];
+  };
   shop_oa: { linked: boolean; display_name: string | null };
 };
 
 export type PlatformOa = { configured: boolean; basic_id: string | null; add_friend_url: string | null; webhook_url: string };
 
-type ShopLineData = { available: boolean; platform_oa: PlatformOa; shops: Record<string, ShopLineStatus> };
+type ShopLineData = {
+  available: boolean;
+  /** Several people per shop (migration 202612210002). */
+  multi_link?: boolean;
+  link_limit?: number;
+  platform_oa: PlatformOa;
+  shops: Record<string, ShopLineStatus>;
+};
 
 type LinkCode = {
   code: string;
@@ -109,7 +124,10 @@ export function ShopLineCell({ status }: { status: ShopLineStatus | undefined })
   return (
     <div className="space-y-0.5 text-xs whitespace-nowrap">
       {platform.linked ? (
-        <div style={{ color: TONE.ok }}>✓ QueueBooking{platform.display_name ? ` · ${platform.display_name}` : ''}</div>
+        <div style={{ color: TONE.ok }}>
+          ✓ QueueBooking{platform.display_name ? ` · ${platform.display_name}` : ''}
+          {(platform.people?.length ?? 0) > 1 ? ` +${(platform.people?.length ?? 1) - 1}` : ''}
+        </div>
       ) : platform.code_pending_until ? (
         <div style={{ color: TONE.warn }}>รอเจ้าของส่งรหัส</div>
       ) : (
@@ -130,6 +148,7 @@ export function ShopLinePanel({
   status,
   oa,
   available,
+  linkLimit = 5,
   onChanged,
 }: {
   shopId: string;
@@ -137,6 +156,8 @@ export function ShopLinePanel({
   status: ShopLineStatus | undefined;
   oa: PlatformOa | undefined;
   available: boolean;
+  /** People a shop may link; shown when several are supported. */
+  linkLimit?: number;
   onChanged: () => Promise<void> | void;
 }) {
   const { push } = useToast();
@@ -146,14 +167,18 @@ export function ShopLinePanel({
   const [busy, setBusy] = useState<'' | 'create_code' | 'test'>('');
 
   const linked = Boolean(status?.platform.linked);
+  const people = status?.platform.people ?? [];
+  const multi = people.length > 0;
+  const full = people.length >= linkLimit;
 
   useEffect(() => {
     setLinkCode(null);
   }, [shopId]);
 
+  // Hide the code once it was used: the first link, or one more person in the list.
   useEffect(() => {
     if (linked) setLinkCode(null);
-  }, [linked]);
+  }, [linked, people.length]);
 
   useEffect(() => {
     if (!linkCode) return;
@@ -161,13 +186,13 @@ export function ShopLinePanel({
     return () => window.clearInterval(id);
   }, [linkCode, onChanged]);
 
-  async function post(action: 'create_code' | 'test') {
+  async function post(action: 'create_code' | 'test', linkId?: string) {
     setBusy(action);
     try {
       const res = await fetch('/api/admin/shop-line', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shop_id: shopId, action }),
+        body: JSON.stringify({ shop_id: shopId, action, ...(linkId ? { link_id: linkId } : {}) }),
       });
       const json = (await res.json().catch(() => ({}))) as { data?: LinkCode; error?: string };
       if (!res.ok) return push(json.error ?? 'ทำรายการไม่สำเร็จ', 'error');
@@ -183,19 +208,21 @@ export function ShopLinePanel({
     }
   }
 
-  async function unlink() {
+  async function unlink(person?: ShopLinePerson) {
     await confirm({
       tone: 'warning',
-      title: 'ยกเลิกการเชื่อม LINE เจ้าของร้านกับ QueueBooking?',
-      description: 'แจ้งเตือนของร้านนี้จะไม่ส่งผ่าน OA QueueBooking อีก (ถ้าร้านผูก LINE กับ OA ของร้านไว้ จะส่งทางนั้นแทน)',
-      context: { primary: shopName, secondary: status?.platform.display_name ?? undefined },
+      title: person ? 'ยกเลิกการผูก LINE นี้กับร้าน?' : 'ยกเลิกการเชื่อม LINE ทุกคนของร้านกับ QueueBooking?',
+      description: person
+        ? 'คนนี้จะไม่ได้รับแจ้งเตือนของร้าน และบอทจะไม่ตรวจการตั้งค่าของร้านนี้ให้อีก'
+        : 'แจ้งเตือนของร้านนี้จะไม่ส่งผ่าน OA QueueBooking อีก (ถ้าร้านผูก LINE กับ OA ของร้านไว้ จะส่งทางนั้นแทน)',
+      context: { primary: shopName, secondary: (person ? person.display_name : status?.platform.display_name) ?? undefined },
       confirmLabel: 'ยกเลิกการเชื่อม',
       cancelLabel: 'ไม่ยกเลิก',
       onConfirm: async () => {
         const res = await fetch('/api/admin/shop-line', {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ shop_id: shopId }),
+          body: JSON.stringify({ shop_id: shopId, ...(person ? { link_id: person.id } : {}) }),
         });
         if (!res.ok) {
           const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -233,7 +260,27 @@ export function ShopLinePanel({
         <p className="text-sm" style={{ color: TONE.warn }}>ยังไม่ได้ตั้งค่า token / secret ของ OA QueueBooking ใน env</p>
       ) : null}
 
-      {linked ? (
+      {multi ? (
+        <ul className="mb-3 space-y-1.5">
+          {people.map((person) => (
+            <li key={person.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span style={{ color: person.blocked ? TONE.warn : TONE.ok }}>
+                {person.blocked ? '⚠' : '✓'} {person.display_name ?? 'ไม่ทราบชื่อ LINE'}
+                {person.linked_at ? ` (${formatTime(person.linked_at)})` : ''}
+                {person.blocked ? ' · บล็อก OA อยู่' : ''}
+              </span>
+              <span className="flex gap-2">
+                <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" disabled={Boolean(busy)} onClick={() => void post('test', person.id)}>
+                  ทดสอบส่ง
+                </button>
+                <button type="button" className="btn-outline !px-2 !py-0.5 text-xs" onClick={() => void unlink(person)}>
+                  ยกเลิกการผูก
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : linked ? (
         <p className="mb-3 text-sm" style={{ color: TONE.ok }}>
           ✓ เชื่อมแล้ว{status?.platform.display_name ? ` กับ ${status.platform.display_name}` : ''}
           {status?.platform.linked_at ? ` (${formatTime(status.platform.linked_at)})` : ''}
@@ -245,10 +292,10 @@ export function ShopLinePanel({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={linked ? 'btn-outline' : 'btn-primary'} disabled={disabled || Boolean(busy)} onClick={() => void post('create_code')}>
-          {busy === 'create_code' ? 'กำลังสร้างรหัส…' : linked ? 'สร้างรหัสใหม่ (เปลี่ยน LINE)' : 'สร้างรหัสเชื่อม LINE'}
+        <button type="button" className={linked ? 'btn-outline' : 'btn-primary'} disabled={disabled || Boolean(busy) || (multi && full)} onClick={() => void post('create_code')}>
+          {busy === 'create_code' ? 'กำลังสร้างรหัส…' : multi ? `เพิ่มคน (${people.length}/${linkLimit})` : linked ? 'สร้างรหัสใหม่ (เปลี่ยน LINE)' : 'สร้างรหัสเชื่อม LINE'}
         </button>
-        {linked ? (
+        {linked && !multi ? (
           <>
             <button type="button" className="btn-outline" disabled={Boolean(busy)} onClick={() => void post('test')}>
               {busy === 'test' ? 'กำลังส่ง…' : 'ส่งข้อความทดสอบ'}

@@ -8,11 +8,24 @@
  * - shop: owner is a friend of the shop's own OA (shop token), linked by the
  *   owner from /portal/line-settings → `/api/line/webhook/[shopKey]`
  * Alerts go to the platform link first and fall back to the shop link.
+ *
+ * The platform link is many-to-many (`shop_platform_line_links`): an alert goes
+ * to every linked person who has not blocked the OA. While that table does not
+ * exist (migration not run) the old single column `shops.platform_line_user_id`
+ * is used.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { pushMessage } from '@/lib/line/client';
+import { multicastMessage, pushMessage } from '@/lib/line/client';
 import { normalizeBasicId } from '@/lib/line/customer-guide';
 import { hashOwnerLinkCode, isOwnerLinkCodeValid } from '@/lib/line/owner-line';
+import {
+  activeRecipients,
+  canAddLink,
+  isLinkLimitDbError,
+  isMissingLinksTableError,
+  type PlatformLink,
+  type PlatformLinkOutcome,
+} from '@/lib/line/platform-links';
 
 export type OwnerLineChannel = 'platform' | 'shop';
 
@@ -22,7 +35,7 @@ export type OwnerPushResult = {
   reason?: 'not_linked' | 'no_token' | 'not_migrated' | 'push_failed';
 };
 
-type Deps = { push?: typeof pushMessage; platformToken?: string };
+type Deps = { push?: typeof pushMessage; multicast?: typeof multicastMessage; platformToken?: string };
 
 /** QueueBooking OA token from env, or '' when not configured. */
 export function platformLineToken(): string {
@@ -48,39 +61,149 @@ async function loadOwnerTargets(admin: SupabaseClient, shopId: string): Promise<
   };
 }
 
+const LINK_COLUMNS = 'id,shop_id,line_user_id,display_name,linked_at,blocked_at';
+
 /**
- * Push a plain text message to the shop owner's linked LINE. Never throws.
- * Platform OA first; the shop's OA when the platform link is missing or fails.
+ * People linked to one shop on the platform OA.
+ *
+ * @param admin - Service-role client.
+ * @param shopId - Shop.
+ * @returns `available: false` when the links table does not exist yet.
+ */
+export async function loadShopPlatformLinks(
+  admin: SupabaseClient,
+  shopId: string,
+): Promise<{ available: boolean; links: PlatformLink[] }> {
+  const { data, error } = await admin
+    .from('shop_platform_line_links')
+    .select(LINK_COLUMNS)
+    .eq('shop_id', shopId)
+    .order('linked_at', { ascending: true });
+  if (error) {
+    if (!isMissingLinksTableError(error)) console.error('[owner-line] links load failed:', error.message);
+    return { available: false, links: [] };
+  }
+  return { available: true, links: (data ?? []) as PlatformLink[] };
+}
+
+type ShopEmbed = { name?: string | null; is_deleted?: boolean | null };
+
+/**
+ * Shops one LINE person is linked to on the platform OA, with the shop name.
+ * Falls back to the old single column when the links table is missing; such a
+ * row uses the shop id as its link id.
+ *
+ * @param admin - Service-role client.
+ * @param userId - LINE user id from a webhook event that passed the signature check.
+ */
+export async function loadUserPlatformLinks(admin: SupabaseClient, userId: string): Promise<PlatformLink[]> {
+  const { data, error } = await admin
+    .from('shop_platform_line_links')
+    .select(`${LINK_COLUMNS},shops(name,is_deleted)`)
+    .eq('line_user_id', userId);
+  if (!error) {
+    return ((data ?? []) as Array<PlatformLink & { shops?: ShopEmbed | ShopEmbed[] | null }>).map((row) => {
+      const shop = Array.isArray(row.shops) ? row.shops[0] : row.shops;
+      return {
+        id: row.id,
+        shop_id: row.shop_id,
+        line_user_id: row.line_user_id,
+        display_name: row.display_name ?? null,
+        linked_at: row.linked_at ?? null,
+        blocked_at: row.blocked_at ?? null,
+        shop_name: shop?.name ?? null,
+        shop_deleted: shop ? Boolean(shop.is_deleted) : true,
+      };
+    });
+  }
+  if (!isMissingLinksTableError(error)) {
+    console.error('[owner-line] user links load failed:', error.message);
+    return [];
+  }
+  const legacy = await admin
+    .from('shops')
+    .select('id,name,platform_line_linked_at')
+    .eq('platform_line_user_id', userId)
+    .eq('is_deleted', false);
+  if (legacy.error) return [];
+  return ((legacy.data ?? []) as Array<{ id: string; name?: string | null; platform_line_linked_at?: string | null }>).map((shop) => ({
+    id: shop.id,
+    shop_id: shop.id,
+    line_user_id: userId,
+    linked_at: shop.platform_line_linked_at ?? null,
+    blocked_at: null,
+    shop_name: shop.name ?? null,
+    shop_deleted: false,
+  }));
+}
+
+/**
+ * Mark every link of a LINE person as blocked (unfollow) or clear the mark
+ * (follow). Never throws; a missing table is ignored.
+ *
+ * @param admin - Service-role client.
+ * @param userId - LINE user id on the platform OA.
+ * @param blocked - true on unfollow, false on follow.
+ */
+export async function setPlatformLinksBlocked(admin: SupabaseClient, userId: string, blocked: boolean, now: Date = new Date()): Promise<void> {
+  try {
+    const { error } = await admin
+      .from('shop_platform_line_links')
+      .update({ blocked_at: blocked ? now.toISOString() : null })
+      .eq('line_user_id', userId);
+    if (error && !isMissingLinksTableError(error)) console.error('[owner-line] block stamp failed:', error.message);
+  } catch (e) {
+    console.error('[owner-line] block stamp failed:', e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Push a plain text message to the people linked to a shop. Never throws.
+ * Platform OA first (everyone linked who has not blocked it, one multicast
+ * request); the shop's OA when nobody is linked there or the send fails.
+ *
+ * Cost: the platform OA is charged one message per recipient.
  *
  * @param admin - Service-role client.
  * @param shopId - Shop to alert.
  * @param text - Message (LINE caps text at 5,000 chars).
- * @param opts.only - Restrict to one channel (the test buttons).
+ * @param deps.only - Restrict to one channel (the test buttons).
+ * @param deps.linkId - Platform channel: send to this one linked person only (test button per person).
  */
 export async function safePushOwnerLine(
   admin: SupabaseClient,
   shopId: string,
   text: string,
-  deps: Deps & { only?: OwnerLineChannel } = {},
+  deps: Deps & { only?: OwnerLineChannel; linkId?: string } = {},
 ): Promise<OwnerPushResult> {
   const push = deps.push ?? pushMessage;
+  const multicast = deps.multicast ?? multicastMessage;
   const message = [{ type: 'text', text: text.slice(0, 5000) }];
   try {
     const targets = await loadOwnerTargets(admin, shopId);
     if (!targets) return { sent: false, reason: 'not_migrated' };
 
     let last: OwnerPushResult = { sent: false, reason: 'not_linked' };
-    if (deps.only !== 'shop' && targets.platform_line_user_id) {
-      const token = deps.platformToken ?? platformLineToken();
-      if (!token) {
-        last = { sent: false, channel: 'platform', reason: 'no_token' };
-      } else {
-        try {
-          await push(token, targets.platform_line_user_id, message);
-          return { sent: true, channel: 'platform' };
-        } catch (e) {
-          console.error('[owner-line] platform push failed:', e instanceof Error ? e.message : e);
-          last = { sent: false, channel: 'platform', reason: 'push_failed' };
+    if (deps.only !== 'shop') {
+      const { available, links } = await loadShopPlatformLinks(admin, shopId);
+      const recipients = !available
+        ? targets.platform_line_user_id ? [targets.platform_line_user_id] : []
+        : deps.linkId
+          ? links.filter((l) => l.id === deps.linkId).map((l) => l.line_user_id)
+          : activeRecipients(links);
+      if (recipients.length > 0) {
+        const token = deps.platformToken ?? platformLineToken();
+        if (!token) {
+          last = { sent: false, channel: 'platform', reason: 'no_token' };
+        } else {
+          try {
+            if (recipients.length === 1) await push(token, recipients[0], message);
+            else await multicast(token, recipients, message);
+            return { sent: true, channel: 'platform' };
+          } catch (e) {
+            console.error('[owner-line] platform push failed:', e instanceof Error ? e.message : e);
+            last = { sent: false, channel: 'platform', reason: 'push_failed' };
+          }
         }
       }
     }
@@ -150,25 +273,30 @@ export async function linkOwnerLineFromCode(
 }
 
 /**
- * Platform OA: find the shop by code hash (no shop in the URL) and store the
- * sender as its owner LINE. Expired or unknown codes are `invalid`.
+ * Platform OA: find the shop by code hash (no shop in the URL) and link the
+ * sender to it. The code is cleared first, so it works once whatever happens
+ * next. A person already linked to that shop is told so; a shop with five
+ * people refuses a sixth. Expired or unknown codes are `invalid`.
+ *
+ * While the links table does not exist the old behaviour applies: the sender
+ * replaces the shop's single platform LINE.
  *
  * @param admin - Service-role client.
  * @param args.userId - LINE user id of the sender (platform provider).
  * @param args.code - Code parsed from the message.
  * @param args.displayName - Sender's LINE display name, if known.
- * @returns Outcome plus the linked shop's name for the reply.
+ * @returns Outcome, the shop's name for the reply, and the link row id.
  */
 export async function linkPlatformLineFromCode(
   admin: SupabaseClient,
   args: { userId: string; code: string; displayName: string | null; now?: Date },
-): Promise<{ outcome: OwnerLinkOutcome; shopName?: string }> {
+): Promise<{ outcome: PlatformLinkOutcome; shopName?: string; linkId?: string }> {
   const now = args.now ?? new Date();
   try {
     const hash = hashOwnerLinkCode(args.code);
     const { data, error } = await admin
       .from('shops')
-      .select('id,name,platform_line_link_code_hash,platform_line_link_code_expires_at')
+      .select('id,name,company_id,platform_line_link_code_hash,platform_line_link_code_expires_at')
       .eq('platform_line_link_code_hash', hash)
       .eq('is_deleted', false)
       .maybeSingle();
@@ -176,26 +304,70 @@ export async function linkPlatformLineFromCode(
     const row = data as {
       id: string;
       name?: string | null;
+      company_id?: string | null;
       platform_line_link_code_hash?: string | null;
       platform_line_link_code_expires_at?: string | null;
     } | null;
     if (!row || !isOwnerLinkCodeValid(args.code, row.platform_line_link_code_hash, row.platform_line_link_code_expires_at, now)) {
       return { outcome: 'invalid' };
     }
+    const shopName = row.name ?? undefined;
 
-    const { error: updateError } = await admin
+    const { available, links } = await loadShopPlatformLinks(admin, row.id);
+    if (!available) {
+      // Links table not migrated: one person per shop, as before.
+      const { error: updateError } = await admin
+        .from('shops')
+        .update({
+          platform_line_user_id: args.userId,
+          platform_line_display_name: args.displayName,
+          platform_line_linked_at: now.toISOString(),
+          platform_line_link_code_hash: null,
+          platform_line_link_code_expires_at: null,
+        })
+        .eq('id', row.id)
+        .eq('platform_line_link_code_hash', hash);
+      if (updateError) throw new Error(updateError.message);
+      return { outcome: 'linked', shopName, linkId: row.id };
+    }
+
+    // Only the row that still holds this code: two sends of the same code use it once.
+    const { error: clearError } = await admin
       .from('shops')
-      .update({
-        platform_line_user_id: args.userId,
-        platform_line_display_name: args.displayName,
-        platform_line_linked_at: now.toISOString(),
-        platform_line_link_code_hash: null,
-        platform_line_link_code_expires_at: null,
-      })
+      .update({ platform_line_link_code_hash: null, platform_line_link_code_expires_at: null })
       .eq('id', row.id)
       .eq('platform_line_link_code_hash', hash);
-    if (updateError) throw new Error(updateError.message);
-    return { outcome: 'linked', shopName: row.name ?? undefined };
+    if (clearError) throw new Error(clearError.message);
+
+    const existing = links.find((l) => l.line_user_id === args.userId);
+    if (existing) {
+      const { error: touchError } = await admin
+        .from('shop_platform_line_links')
+        .update({ display_name: args.displayName ?? existing.display_name ?? null, blocked_at: null })
+        .eq('id', existing.id)
+        .eq('shop_id', row.id);
+      if (touchError) console.error('[owner-line] link refresh failed:', touchError.message);
+      return { outcome: 'already_linked', shopName, linkId: existing.id };
+    }
+    if (!canAddLink(links.length)) return { outcome: 'link_limit', shopName };
+
+    const inserted = await admin
+      .from('shop_platform_line_links')
+      .insert({
+        shop_id: row.id,
+        company_id: row.company_id ?? null,
+        line_user_id: args.userId,
+        display_name: args.displayName,
+        linked_at: now.toISOString(),
+      })
+      .select('id')
+      .maybeSingle();
+    if (inserted.error) {
+      if (isLinkLimitDbError(inserted.error)) return { outcome: 'link_limit', shopName };
+      if (inserted.error.code === '23505') return { outcome: 'already_linked', shopName };
+      throw new Error(inserted.error.message);
+    }
+    return { outcome: 'linked', shopName, linkId: (inserted.data as { id?: string } | null)?.id };
   } catch (e) {
     console.error('[owner-line] platform link failed:', e instanceof Error ? e.message : e);
     return { outcome: 'error' };
@@ -214,6 +386,25 @@ export async function fetchOaBasicId(token: string | null | undefined): Promise<
     if (!res.ok) return null;
     const info = (await res.json()) as { basicId?: string };
     return normalizeBasicId(info.basicId);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which OA a channel access token belongs to, as LINE reports it
+ * (`/v2/bot/info`). Shown before an action that changes that OA, so the
+ * person can see it is the intended account. null on any failure.
+ *
+ * @param token - Channel access token of that OA.
+ */
+export async function fetchOaIdentity(token: string | null | undefined): Promise<{ basic_id: string | null; display_name: string | null } | null> {
+  if (!token) return null;
+  try {
+    const res = await fetch('https://api.line.me/v2/bot/info', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    if (!res.ok) return null;
+    const info = (await res.json()) as { basicId?: string; displayName?: string };
+    return { basic_id: normalizeBasicId(info.basicId), display_name: info.displayName?.trim() || null };
   } catch {
     return null;
   }

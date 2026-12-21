@@ -13,7 +13,9 @@ export class RichMenuConfigError extends Error {
 
 export type LineRichMenuAction =
   | { type: 'uri'; label: string; uri: string }
-  | { type: 'message'; label: string; text: string };
+  | { type: 'message'; label: string; text: string }
+  /** Used by the platform OA menu only; shop menus never build one. */
+  | { type: 'postback'; label: string; data: string; displayText?: string };
 
 export type LineRichMenuArea = {
   bounds: { x: number; y: number; width: number; height: number };

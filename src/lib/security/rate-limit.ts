@@ -45,6 +45,8 @@ export const RATE_LIMITS = {
   sheetSignageTest: { windowSeconds: 600, max: 20 },
   /** Per booking — staff "ส่งใบเสร็จอีกครั้ง"; each hit is one push of the shop's LINE quota. */
   receiptResend: { windowSeconds: 600, max: 3 },
+  /** Per LINE user of the platform OA — messages the bot answers; over the limit the bot stays silent. */
+  platformBot: { windowSeconds: 60, max: 20, noDb: true },
 } as const satisfies Record<string, RateLimit>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

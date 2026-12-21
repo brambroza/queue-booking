@@ -11,6 +11,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { TablePaginationControls } from '@/components/ui/table-pagination-controls';
 import { SETUP_STEP_LABEL_TH, type SetupStatus } from '@/lib/onboarding/status';
 import { PlatformOaSetup, ShopLineCell, ShopLinePanel, useShopLineStatuses } from '@/components/admin/shop-line-link';
+import { PlatformOaBotCard } from '@/components/admin/platform-oa-bot-card';
 import { QuotaEmailPanel } from '@/components/admin/quota-email-panel';
 import { ShopAddonsPanel } from '@/components/admin/shop-addons-panel';
 import { quotaAnchorDay, quotaBounds, quotaRangeLabel } from '@/lib/subscription/billing-cycle';
@@ -908,6 +909,7 @@ export function ShopSubscriptionsCrud() {
           </span>
         </div>
         <PlatformOaSetup data={shopLine.data} error={shopLine.error} />
+        <PlatformOaBotCard />
       </div>
 
       <div className="card p-4">
@@ -1148,6 +1150,7 @@ export function ShopSubscriptionsCrud() {
               status={shopLine.data?.shops[editing.id]}
               oa={shopLine.data?.platform_oa}
               available={Boolean(shopLine.data?.available)}
+              linkLimit={shopLine.data?.link_limit}
               onChanged={shopLine.reload}
             />
 
