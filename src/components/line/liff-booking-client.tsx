@@ -2198,7 +2198,7 @@ export function LiffBookingClient({ shopKey, initialTab = 'booking' }: { shopKey
                         title={resourceDisplayName(r)}
                         subtitle={[
                           typeLabel(r.resource_type),
-                          showResourceCapacity && !isPerson && r.capacity ? tr('seats', undefined, { n: r.capacity }) : '',
+                          showResourceCapacity && !isPerson && r.capacity ? tr(r.capacity === 1 ? 'seats_one' : 'seats', undefined, { n: r.capacity }) : '',
                           resourceLocationText(r, tr),
                         ]
                           .filter(Boolean)

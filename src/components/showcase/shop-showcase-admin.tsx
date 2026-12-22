@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/toast';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { formatDate } from '@/lib/i18n/format';
 import { useTranslation } from '@/lib/i18n/useTranslation';
-import { BUSINESS_TYPE_LABELS, isBusinessType } from '@/lib/line/rich-menu/business-types';
+import { isBusinessType } from '@/lib/line/rich-menu/business-types';
 import { hasUnreviewedEdit, type ShowcaseAdminAction, type ShowcaseEligibility, type ShowcaseRow } from '@/lib/showcase/showcase-rules';
 import { ShowcaseStatusPill } from './showcase-status-pill';
 
@@ -27,6 +27,7 @@ export function ShopShowcaseAdmin() {
   const { push } = useToast();
   const confirm = useConfirm();
   const { t, lang } = useTranslation('portalAdmin');
+  const { t: ts } = useTranslation('portalSettings');
   const [items, setItems] = useState<Item[] | null>(null);
   const [migrated, setMigrated] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -118,7 +119,7 @@ export function ShopShowcaseAdmin() {
       </p>
       {items.map((item) => {
         const { row, shop } = item;
-        const type = isBusinessType(shop.business_type) ? BUSINESS_TYPE_LABELS[shop.business_type] : t('showcase.no_type');
+        const type = isBusinessType(shop.business_type) ? ts(`biz.${shop.business_type}`) : t('showcase.no_type');
         const busy = busyId === shop.id;
         const reviewing = row.status === 'pending';
         return (

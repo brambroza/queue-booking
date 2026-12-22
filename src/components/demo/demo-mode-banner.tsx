@@ -24,7 +24,7 @@ export function DemoModeBanner({ show = false }: { show?: boolean }) {
             {t('demo.banner_connect')}
           </Button>
           <Button component={Link} href="/portal/demo-sandbox" size="small" variant="outlined" color="warning">
-            Demo Sandbox
+            {t('demo.banner_sandbox')}
           </Button>
         </Stack>
       }

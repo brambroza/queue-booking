@@ -21,7 +21,7 @@ export default async function PortalTranslationsPage() {
 
   return (
     <PageShell
-      title="Translation Management"
+      title={serverT(lang, 'portalAdmin.page.translations_title')}
       description={serverT(lang, 'portalAdmin.page.translations_desc')}
     >
       <TranslationsCrud />

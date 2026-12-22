@@ -285,7 +285,7 @@ export function WorkingHoursCrud() {
                 <th className="px-2 py-2 text-left">{tr('day')}</th>
                 <th className="px-2 py-2 text-left">{tr('wh_col_hours')}</th>
                 <th className="px-2 py-2 text-left">{tr('wh_break')}</th>
-                <th className="px-2 py-2 text-left">Slot</th>
+                <th className="px-2 py-2 text-left">{tr('wh_slot')}</th>
                 <th className="px-2 py-2 text-left">{tr('status')}</th>
                 <th className="px-2 py-2 text-right">{tr('manage')}</th>
               </tr>
@@ -302,8 +302,8 @@ export function WorkingHoursCrud() {
                   <td className="px-2 py-2 text-right">
                     <ActionIconGroup
                       actions={[
-                        { key: 'edit', icon: <EditOutlinedIcon fontSize="small" />, labelKey: 'common.edit', fallbackLabel: 'Edit', onClick: () => openEdit(r) },
-                        { key: 'delete', icon: <DeleteOutlineIcon fontSize="small" />, labelKey: 'common.delete', fallbackLabel: 'Delete', color: 'error', onClick: () => void onDelete(r) },
+                        { key: 'edit', icon: <EditOutlinedIcon fontSize="small" />, labelKey: 'common.edit', fallbackLabel: tr('edit'), onClick: () => openEdit(r) },
+                        { key: 'delete', icon: <DeleteOutlineIcon fontSize="small" />, labelKey: 'common.delete', fallbackLabel: tr('delete'), color: 'error', onClick: () => void onDelete(r) },
                       ]}
                     />
                   </td>
@@ -327,7 +327,7 @@ export function WorkingHoursCrud() {
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label={tr('close_drawer')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <h4 className="text-lg font-semibold">{draft.id ? tr('wh_edit') : tr('wh_add')}</h4>

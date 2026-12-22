@@ -6,7 +6,7 @@ import { ShopSubscriptionsCrud } from '@/components/forms/shop-subscriptions-cru
 export default async function ShopSubscriptionsPage() {
   const lang = await getRequestLang();
   return (
-    <PageShell title="Shop Packages" description={serverT(lang, 'portalAdmin.page.subscriptions_desc')}>
+    <PageShell title={serverT(lang, 'portalAdmin.page.subscriptions_title')} description={serverT(lang, 'portalAdmin.page.subscriptions_desc')}>
       <ShopSubscriptionsCrud />
     </PageShell>
   );

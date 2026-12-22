@@ -1069,7 +1069,7 @@ export function ShopSubscriptionsCrud() {
                               key: 'edit',
                               icon: <EditOutlinedIcon fontSize="small" />,
                               labelKey: 'common.edit',
-                              fallbackLabel: 'Edit',
+                              fallbackLabel: t('sub.act_edit'),
                               onClick: () => openEdit(shop),
                             },
                             {
@@ -1112,7 +1112,7 @@ export function ShopSubscriptionsCrud() {
 
       {drawerOpen && editing ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={closeDrawer} aria-label="close" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={closeDrawer} aria-label={t('upgrade.close')} />
           <aside
             className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]"
             style={{ background: 'var(--surface)' }}

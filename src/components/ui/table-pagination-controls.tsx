@@ -29,7 +29,7 @@ export function TablePaginationControls({
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-3 py-3 text-sm">
       <p className="text-slate-500">{t('pagination_range', undefined, { from, to, total })}</p>
       <div className="flex items-center gap-2">
-        <label className="text-slate-500">Rows</label>
+        <label className="text-slate-500">{t('rows_per_page')}</label>
         <select
           className="input h-9 w-20 py-1"
           value={rowsPerPage}
@@ -39,9 +39,9 @@ export function TablePaginationControls({
             <option key={opt} value={opt}>{opt}</option>
           ))}
         </select>
-        <button className="btn-outline h-9 px-3 py-1" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Prev</button>
+        <button className="btn-outline h-9 px-3 py-1" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>{t('page_prev')}</button>
         <span className="text-slate-600">{page}/{totalPages}</span>
-        <button className="btn-outline h-9 px-3 py-1" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>Next</button>
+        <button className="btn-outline h-9 px-3 py-1" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}>{t('page_next')}</button>
       </div>
     </div>
   );

@@ -134,8 +134,8 @@ export function RegisterForm({ formToken }: { formToken: string }) {
         onChange={(e) => setPhone(normalizeThaiPhoneDigits(e.target.value))}
         required
       />
-      <input className="input" type="email" name="email" placeholder="Email" required />
-      <input className="input" type="password" name="password" placeholder="Password" required />
+      <input className="input" type="email" name="email" placeholder={t('field_email')} required />
+      <input className="input" type="password" name="password" placeholder={t('field_password')} required />
       <select className="input" name="business_category" defaultValue="">
         <option value="">{t('category_placeholder')}</option>
         {BUSINESS_CATEGORIES.map((c) => (

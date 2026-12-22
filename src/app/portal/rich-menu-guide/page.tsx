@@ -26,7 +26,7 @@ export default function RichMenuGuidePage() {
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="h5" fontWeight={800}>Rich Menu Guide</Typography>
+        <Typography variant="h5" fontWeight={800}>{t('rmg.title')}</Typography>
         <Typography variant="body2" color="text.secondary">
           {t('rmg.subtitle')}
         </Typography>
@@ -43,7 +43,7 @@ export default function RichMenuGuidePage() {
         <Grid size={{ xs: 12, md: 7 }}>
           <Card>
             <CardContent>
-              <Typography variant="subtitle1" fontWeight={700}>Recommended Rich Menu Layout</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('rmg.layout_title')}</Typography>
               <List dense>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemText

@@ -568,7 +568,7 @@ export function ServicesCrud() {
             spacing={{ xs: 1.5, sm: 0 }}
           >
             <Box>
-              <Typography variant="h6" fontWeight={700}>Service Management</Typography>
+              <Typography variant="h6" fontWeight={700}>{tr('svc_heading')}</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', sm: 'none' } }}>
                 {tr('svc_count', undefined, { n: rows.length })}
               </Typography>
@@ -648,17 +648,14 @@ export function ServicesCrud() {
               {
                 key: 'duration',
                 label: tr('svc_col_duration'),
-                render: (r) =>
-                  r.booking_mode === 'flexible_duration'
-                    ? `${String(r.min_duration_minutes ?? '-')} - ${String(r.max_duration_minutes ?? '-')} min`
-                    : `${String(r.duration_minutes ?? '-')}${r.duration_minutes ? ' min' : ''}`,
+                render: (r) => durationLabel(r, tr),
               },
               { key: 'capacity', label: tr('svc_col_capacity'), render: (r) => String(r.capacity_per_slot ?? 1) },
               { key: 'price', label: tr('price'), render: (r) => String(r.price ?? 0) },
               {
                 key: 'status',
                 label: tr('svc_col_status'),
-                render: (r) => <Chip size="small" color={Boolean(r.active) ? 'success' : 'default'} label={Boolean(r.active) ? 'active' : 'inactive'} />,
+                render: (r) => <Chip size="small" color={Boolean(r.active) ? 'success' : 'default'} label={Boolean(r.active) ? tr('active') : tr('inactive')} />,
               },
             ]}
             actions={(r) => (
@@ -668,7 +665,7 @@ export function ServicesCrud() {
                     key: 'edit',
                     icon: <EditOutlinedIcon fontSize="small" />,
                     labelKey: 'common.edit',
-                    fallbackLabel: 'Edit',
+                    fallbackLabel: tr('edit'),
                     color: 'primary',
                     onClick: () => openEdit(r),
                   },
@@ -676,7 +673,7 @@ export function ServicesCrud() {
                     key: 'delete',
                     icon: <DeleteOutlineIcon fontSize="small" />,
                     labelKey: 'common.delete',
-                    fallbackLabel: 'Delete',
+                    fallbackLabel: tr('delete'),
                     color: 'error',
                     onClick: () => void onDelete(r),
                   },
@@ -720,7 +717,7 @@ export function ServicesCrud() {
         PaperProps={{ sx: { width: { xs: '100%', sm: '60%' }, p: { xs: 2, sm: 3 }, pb: { xs: 'calc(16px + env(safe-area-inset-bottom))', sm: 3 } } }}
       >
         <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-          <Typography variant="h6" fontWeight={700}>{editingId ? 'Edit Service' : 'Add Service'}</Typography>
+          <Typography variant="h6" fontWeight={700}>{editingId ? tr('svc_edit') : tr('svc_add')}</Typography>
           <IconButton aria-label={tr('close')} onClick={() => setDrawerOpen(false)} sx={{ display: { xs: 'inline-flex', sm: 'none' } }}>
             <CloseRoundedIcon />
           </IconButton>
@@ -728,7 +725,7 @@ export function ServicesCrud() {
 
         <Card variant="outlined" sx={{ mb: 2 }}>
           <CardContent>
-            <Typography variant="subtitle2" mb={1}>Business Presets</Typography>
+            <Typography variant="subtitle2" mb={1}>{tr('svc_presets')}</Typography>
             <Grid container spacing={1.2}>
               {BUSINESS_PRESETS.map((p) => (
                 <Grid key={p.key} size={{ xs: 12, sm: 6 }}>
@@ -753,26 +750,26 @@ export function ServicesCrud() {
 
         <Card variant="outlined" sx={{ mb: 2 }}>
           <CardContent>
-            <Typography variant="subtitle2" mb={1}>Service Templates</Typography>
+            <Typography variant="subtitle2" mb={1}>{tr('svc_templates')}</Typography>
             <Grid container spacing={1.2}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Business Category</InputLabel>
-                  <Select value={category} label="Business Category" onChange={(e: SelectChangeEvent) => setCategory(String(e.target.value))}>
-                    <MenuItem value="">All</MenuItem>
+                  <InputLabel>{tr('svc_biz_category')}</InputLabel>
+                  <Select value={category} label={tr('svc_biz_category')} onChange={(e: SelectChangeEvent) => setCategory(String(e.target.value))}>
+                    <MenuItem value="">{tr('all')}</MenuItem>
                     {categories.map((c) => <MenuItem key={c} value={c}>{categoryLabel(c)}</MenuItem>)}
                   </Select>
                 </FormControl>
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <FormControl fullWidth size="small">
-                  <InputLabel>Template</InputLabel>
-                  <Select value={selectedTemplateId} label="Template" onChange={(e: SelectChangeEvent) => {
+                  <InputLabel>{tr('svc_template')}</InputLabel>
+                  <Select value={selectedTemplateId} label={tr('svc_template')} onChange={(e: SelectChangeEvent) => {
                     setSelectedTemplateId(String(e.target.value));
                     const t = templates.find((x) => x.id === e.target.value);
                     if (t) applyTemplate(t);
                   }}>
-                    <MenuItem value="">Select template</MenuItem>
+                    <MenuItem value="">{tr('svc_template_pick')}</MenuItem>
                     {filteredTemplates.map((t) => (
                       <MenuItem key={t.id} value={t.id}>{categoryLabel(t.business_category)} • {t.service_name}</MenuItem>
                     ))}
@@ -786,27 +783,27 @@ export function ServicesCrud() {
         <Box component="form" onSubmit={onSubmit}>
           <Grid container spacing={1.5}>
             <Grid size={12}>
-              <TextField label="Service Name" value={serviceName} onChange={(e: ChangeEvent<HTMLInputElement>) => setServiceName(e.target.value)} fullWidth size="small" required />
+              <TextField label={tr('svc_name')} value={serviceName} onChange={(e: ChangeEvent<HTMLInputElement>) => setServiceName(e.target.value)} fullWidth size="small" required />
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <FormControl fullWidth size="small">
-                <InputLabel>Booking Mode</InputLabel>
-                <Select value={bookingMode} label="Booking Mode" onChange={(e: SelectChangeEvent) => setBookingMode(e.target.value as Template['booking_mode'])}>
+                <InputLabel>{tr('svc_booking_mode')}</InputLabel>
+                <Select value={bookingMode} label={tr('svc_booking_mode')} onChange={(e: SelectChangeEvent) => setBookingMode(e.target.value as Template['booking_mode'])}>
                   {BOOKING_MODES.map((m) => <MenuItem key={m} value={m}>{tr(`mode_${m}`)}</MenuItem>)}
                 </Select>
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField label="Price" type="number" value={price} onChange={(e: ChangeEvent<HTMLInputElement>) => setPrice(e.target.value)} fullWidth size="small" />
+              <TextField label={tr('price')} type="number" value={price} onChange={(e: ChangeEvent<HTMLInputElement>) => setPrice(e.target.value)} fullWidth size="small" />
             </Grid>
 
             {bookingMode === 'fixed_slot' ? (
-              <Grid size={{ xs: 12, sm: 6 }}><TextField label="Duration Minutes" type="number" value={duration} onChange={(e: ChangeEvent<HTMLInputElement>) => setDuration(e.target.value)} fullWidth size="small" /></Grid>
+              <Grid size={{ xs: 12, sm: 6 }}><TextField label={tr('svc_duration_min')} type="number" value={duration} onChange={(e: ChangeEvent<HTMLInputElement>) => setDuration(e.target.value)} fullWidth size="small" /></Grid>
             ) : null}
             {bookingMode === 'flexible_duration' ? (
               <>
-                <Grid size={{ xs: 12, sm: 6 }}><TextField label="Min Duration" type="number" value={minDuration} onChange={(e: ChangeEvent<HTMLInputElement>) => setMinDuration(e.target.value)} fullWidth size="small" /></Grid>
-                <Grid size={{ xs: 12, sm: 6 }}><TextField label="Max Duration" type="number" value={maxDuration} onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxDuration(e.target.value)} fullWidth size="small" /></Grid>
+                <Grid size={{ xs: 12, sm: 6 }}><TextField label={tr('svc_min_duration')} type="number" value={minDuration} onChange={(e: ChangeEvent<HTMLInputElement>) => setMinDuration(e.target.value)} fullWidth size="small" /></Grid>
+                <Grid size={{ xs: 12, sm: 6 }}><TextField label={tr('svc_max_duration')} type="number" value={maxDuration} onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxDuration(e.target.value)} fullWidth size="small" /></Grid>
               </>
             ) : null}
             <Grid size={{ xs: 12, sm: 6 }}><TextField label={tr('svc_capacity')} type="number" value={capacity} onChange={(e: ChangeEvent<HTMLInputElement>) => setCapacity(e.target.value)} fullWidth size="small" helperText={tr('svc_capacity_hint')} slotProps={{ htmlInput: { min: 1 } }} /></Grid>
@@ -917,9 +914,9 @@ export function ServicesCrud() {
               </Grid>
             ) : null}
 
-            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} />} label="Active" /></Grid>
-            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={requiresApproval} onChange={(e: ChangeEvent<HTMLInputElement>) => setRequiresApproval(e.target.checked)} />} label="Require Staff Confirm" /></Grid>
-            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={allowWalkIn} onChange={(e: ChangeEvent<HTMLInputElement>) => setAllowWalkIn(e.target.checked)} />} label="Allow Walk-in" /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={active} onChange={(e: ChangeEvent<HTMLInputElement>) => setActive(e.target.checked)} />} label={tr('active')} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={requiresApproval} onChange={(e: ChangeEvent<HTMLInputElement>) => setRequiresApproval(e.target.checked)} />} label={tr('svc_require_confirm')} /></Grid>
+            <Grid size={{ xs: 12, sm: 6 }}><FormControlLabel control={<Switch checked={allowWalkIn} onChange={(e: ChangeEvent<HTMLInputElement>) => setAllowWalkIn(e.target.checked)} />} label={tr('svc_allow_walkin')} /></Grid>
             <Grid size={12}>
               <ImageUploader
                 kind="services"
@@ -933,10 +930,10 @@ export function ServicesCrud() {
           {/* Phones: two equal 44px buttons; sm+: natural widths as before. */}
           <Stack direction="row" spacing={1} mt={3}>
             <Button variant="contained" type="submit" disabled={saving} sx={{ flex: { xs: 1, sm: 'none' }, minHeight: { xs: 44, sm: 'auto' } }}>
-              {saving ? 'Saving...' : (editingId ? 'Update Service' : 'Save Service')}
+              {saving ? tr('saving') : (editingId ? tr('save_changes') : tr('svc_save'))}
             </Button>
             <Button variant="outlined" onClick={() => setDrawerOpen(false)} sx={{ flex: { xs: 1, sm: 'none' }, minHeight: { xs: 44, sm: 'auto' } }}>
-              Cancel
+              {tr('cancel')}
             </Button>
           </Stack>
         </Box>

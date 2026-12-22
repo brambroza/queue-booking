@@ -24,7 +24,6 @@ import {
   secretWarningMessages,
   shopPickerMessages,
   trialMessages,
-  unknownMessages,
   type LineMessage,
 } from './messages';
 import { diagnoseSetup } from './setup-diagnosis';
@@ -60,8 +59,6 @@ const ALL: Record<string, LineMessage[]> = {
   humanOff: humanMessages(false),
   outage: outageMessages(),
   secret: secretWarningMessages(links),
-  unknown: unknownMessages(false),
-  unknownHuman: unknownMessages(true),
   linkResult: linkResultMessages('เชื่อมแล้ว', linkId),
 };
 

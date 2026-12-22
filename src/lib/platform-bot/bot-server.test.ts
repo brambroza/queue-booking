@@ -126,6 +126,15 @@ describe('handlePlatformBotEvent', () => {
     expect(t.tables.platform_line_users?.[0]).toMatchObject({ line_user_id: 'U1', mode: 'bot', last_intent: 'pricing' });
   });
 
+  it('stays silent on small talk it does not understand, but still logs it', async () => {
+    const t = setup(migrated());
+    for (const text of ['ok', 'ขอบคุณค่ะ', 'โอเค', 'ครับ']) await t.send(message(text));
+    expect(t.reply).not.toHaveBeenCalled();
+    expect(t.replied()).not.toContain('ยังตอบเรื่องนี้ไม่ได้');
+    expect(t.tables.platform_line_events?.every((e) => e.intent === 'unknown')).toBe(true);
+    expect(t.sendEmail).not.toHaveBeenCalled();
+  });
+
   it('still answers when the bot tables do not exist', async () => {
     const t = setup({ shops: [] });
     await expect(t.send(message('ราคา'))).resolves.toBeDefined();

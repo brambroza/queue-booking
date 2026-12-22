@@ -94,7 +94,7 @@ function DisplayInner() {
         <button
           type="button"
           onClick={() => void toggleFullscreen()}
-          aria-label="Toggle fullscreen"
+          aria-label={serverT(lang, 'signage.tv_fullscreen_toggle')}
           style={{
             position: 'absolute',
             right: 16,
@@ -112,7 +112,7 @@ function DisplayInner() {
             pointerEvents: showControls ? 'auto' : 'none',
           }}
         >
-          ⛶ Fullscreen
+          ⛶ {serverT(lang, 'signage.tv_fullscreen')}
         </button>
       ) : null}
     </div>

@@ -344,6 +344,9 @@ export const portalFormsDictionary = defineDictionary(
     bk_restore_ok_line: 'กู้คิวกลับแล้ว และแจ้งลูกค้าทาง LINE',
     bk_restore_ok_line_failed: 'กู้คิวกลับแล้ว แต่ส่ง LINE ไม่สำเร็จ — กรุณาแจ้งลูกค้าเอง',
     bk_restore_title: 'กู้คิวนี้กลับเป็น "ยืนยันแล้ว"?',
+    cu_line_user: 'ผู้ใช้ LINE',
+    ps_test_mode_label: 'โหมดทดสอบ',
+    dl_environment: 'สภาพแวดล้อม (Environment)',
   },
   {
     on: 'On',
@@ -680,5 +683,8 @@ export const portalFormsDictionary = defineDictionary(
     bk_restore_ok_line: 'Queue restored and the customer told by LINE',
     bk_restore_ok_line_failed: 'Queue restored, but the LINE message failed. Please tell the customer yourself.',
     bk_restore_title: 'Restore this queue to "confirmed"?',
+    cu_line_user: 'LINE user',
+    ps_test_mode_label: 'Test mode',
+    dl_environment: 'Environment',
   },
 );

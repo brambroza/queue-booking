@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
               <input
                 className="input"
                 type="email"
-                placeholder="Email"
+                placeholder={t('field_email')}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 autoFocus

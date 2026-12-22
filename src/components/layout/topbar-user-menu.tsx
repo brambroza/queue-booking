@@ -79,7 +79,7 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
       <button
         className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-emerald-200 bg-surface text-xs font-semibold text-content"
         onClick={() => setOpen(true)}
-        aria-label="User menu"
+        aria-label={t('user_menu')}
       >
         {avatarText}
       </button>
@@ -97,12 +97,12 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
         }}
       >
         <div className="mb-4 flex items-center justify-between border-b pb-3">
-          <h4 className="text-lg font-semibold">My Profile</h4>
-          <button className="btn-outline" onClick={() => setOpen(false)}>Close</button>
+          <h4 className="text-lg font-semibold">{t('my_profile')}</h4>
+          <button className="btn-outline" onClick={() => setOpen(false)}>{t('close')}</button>
         </div>
         <div className="space-y-4">
           <div className="rounded-xl border bg-surface-soft p-3">
-            <p className="text-xs text-muted">Signed in as</p>
+            <p className="text-xs text-muted">{t('signed_in_as')}</p>
             <p className="text-sm font-medium">{email ?? '-'}</p>
           </div>
           {/* Phone-only: toggles that the topbar hides below `sm`. */}
@@ -130,17 +130,17 @@ export function TopbarUserMenu({ initialName, email, appVersion }: Props) {
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-muted">{t('field_phone')}</span>
-            <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" />
+            <input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t('optional')} />
           </label>
           <div className="rounded-xl border bg-surface p-3 text-sm">
-            <p className="text-muted">App Version</p>
+            <p className="text-muted">{t('app_version')}</p>
             <p className="font-medium">{appVersion}</p>
           </div>
           <div className="flex flex-wrap gap-2 pt-2">
             <button className="btn-primary" onClick={() => void saveProfile()} disabled={saving}>
               {saving ? t('saving') : t('save_profile')}
             </button>
-            <button className="btn-outline" onClick={() => void logout()}>Logout</button>
+            <button className="btn-outline" onClick={() => void logout()}>{t('logout')}</button>
           </div>
         </div>
       </Drawer>

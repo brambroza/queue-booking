@@ -23,16 +23,17 @@ function pickIcon(type: string) {
   return <InfoIcon fontSize="small" />;
 }
 
-function relativeTime(iso: string) {
+/** Short "5m ago" style age of a notification, in the screen language. */
+function relativeTime(iso: string, now: number, tb: (key: string, fallback?: string, params?: Record<string, string | number>) => string) {
   const d = new Date(iso).getTime();
-  const sec = Math.max(0, Math.floor((Date.now() - d) / 1000));
-  if (sec < 60) return `${sec}s ago`;
+  const sec = Math.max(0, Math.floor((now - d) / 1000));
+  if (sec < 60) return tb('nt_ago_s', undefined, { n: sec });
   const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
+  if (min < 60) return tb('nt_ago_m', undefined, { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
+  if (h < 24) return tb('nt_ago_h', undefined, { n: h });
   const day = Math.floor(h / 24);
-  return `${day}d ago`;
+  return tb('nt_ago_d', undefined, { n: day });
 }
 
 export function NotificationItem({
@@ -45,13 +46,16 @@ export function NotificationItem({
   onArchive?: (id: string) => void;
 }) {
   const { t: tb } = useTranslation('portalBookings');
-  const [timeLabel, setTimeLabel] = useState('');
+  // The clock lives in state (set after mount, so server and first paint agree);
+  // the text is built during render so it follows a language switch.
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    setTimeLabel(relativeTime(item.created_at));
-    const t = window.setInterval(() => setTimeLabel(relativeTime(item.created_at)), 30000);
-    return () => window.clearInterval(t);
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
   }, [item.created_at]);
+  const timeLabel = now === null ? '' : relativeTime(item.created_at, now, tb);
 
   return (
     <Box

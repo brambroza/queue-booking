@@ -136,7 +136,7 @@ export function SettingsCrud() {
     try {
       parsedValue = parseValue(form.valueText);
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Invalid JSON', 'error');
+      push(err instanceof Error ? err.message : tr('set_json_invalid'), 'error');
       return;
     }
 
@@ -185,7 +185,7 @@ export function SettingsCrud() {
       <div className="card p-4">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-slate-800">Shop Profile</h3>
+            <h3 className="text-base font-semibold text-slate-800">{tr('set_profile_title')}</h3>
             <p className="text-sm text-slate-500">{tr('set_profile_desc')}</p>
           </div>
           <button className="btn-primary" onClick={() => void saveShopProfile()} disabled={!shop || shopSaving}>
@@ -205,7 +205,7 @@ export function SettingsCrud() {
               <input className="input" value={shop.name} onChange={(e) => setShop((p) => (p ? { ...p, name: e.target.value } : p))} />
             </label>
             <label className="text-sm">
-              <span className="mb-1 block text-slate-600">Shop Key</span>
+              <span className="mb-1 block text-slate-600">{tr('set_shop_key')}</span>
               <input className="input bg-slate-50" value={shop.shop_key} readOnly />
             </label>
             <label className="text-sm">
@@ -237,10 +237,10 @@ export function SettingsCrud() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-700">Settings</h3>
+        <h3 className="text-sm font-semibold text-slate-700">{tr('set_heading')}</h3>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input className="input w-full sm:w-56" placeholder={tr('set_search_ph')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <button className="btn-outline" onClick={() => void load()}>Search</button>
+          <button className="btn-outline" onClick={() => void load()}>{tr('search')}</button>
           <button className="btn-primary" onClick={openAdd}>{tr('add')}</button>
         </div>
       </div>
@@ -249,10 +249,10 @@ export function SettingsCrud() {
         <table className="w-full min-w-[640px] text-sm">
           <thead className="bg-slate-50">
             <tr>
-              <th className="px-3 py-2 text-left">Key</th>
-              <th className="px-3 py-2 text-left">Value (JSON)</th>
-              <th className="px-3 py-2 text-left">Updated</th>
-              <th className="px-3 py-2 text-left">Actions</th>
+              <th className="px-3 py-2 text-left">{tr('set_key')}</th>
+              <th className="px-3 py-2 text-left">{tr('set_value')}</th>
+              <th className="px-3 py-2 text-left">{tr('updated')}</th>
+              <th className="px-3 py-2 text-left">{tr('manage')}</th>
             </tr>
           </thead>
           <tbody>
@@ -264,8 +264,8 @@ export function SettingsCrud() {
                 <td className="px-3 py-2"><pre className="whitespace-pre-wrap text-xs text-slate-700">{JSON.stringify(r.value, null, 2)}</pre></td>
                 <td className="px-3 py-2 text-xs text-slate-600">{formatDateTimeDMY(r.updated_at)}</td>
                 <td className="px-3 py-2 flex gap-2">
-                  <button className="btn-outline" onClick={() => openEdit(r)}>Edit</button>
-                  <button className="btn-outline" onClick={() => void onDelete(r)}>Delete</button>
+                  <button className="btn-outline" onClick={() => openEdit(r)}>{tr('edit')}</button>
+                  <button className="btn-outline" onClick={() => void onDelete(r)}>{tr('delete')}</button>
                 </td>
               </tr>
             ))}
@@ -284,21 +284,21 @@ export function SettingsCrud() {
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label={tr('close_drawer')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <h4 className="text-lg font-semibold">{editing ? tr('set_edit') : tr('set_add')}</h4>
-              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
+              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>{tr('close')}</button>
             </div>
 
             <form onSubmit={onSubmit} className="space-y-4">
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">Key</span>
+                <span className="mb-1 block text-slate-600">{tr('set_key')}</span>
                 <input className="input" value={form.key} onChange={(e) => setForm((p) => ({ ...p, key: e.target.value }))} required />
               </label>
 
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">Value (JSON)</span>
+                <span className="mb-1 block text-slate-600">{tr('set_value')}</span>
                 <textarea className="input min-h-56 font-mono text-xs" value={form.valueText} onChange={(e) => setForm((p) => ({ ...p, valueText: e.target.value }))} required />
               </label>
 

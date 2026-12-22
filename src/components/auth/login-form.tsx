@@ -53,13 +53,13 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <input className="input" type="email" name="email" placeholder="Email" required />
+      <input className="input" type="email" name="email" placeholder={t('field_email')} required />
       <div className="relative">
         <input
           className="input w-full pr-10"
           type={showPassword ? 'text' : 'password'}
           name="password"
-          placeholder="Password"
+          placeholder={t('field_password')}
           required
         />
         <button

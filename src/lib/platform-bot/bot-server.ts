@@ -49,7 +49,6 @@ import {
   secretWarningMessages,
   shopPickerMessages,
   trialMessages,
-  unknownMessages,
   type LineMessage,
 } from './messages';
 import { diagnoseSetup, type Diagnosis, type LineChecks } from './setup-diagnosis';
@@ -343,10 +342,13 @@ async function buildAnswer(
       return plain(outageMessages());
     case 'secret_warning':
       return plain(secretWarningMessages(links));
+    // A message the bot does not understand ("ok", "ขอบคุณ", a sticker) gets no
+    // answer: a "cannot answer that" reply to small talk annoyed people. The
+    // miss is still logged as `unknown` for the stats, and the menu buttons
+    // remain how to reach a person.
     case 'unknown':
-      return plain(unknownMessages(false));
     case 'unknown_offer_human':
-      return plain(unknownMessages(true));
+      return plain([]);
     default:
       return plain([]);
   }

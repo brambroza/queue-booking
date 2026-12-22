@@ -79,6 +79,7 @@ export const liffDictionary = defineDictionary(
     skip_provider: 'ไม่ระบุผู้ให้บริการ',
     shop_assigns: 'ทางร้านจัดให้ตามคิว',
     seats: '{n} ที่นั่ง',
+    seats_one: '{n} ที่นั่ง',
     floor: 'ชั้น {v}',
     zone: 'โซน {v}',
     view_map: 'ดูผัง',
@@ -240,6 +241,10 @@ export const liffDictionary = defineDictionary(
     book_new: 'จองคิวใหม่',
     history_title: 'ประวัติการจอง',
     no_history: 'ยังไม่มีประวัติ',
+    entry_title: 'จองคิว',
+    entry_missing_shop: 'ลิงก์นี้ต้องมี shop_key หรือ shop_id เพื่อระบุร้านค้า',
+    entry_link_format: 'รูปแบบลิงก์ที่ถูกต้อง',
+    entry_back_home: 'กลับหน้าหลัก',
   },
   {
     // Shell
@@ -317,6 +322,7 @@ export const liffDictionary = defineDictionary(
     skip_provider: 'No preference',
     shop_assigns: 'The shop will assign one',
     seats: '{n} seats',
+    seats_one: '{n} seat',
     floor: 'Floor {v}',
     zone: 'Zone {v}',
     view_map: 'View map',
@@ -478,5 +484,9 @@ export const liffDictionary = defineDictionary(
     book_new: 'Book a queue',
     history_title: 'Booking history',
     no_history: 'No history yet',
+    entry_title: 'Book a queue',
+    entry_missing_shop: 'This link needs a shop_key or shop_id to tell which shop it is for.',
+    entry_link_format: 'Correct link format',
+    entry_back_home: 'Back to the home page',
   },
 );

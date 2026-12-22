@@ -2,7 +2,10 @@ import { redirect } from 'next/navigation';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { LiffThemeScope } from '@/components/line/liff-theme-scope';
 import { LiffSection, LiffShell } from '@/components/line/liff-ui';
+import { getRequestLang } from '@/lib/i18n/server-lang';
+import { serverT } from '@/lib/i18n/server-text';
 
+/** Old shared LIFF entry: redirects to the shop's LIFF page, or explains the link when no shop is named. */
 export default async function LiffBookingClientEntry({
   searchParams,
 }: {
@@ -30,11 +33,13 @@ export default async function LiffBookingClientEntry({
     redirect(`/liff/${encodeURIComponent(ref)}${query}`);
   }
 
+  const lang = await getRequestLang();
+
   return (
     <LiffThemeScope>
-      <LiffShell title="LIFF Booking">
-        <Alert severity="error">ลิงก์นี้ต้องมี shop_key หรือ shop_id เพื่อระบุร้านค้า</Alert>
-        <LiffSection title="รูปแบบลิงก์ที่ถูกต้อง">
+      <LiffShell title={serverT(lang, 'liff.entry_title')}>
+        <Alert severity="error">{serverT(lang, 'liff.entry_missing_shop')}</Alert>
+        <LiffSection title={serverT(lang, 'liff.entry_link_format')}>
           <Stack spacing={0.5}>
             <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'ui-monospace, monospace' }}>
               /liff/booking-client?shop_key=SHOP-XXXXXX
@@ -44,7 +49,7 @@ export default async function LiffBookingClientEntry({
             </Typography>
           </Stack>
         </LiffSection>
-        <Button variant="outlined" fullWidth href="/">กลับหน้าหลัก</Button>
+        <Button variant="outlined" fullWidth href="/">{serverT(lang, 'liff.entry_back_home')}</Button>
       </LiffShell>
     </LiffThemeScope>
   );

@@ -98,7 +98,7 @@ export default function LineSetupOnboardingPage() {
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="h5" fontWeight={800}>LINE Setup Onboarding</Typography>
+        <Typography variant="h5" fontWeight={800}>{t('ob.title')}</Typography>
         <Typography variant="body2" color="text.secondary">
           {t('ob.subtitle')}
         </Typography>
@@ -110,10 +110,10 @@ export default function LineSetupOnboardingPage() {
 
       <Card>
         <CardContent>
-          <Typography variant="subtitle1" fontWeight={700}>Setup Checklist</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{t('ob.checklist_title')}</Typography>
           <Stack direction="row" flexWrap="wrap" gap={1} mt={1}>
             {checklist.map((x) => (
-              <Chip key={x.label} color={x.ok ? 'success' : 'default'} label={`${x.label} • ${x.ok ? 'OK' : 'Pending'}`} />
+              <Chip key={x.label} color={x.ok ? 'success' : 'default'} label={`${x.label} • ${x.ok ? t('ob.check_ok') : t('ob.check_pending')}`} />
             ))}
           </Stack>
         </CardContent>
@@ -121,7 +121,7 @@ export default function LineSetupOnboardingPage() {
 
       <Card>
         <CardContent>
-          <Typography variant="subtitle1" fontWeight={700}>Step 1: Messaging API (Webhook)</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{t('ob.step1_title')}</Typography>
           <Typography variant="body2" color="text.secondary" mb={1.5}>
             {t('ob.step1')}
           </Typography>
@@ -130,7 +130,7 @@ export default function LineSetupOnboardingPage() {
               {webhookUrl}
             </Box>
             <Button variant="outlined" startIcon={<ContentCopyRoundedIcon />} onClick={() => void copy(webhookUrl, 'Webhook URL')}>
-              Copy
+              {t('ob.copy')}
             </Button>
           </Stack>
         </CardContent>
@@ -138,7 +138,7 @@ export default function LineSetupOnboardingPage() {
 
       <Card>
         <CardContent>
-          <Typography variant="subtitle1" fontWeight={700}>Step 2: LIFF Booking Endpoint</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{t('ob.step2_title')}</Typography>
           <Typography variant="body2" color="text.secondary" mb={1.5}>
             {t('ob.step2')}
           </Typography>
@@ -148,7 +148,7 @@ export default function LineSetupOnboardingPage() {
                 Endpoint: {liffBookingEndpoint}
               </Box>
               <Button variant="outlined" startIcon={<ContentCopyRoundedIcon />} onClick={() => void copy(liffBookingEndpoint, 'LIFF Booking Endpoint')}>
-                Copy
+                {t('ob.copy')}
               </Button>
             </Stack>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
@@ -157,7 +157,7 @@ export default function LineSetupOnboardingPage() {
               </Box>
               {bookingLiffUrl ? (
                 <Button component={Link} href={bookingLiffUrl} target="_blank" variant="outlined" startIcon={<OpenInNewRoundedIcon />}>
-                  Open
+                  {t('ob.open')}
                 </Button>
               ) : null}
             </Stack>
@@ -167,7 +167,7 @@ export default function LineSetupOnboardingPage() {
 
       <Card>
         <CardContent>
-          <Typography variant="subtitle1" fontWeight={700}>Step 3: LIFF Member/Login Endpoint</Typography>
+          <Typography variant="subtitle1" fontWeight={700}>{t('ob.step3_title')}</Typography>
           <Typography variant="body2" color="text.secondary" mb={1.5}>
             {t('ob.step3')}
           </Typography>
@@ -177,7 +177,7 @@ export default function LineSetupOnboardingPage() {
                 Endpoint: {liffMemberEndpoint}
               </Box>
               <Button variant="outlined" startIcon={<ContentCopyRoundedIcon />} onClick={() => void copy(liffMemberEndpoint, 'LIFF Member Endpoint')}>
-                Copy
+                {t('ob.copy')}
               </Button>
             </Stack>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
@@ -186,7 +186,7 @@ export default function LineSetupOnboardingPage() {
               </Box>
               {memberLiffUrl ? (
                 <Button component={Link} href={memberLiffUrl} target="_blank" variant="outlined" startIcon={<OpenInNewRoundedIcon />}>
-                  Open
+                  {t('ob.open')}
                 </Button>
               ) : null}
             </Stack>

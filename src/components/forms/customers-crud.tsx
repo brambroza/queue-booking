@@ -352,7 +352,7 @@ export function CustomersCrud() {
             ) },
             { key: 'phone', label: t('cu_col_phone'), card: 'subtitle', render: (r) => r.phone || '-' },
             { key: 'memo', label: t('cu_memo'), render: (r) => <MemoNameCell row={r} onSave={saveMemoName} /> },
-            { key: 'line', label: 'LINE User', render: (r) => r.line_user?.display_name || r.line_user?.line_user_id || '-' },
+            { key: 'line', label: t('cu_line_user'), render: (r) => r.line_user?.display_name || r.line_user?.line_user_id || '-' },
             { key: 'note', label: t('cu_col_note'), render: (r) => r.note || '-' },
           ]}
           actions={(r) => renderActions(r)}
@@ -367,7 +367,7 @@ export function CustomersCrud() {
               <th className="px-3 py-2 text-left">{t('cu_memo')}</th>
               <th className="px-3 py-2 text-left">{t('cu_nickname')}</th>
               <th className="px-3 py-2 text-left">{t('cu_col_phone')}</th>
-              <th className="px-3 py-2 text-left">LINE User</th>
+              <th className="px-3 py-2 text-left">{t('cu_line_user')}</th>
               <th className="px-3 py-2 text-left">{t('cu_col_note')}</th>
               <th className="px-3 py-2 text-left">{t('cu_col_actions')}</th>
             </tr>

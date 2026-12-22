@@ -155,7 +155,7 @@ export default function LineSettingsPage() {
   }
 
   return (
-    <PageShell title="LINE Settings" description={t('ls.page_desc')}>
+    <PageShell title={t('ls.page_title')} description={t('ls.page_desc')}>
       <section className="mb-4 max-w-2xl rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
         <h2 className="text-sm font-semibold text-emerald-900">{t('ls.help_title')}</h2>
         <p className="mt-1 text-sm text-emerald-800">

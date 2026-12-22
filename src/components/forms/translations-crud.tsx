@@ -202,13 +202,13 @@ export function TranslationsCrud() {
           </select>
           <select className="input" value={active} onChange={(e) => setActive(e.target.value)}>
             <option value="">{t('tr.all_statuses')}</option>
-            <option value="true">active</option>
-            <option value="false">inactive</option>
+            <option value="true">{t('tr.active')}</option>
+            <option value="false">{t('tr.inactive')}</option>
           </select>
         </div>
         <div className="mt-3 flex gap-2">
           <button className="btn-outline" onClick={() => { setPage(1); void load(); }} disabled={loading}>{loading ? t('sales.loading') : t('tr.search')}</button>
-          <button className="btn-primary" onClick={openAdd}>Add Translation</button>
+          <button className="btn-primary" onClick={openAdd}>{t('tr.add_title')}</button>
         </div>
       </div>
 
@@ -216,13 +216,13 @@ export function TranslationsCrud() {
         <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-slate-50">
             <tr>
-              <th className="px-3 py-2 text-left">Namespace</th>
-              <th className="px-3 py-2 text-left">Language</th>
-              <th className="px-3 py-2 text-left">Key</th>
-              <th className="px-3 py-2 text-left">Value</th>
-              <th className="px-3 py-2 text-left">Status</th>
-              <th className="px-3 py-2 text-left">Updated</th>
-              <th className="px-3 py-2 text-left">Actions</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_namespace')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_language')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_key')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_value')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_status')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_updated')}</th>
+              <th className="px-3 py-2 text-left">{t('tr.col_actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -236,14 +236,14 @@ export function TranslationsCrud() {
                 <td className="px-3 py-2">{r.translation_value}</td>
                 <td className="px-3 py-2">
                   <span className={`rounded-full px-2 py-1 text-xs ${r.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                    {r.active ? 'active' : 'inactive'}
+                    {r.active ? t('tr.active') : t('tr.inactive')}
                   </span>
                 </td>
                 <td className="px-3 py-2 text-xs text-slate-600">{formatDateTimeDMY(r.updated_at)}</td>
                 <td className="px-3 py-2">
                   <div className="flex gap-2">
-                    <button className="btn-outline" onClick={() => openEdit(r)}>Edit</button>
-                    <button className="btn-outline" onClick={() => void onDelete(r)}>Deactivate</button>
+                    <button className="btn-outline" onClick={() => openEdit(r)}>{t('tr.edit')}</button>
+                    <button className="btn-outline" onClick={() => void onDelete(r)}>{t('tr.disable')}</button>
                   </div>
                 </td>
               </tr>
@@ -261,44 +261,44 @@ export function TranslationsCrud() {
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label={t('tr.close')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <h4 className="text-lg font-semibold">{editing ? t('tr.edit_title') : t('tr.add_title')}</h4>
-              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
+              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>{t('tr.close')}</button>
             </div>
 
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="text-sm block">
-                  <span className="mb-1 block text-slate-600">Namespace</span>
+                  <span className="mb-1 block text-slate-600">{t('tr.col_namespace')}</span>
                   <select className="input" value={form.namespace_id} onChange={(e) => setForm((p) => ({ ...p, namespace_id: e.target.value }))} required>
                     <option value="">{t('tr.pick_namespace')}</option>
                     {namespaces.map((n) => <option key={n.id} value={n.id}>{n.code}</option>)}
                   </select>
                 </label>
                 <label className="text-sm block">
-                  <span className="mb-1 block text-slate-600">Language</span>
+                  <span className="mb-1 block text-slate-600">{t('tr.col_language')}</span>
                   <select className="input" value={form.language_code} onChange={(e) => setForm((p) => ({ ...p, language_code: e.target.value }))} required>
                     {languages.map((l) => <option key={l.code} value={l.code}>{l.code.toUpperCase()} - {l.native_name || l.name}</option>)}
                   </select>
                 </label>
               </div>
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">Translation Key</span>
+                <span className="mb-1 block text-slate-600">{t('tr.field_key')}</span>
                 <input className="input font-mono" value={form.translation_key} onChange={(e) => setForm((p) => ({ ...p, translation_key: e.target.value }))} required />
               </label>
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">Translation Value</span>
+                <span className="mb-1 block text-slate-600">{t('tr.field_value')}</span>
                 <textarea className="input min-h-28" value={form.translation_value} onChange={(e) => setForm((p) => ({ ...p, translation_value: e.target.value }))} required />
               </label>
               <label className="text-sm block">
-                <span className="mb-1 block text-slate-600">Description</span>
+                <span className="mb-1 block text-slate-600">{t('tr.field_description')}</span>
                 <input className="input" value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
               </label>
               <label className="inline-flex items-center gap-2 text-sm text-slate-600">
                 <input type="checkbox" checked={form.active} onChange={(e) => setForm((p) => ({ ...p, active: e.target.checked }))} />
-                active
+                {t('tr.active')}
               </label>
 
               <div className="flex gap-2 pt-2">

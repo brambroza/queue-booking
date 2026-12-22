@@ -176,7 +176,7 @@ function SidebarContent({
       >
         {logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt="Shop Logo" width={38} height={38} className="rounded-[10px] object-cover" style={{ border: '1px solid var(--line)', flexShrink: 0 }} />
+          <img src={logoUrl} alt={t('portalShell.shop_logo', 'โลโก้ร้าน')} width={38} height={38} className="rounded-[10px] object-cover" style={{ border: '1px solid var(--line)', flexShrink: 0 }} />
         ) : (
           <Avatar
             variant="rounded"

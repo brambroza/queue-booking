@@ -35,12 +35,11 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { DemoLineExperiencePanel } from '@/components/demo/demo-line-experience-panel';
 import { drawDemoSlipPng } from '@/lib/demo/slip-image';
 import { SCENARIO_LIST } from '@/lib/demo/scenarios';
-import { BUSINESS_TYPE_LABELS, normalizeBusinessType, type BusinessType } from '@/lib/line/rich-menu/business-types';
+import { normalizeBusinessType, type BusinessType } from '@/lib/line/rich-menu/business-types';
 
 /** Picker cards: one per business type, in `BUSINESS_TYPES` order. */
-const options: Array<{ value: BusinessType; th: string; icon: string }> = SCENARIO_LIST.map((sc) => ({
+const options: Array<{ value: BusinessType; icon: string }> = SCENARIO_LIST.map((sc) => ({
   value: sc.type,
-  th: sc.label,
   icon: sc.icon,
 }));
 
@@ -52,6 +51,7 @@ export default function DemoSandboxPage() {
   const { push } = useToast();
   const confirm = useConfirm();
   const { t, lang } = useTranslation('portalAdmin');
+  const { t: ts } = useTranslation('portalSettings');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [businessType, setBusinessType] = useState<BusinessType>('salon');
@@ -75,6 +75,8 @@ export default function DemoSandboxPage() {
   });
 
   const selected = useMemo(() => options.find((o) => o.value === businessType), [businessType]);
+  /** Business type name in the display language (texts shared with the settings screens). */
+  const typeName = (type: BusinessType): string => ts(`biz.${type}`);
   const paymentLabel = withPayment ? t('demo.pay_yes') : t('demo.pay_no');
 
   async function load() {
@@ -114,7 +116,7 @@ export default function DemoSandboxPage() {
         tone: 'warning',
         title: t('demo.reset_title'),
         description: t('demo.reset_desc'),
-        context: selected ? { primary: `${selected.icon} ${selected.th}`, secondary: paymentLabel, avatar: 'DEMO', avatarSquare: true } : undefined,
+        context: selected ? { primary: `${selected.icon} ${typeName(selected.value)}`, secondary: paymentLabel, avatar: 'DEMO', avatarSquare: true } : undefined,
         confirmLabel: t('demo.reset_confirm'),
       });
       if (!ok) return;
@@ -255,11 +257,11 @@ export default function DemoSandboxPage() {
           <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2.5}>
             <Box>
               <Chip
-                label="SANDBOX MODE"
+                label={t('demo.mode_chip')}
                 size="small"
                 sx={{ mb: 1, bgcolor: '#EAF3DE', color: '#0a7043', fontWeight: 700, letterSpacing: 0.3 }}
               />
-              <Typography variant="h5" fontWeight={800}>Demo Sandbox</Typography>
+              <Typography variant="h5" fontWeight={800}>{t('demo.title')}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 620 }}>
                 {t('demo.intro')}
               </Typography>
@@ -313,7 +315,7 @@ export default function DemoSandboxPage() {
             <CardContent>
               <Typography variant="subtitle1" fontWeight={700}>{t('demo.step1')}</Typography>
               <Typography variant="body2" color="text.secondary" mb={1.8}>
-                {t('demo.step1_hint', undefined, { type: BUSINESS_TYPE_LABELS[businessType] })}
+                {t('demo.step1_hint', undefined, { type: typeName(businessType) })}
               </Typography>
               <Box
                 role="radiogroup"
@@ -352,7 +354,7 @@ export default function DemoSandboxPage() {
                       }}
                     >
                       <Typography fontSize={26} lineHeight={1}>{o.icon}</Typography>
-                      <Typography variant="caption" fontWeight={active ? 700 : 500}>{o.th}</Typography>
+                      <Typography variant="caption" fontWeight={active ? 700 : 500}>{typeName(o.value)}</Typography>
                     </Box>
                   );
                 })}
@@ -407,10 +409,10 @@ export default function DemoSandboxPage() {
               </Stack>
 
               <Stack direction="row" spacing={1} mt={2.2} flexWrap="wrap">
-                <Button component={Link} href="/portal/queue-board" variant="text">{t('demo.open', undefined, { name: 'Queue Board' })}</Button>
-                <Button component={Link} href="/portal/queue-display" variant="text">{t('demo.open', undefined, { name: 'Digital Signage' })}</Button>
-                <Button component={Link} href="/portal/dashboard" variant="text">{t('demo.open', undefined, { name: 'Dashboard' })}</Button>
-                {shop?.shop_key ? <Button component={Link} href={`/display/${encodeURIComponent(shop.shop_key)}`} variant="text">{t('demo.open', undefined, { name: 'Public Display' })}</Button> : null}
+                <Button component={Link} href="/portal/queue-board" variant="text">{t('demo.open', undefined, { name: t('demo.name_queue_board') })}</Button>
+                <Button component={Link} href="/portal/queue-display" variant="text">{t('demo.open', undefined, { name: t('demo.name_signage') })}</Button>
+                <Button component={Link} href="/portal/dashboard" variant="text">{t('demo.open', undefined, { name: t('demo.name_dashboard') })}</Button>
+                {shop?.shop_key ? <Button component={Link} href={`/display/${encodeURIComponent(shop.shop_key)}`} variant="text">{t('demo.open', undefined, { name: t('demo.name_public_display') })}</Button> : null}
               </Stack>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} mt={1.5}>
                 <Button sx={{ borderRadius: 1.5 }} variant="outlined" disabled={saving} onClick={() => void runDemoAction('create_booking')}>{t('demo.act_create_booking')}</Button>
@@ -479,7 +481,7 @@ export default function DemoSandboxPage() {
         <Grid size={{ xs: 12, md: 5 }}>
           <Card sx={{ borderRadius: 2, border: '1px solid', borderColor: 'divider', boxShadow: 'none', height: '100%' }}>
             <CardContent>
-              <Typography variant="subtitle1" fontWeight={700}>Guided Tour Checklist</Typography>
+              <Typography variant="subtitle1" fontWeight={700}>{t('demo.checklist_title')}</Typography>
               <List dense>
                 <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.dashboard} onChange={(e) => void saveChecklist({ ...checklist, dashboard: e.target.checked })} />} label={t('demo.ck_dashboard')} /></ListItem>
                 <ListItem sx={{ px: 0 }}><FormControlLabel control={<Checkbox checked={checklist.create_booking} onChange={(e) => void saveChecklist({ ...checklist, create_booking: e.target.checked })} />} label={t('demo.ck_create_booking')} /></ListItem>
@@ -500,10 +502,10 @@ export default function DemoSandboxPage() {
                   </Typography>
                 ) : null}
                 <Typography variant="caption" color="text.secondary" display="block">
-                  reset count: {session?.reset_count ?? 0}
+                  {t('demo.reset_count', undefined, { count: session?.reset_count ?? 0 })}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" display="block">
-                  {t('sales.col_business')}: {selected ? `${selected.icon} ${selected.th}` : '-'}
+                  {t('sales.col_business')}: {selected ? `${selected.icon} ${typeName(selected.value)}` : '-'}
                 </Typography>
               </Box>
             </CardContent>
@@ -518,7 +520,7 @@ export default function DemoSandboxPage() {
       </Card>
 
       <Dialog open={convertOpen} onClose={() => setConvertOpen(false)}>
-        <DialogTitle>Convert Demo To Real</DialogTitle>
+        <DialogTitle>{t('demo.convert_title')}</DialogTitle>
         <DialogContent>
           <Stack spacing={1} mt={0.5}>
             <Typography variant="body2" color="text.secondary">{t('demo.convert_intro')}</Typography>

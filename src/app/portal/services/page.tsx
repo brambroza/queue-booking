@@ -3,7 +3,7 @@ import { ServicesCrud } from '@/components/forms/services-crud';
 
 export default function ServicesPage() {
   return (
-    <CatalogPageShell page="services" title="Services">
+    <CatalogPageShell page="services">
       <ServicesCrud />
     </CatalogPageShell>
   );

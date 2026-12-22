@@ -186,7 +186,7 @@ export function DeeplinkProviderCard({
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-slate-600">Environment</label>
+          <label className="text-xs font-medium text-slate-600">{t('dl_environment')}</label>
           <select
             className="input"
             value={form.environment}

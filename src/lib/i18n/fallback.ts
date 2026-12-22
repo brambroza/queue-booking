@@ -3,6 +3,15 @@ import { composeDictionary } from '@/lib/i18n/dictionary';
 import type { Lang, TranslationMap } from '@/lib/i18n/types';
 
 export const fallbackTh: TranslationMap = {
+  'common.edit': 'แก้ไข',
+  'common.delete': 'ลบ',
+  'menu.group_shop': 'จัดการร้าน',
+  'menu.group_line': 'LINE & การสื่อสาร',
+  'menu.group_insights': 'รายงาน & ตั้งค่า',
+  'menu.group_demo': 'โหมดทดลอง',
+  'menu.group_admin': 'ผู้ดูแลระบบ',
+  'customers.credit': 'เครดิต',
+  'bookings.complete': 'เสร็จสิ้น',
   'common.save': 'บันทึก',
   'common.cancel': 'ยกเลิก',
   'common.search': 'ค้นหา',
@@ -554,6 +563,15 @@ export const fallbackTh: TranslationMap = {
 };
 
 export const fallbackEn: TranslationMap = {
+  'common.edit': 'Edit',
+  'common.delete': 'Delete',
+  'menu.group_shop': 'Shop management',
+  'menu.group_line': 'LINE & messaging',
+  'menu.group_insights': 'Reports & settings',
+  'menu.group_demo': 'Trial mode',
+  'menu.group_admin': 'System admin',
+  'customers.credit': 'Credit',
+  'bookings.complete': 'Complete',
   'common.save': 'Save',
   'common.cancel': 'Cancel',
   'common.search': 'Search',

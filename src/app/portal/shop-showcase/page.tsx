@@ -6,7 +6,7 @@ import { ShopShowcaseAdmin } from '@/components/showcase/shop-showcase-admin';
 export default async function ShopShowcasePage() {
   const lang = await getRequestLang();
   return (
-    <PageShell title="Shop Showcase" description={serverT(lang, 'portalAdmin.page.showcase_desc')}>
+    <PageShell title={serverT(lang, 'portalAdmin.page.showcase_title')} description={serverT(lang, 'portalAdmin.page.showcase_desc')}>
       <ShopShowcaseAdmin />
     </PageShell>
   );

@@ -153,12 +153,12 @@ export function DemoLineExperiencePanel() {
   const currentStepIndex = STEP_ORDER.indexOf(currentStep);
   const nextStep = currentStepIndex >= 0 ? STEP_ORDER[currentStepIndex + 1] : undefined;
   const walktourSteps: Array<{ step: DemoStepKey; title: string; description: string }> = [
-    { step: 'chat', title: 'STEP 1: LINE Chat', description: t('sim.w_chat') },
-    { step: 'booking', title: 'STEP 2: LIFF Booking', description: t('sim.w_booking') },
+    { step: 'chat', title: t('sim.w_chat_title'), description: t('sim.w_chat') },
+    { step: 'booking', title: t('sim.w_booking_title'), description: t('sim.w_booking') },
     { step: 'payment', title: t('sim.w_payment_title'), description: t('sim.w_payment') },
-    { step: 'notify', title: 'STEP 4: Queue Notification', description: t('sim.w_notify') },
-    { step: 'board', title: 'STEP 5: Queue Board', description: t('sim.w_board') },
-    { step: 'signage', title: 'STEP 6: Signage View', description: t('sim.w_signage') },
+    { step: 'notify', title: t('sim.w_notify_title'), description: t('sim.w_notify') },
+    { step: 'board', title: t('sim.w_board_title'), description: t('sim.w_board') },
+    { step: 'signage', title: t('sim.w_signage_title'), description: t('sim.w_signage') },
   ];
   const activeWalktourStep = walktourSteps[walktourIndex];
 
@@ -706,24 +706,24 @@ export function DemoLineExperiencePanel() {
         <CardContent>
           <Stack direction={{ xs: 'column', md: 'column' }} justifyContent="space-between" spacing={1.4}>
             <Box>
-              <Typography variant="h5" fontWeight={900}>LINE Rich Menu + LIFF Sandbox</Typography>
+              <Typography variant="h5" fontWeight={900}>{t('sim.title')}</Typography>
               <Typography color="text.secondary">{t('sim.intro')}</Typography>
             </Box>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <TextField
                 select
                 size="small"
-                label="Rich Menu Template"
+                label={t('sim.template_label')}
                 value={template}
                 onChange={(e) => handleEvent({ type: 'template', template: e.target.value as DemoTemplate })}
                 sx={{ minWidth: 190 }}
               >
-                <MenuItem value="barber">Barber</MenuItem>
-                <MenuItem value="restaurant">Restaurant/Buffet</MenuItem>
-                <MenuItem value="clinic">Clinic</MenuItem>
-                <MenuItem value="meeting">Meeting Room</MenuItem>
+                <MenuItem value="barber">{t('sim.tpl_barber')}</MenuItem>
+                <MenuItem value="restaurant">{t('sim.tpl_restaurant')}</MenuItem>
+                <MenuItem value="clinic">{t('sim.tpl_clinic')}</MenuItem>
+                <MenuItem value="meeting">{t('sim.tpl_meeting')}</MenuItem>
               </TextField>
-              <Button onClick={() => handleEvent({ type: 'reset' })} variant="outlined" startIcon={<RefreshRoundedIcon />}>Reset Demo</Button>
+              <Button onClick={() => handleEvent({ type: 'reset' })} variant="outlined" startIcon={<RefreshRoundedIcon />}>{t('sim.reset')}</Button>
               <Button onClick={() => handleEvent({ type: 'menu', key: 'booking' })} variant="contained" startIcon={<PlayArrowRoundedIcon />} sx={{ bgcolor: '#12a862', '&:hover': { bgcolor: '#5ead77' } }}>
                 {t('sim.start_flow')}
               </Button>
@@ -745,7 +745,7 @@ export function DemoLineExperiencePanel() {
                     key={stepKey}
                     data-demo-step-chip
                     data-demo-active-step={active ? 'true' : undefined}
-                    label={`STEP ${index + 1}`}
+                    label={t('sim.step_chip', undefined, { n: index + 1 })}
                     clickable={unlocked}
                     onClick={unlocked ? () => setCurrentStep(stepKey) : undefined}
                     variant={active ? 'filled' : 'outlined'}
@@ -839,7 +839,7 @@ export function DemoLineExperiencePanel() {
                 >
                   <CardContent>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s2')}</Typography>
-                    <Typography fontWeight={800} sx={{ mb: 1 }}>LIFF Booking Simulator</Typography>
+                    <Typography fontWeight={800} sx={{ mb: 1 }}>{t('sim.h_booking')}</Typography>
                     {showLiff ? <LiffBookingSimulator onBooked={(booking) => handleEvent({ type: 'booked', booking })} /> : (
                       <Box sx={{ border: '1px dashed #c6d5e2', borderRadius: 1, p: 2.2, textAlign: 'center', color: '#586677' }}>
                         {t('sim.booked_hint')}
@@ -850,7 +850,7 @@ export function DemoLineExperiencePanel() {
               ) : (
                 <Card data-demo-panel sx={{ borderRadius: 1, border: '1px dashed #c6d5e2', maxWidth: 420, mx: 'auto', width: '100%' }}>
                   <CardContent>
-                    <Typography variant="caption" color="text.secondary">STEP 2: LIFF Booking</Typography>
+                    <Typography variant="caption" color="text.secondary">{t('sim.w_booking_title')}</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.6 }}>
                       {t('sim.locked_hint')}
                     </Typography>
@@ -871,7 +871,7 @@ export function DemoLineExperiencePanel() {
                 >
                   <CardContent>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s3')}</Typography>
-                    <Typography fontWeight={800} sx={{ mb: 1 }}>Payment Simulator</Typography>
+                    <Typography fontWeight={800} sx={{ mb: 1 }}>{t('sim.h_payment')}</Typography>
                     <DemoPaymentSimulator
                       booking={lastBooking}
                       onMethodChange={(method) => handleEvent({ type: 'payment', action: 'method', method })}
@@ -895,7 +895,7 @@ export function DemoLineExperiencePanel() {
                 >
                   <CardContent>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.6 }}>{t('sim.s4')}</Typography>
-                    <Typography fontWeight={800} sx={{ mb: 1 }}>Queue Notification Simulator</Typography>
+                    <Typography fontWeight={800} sx={{ mb: 1 }}>{t('sim.h_notify')}</Typography>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexWrap="wrap">
                       <Button variant="outlined" startIcon={<QueueRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'call_next' })}>{t('demo.act_call_next')}</Button>
                       <Button variant="outlined" startIcon={<ReplayRoundedIcon />} onClick={() => handleEvent({ type: 'queue', action: 'recall' })}>{t('sim.recall')}</Button>
@@ -925,9 +925,9 @@ export function DemoLineExperiencePanel() {
                     variant="outlined"
                     startIcon={<FullscreenRoundedIcon />}
                     onClick={() => void openFullscreen('board')}
-                    aria-label="Open queue board fullscreen"
+                    aria-label={t('sim.fullscreen_board')}
                   >
-                    Fullscreen
+                    {t('sim.fullscreen')}
                   </Button>
                 </Stack>
                 <DemoQueueBoard items={queueItems} />
@@ -986,9 +986,9 @@ export function DemoLineExperiencePanel() {
                     variant="outlined"
                     startIcon={<FullscreenRoundedIcon />}
                     onClick={() => void openFullscreen('signage')}
-                    aria-label="Open signage fullscreen"
+                    aria-label={t('sim.fullscreen_signage')}
                   >
-                    Fullscreen
+                    {t('sim.fullscreen')}
                   </Button>
                 </Stack>
                 <DemoSignage items={queueItems} />

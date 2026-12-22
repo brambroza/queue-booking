@@ -266,7 +266,7 @@ export function SimpleCrud({
               <thead className="bg-slate-50">
                 <tr>
                   {columns.map((c) => <th key={c.key} className="px-3 py-2 text-left">{c.label}</th>)}
-                  <th className="px-3 py-2 text-left">Actions</th>
+                  <th className="px-3 py-2 text-left">{tr('manage')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -280,7 +280,7 @@ export function SimpleCrud({
                             key: 'edit',
                             icon: <EditOutlinedIcon fontSize="small" />,
                             labelKey: 'common.edit',
-                            fallbackLabel: 'Edit',
+                            fallbackLabel: tr('edit'),
                             color: 'primary',
                             onClick: () => openEdit(row),
                           },
@@ -288,7 +288,7 @@ export function SimpleCrud({
                             key: 'delete',
                             icon: <DeleteOutlineIcon fontSize="small" />,
                             labelKey: 'common.delete',
-                            fallbackLabel: 'Delete',
+                            fallbackLabel: tr('delete'),
                             color: 'error',
                             onClick: () => void onDelete(String(row.id)),
                             confirm: {
@@ -322,11 +322,11 @@ export function SimpleCrud({
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setDrawerOpen(false)} aria-label={tr('close_drawer')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <h4 className="text-lg font-semibold">{editingId ? tr('crud_edit', undefined, { title: noun }) : tr('crud_add', undefined, { title: noun })}</h4>
-              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>Close</button>
+              <button className="btn-outline" onClick={() => setDrawerOpen(false)}>{tr('close')}</button>
             </div>
 
             <form key={editingId ?? 'new'} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2">

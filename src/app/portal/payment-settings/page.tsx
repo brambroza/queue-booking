@@ -182,7 +182,7 @@ export default function PaymentSettingsPage() {
 
       {isTest && (
         <div className="max-w-2xl rounded-xl px-4 py-3 text-sm bg-amber-50 text-amber-700 border border-amber-200">
-          🧪 <strong>Test Mode</strong> — {t('ps_test_mode')}
+          🧪 <strong>{t('ps_test_mode_label')}</strong> — {t('ps_test_mode')}
         </div>
       )}
 

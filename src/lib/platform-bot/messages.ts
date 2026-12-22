@@ -424,17 +424,6 @@ export function secretWarningMessages(links: BotLinks): LineMessage[] {
 }
 
 /**
- * The bot could not answer.
- *
- * @param offerHuman - Second miss in a row: lead with "talk to a person".
- */
-export function unknownMessages(offerHuman: boolean): LineMessage[] {
-  return offerHuman
-    ? [text('ขออภัยค่ะ ยังตอบเรื่องนี้ไม่ได้ กดติดต่อเจ้าหน้าที่เพื่อส่งเรื่องให้ทีมงานได้เลย', mainQuickReply([], { humanFirst: true }))]
-    : [text('ยังตอบเรื่องนี้ไม่ได้ เลือกหัวข้อด้านล่าง หรือกดติดต่อเจ้าหน้าที่', mainQuickReply())];
-}
-
-/**
  * Answer to a link code.
  *
  * @param body - Text from `linkOutcomeMessage`.

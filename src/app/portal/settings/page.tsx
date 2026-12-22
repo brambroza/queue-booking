@@ -5,7 +5,7 @@ import { ShowcaseSettingsCard } from '@/components/showcase/showcase-settings-ca
 
 export default function SettingsPage() {
   return (
-    <CatalogPageShell page="settings" title="Settings">
+    <CatalogPageShell page="settings">
       <div className="space-y-4">
         <GoogleCalendarSettings />
         <SettingsCrud />

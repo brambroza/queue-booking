@@ -56,12 +56,12 @@ type StickerPreset = {
 };
 
 const STICKER_PRESETS: StickerPreset[] = [
-  { emoji: '😀', label: 'Happy', packageId: '11537', stickerId: '52002734' },
-  { emoji: '😍', label: 'Love', packageId: '11537', stickerId: '52002735' },
-  { emoji: '🙏', label: 'Thanks', packageId: '11537', stickerId: '52002736' },
-  { emoji: '👍', label: 'OK', packageId: '11537', stickerId: '52002737' },
-  { emoji: '🎉', label: 'Congrats', packageId: '11537', stickerId: '52002739' },
-  { emoji: '😅', label: 'Sorry', packageId: '11537', stickerId: '52002740' },
+  { emoji: '😀', label: 'happy', packageId: '11537', stickerId: '52002734' },
+  { emoji: '😍', label: 'love', packageId: '11537', stickerId: '52002735' },
+  { emoji: '🙏', label: 'thanks', packageId: '11537', stickerId: '52002736' },
+  { emoji: '👍', label: 'ok', packageId: '11537', stickerId: '52002737' },
+  { emoji: '🎉', label: 'congrats', packageId: '11537', stickerId: '52002739' },
+  { emoji: '😅', label: 'sorry', packageId: '11537', stickerId: '52002740' },
 ];
 
 const PAGE_SIZE = 50;
@@ -493,7 +493,7 @@ export function ChatInboxClient() {
                     <button
                       key={`${s.packageId}-${s.stickerId}`}
                       type="button"
-                      title={s.label}
+                      title={tr(`chat_sticker_${s.label}`, s.label)}
                       className={`rounded-xl border p-1 transition hover:bg-surface-soft ${sticker?.stickerId === s.stickerId ? 'border-brand-500' : 'border-line'}`}
                       onClick={() => {
                         setSticker(s);
@@ -501,7 +501,7 @@ export function ChatInboxClient() {
                       }}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={stickerImageUrl(s.stickerId)} alt={s.label} className="mx-auto h-14 w-14 object-contain" loading="lazy" />
+                      <img src={stickerImageUrl(s.stickerId)} alt={tr(`chat_sticker_${s.label}`, s.label)} className="mx-auto h-14 w-14 object-contain" loading="lazy" />
                     </button>
                   ))}
                 </div>
@@ -522,7 +522,7 @@ export function ChatInboxClient() {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2 py-1 text-xs text-brand-700 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-brand-300">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={stickerImageUrl(sticker.stickerId)} alt="" className="h-5 w-5 object-contain" />
-                      {tr('chat_sticker')} {sticker.label}
+                      {tr('chat_sticker')} {tr(`chat_sticker_${sticker.label}`, sticker.label)}
                       <button type="button" aria-label={tr('chat_remove_sticker')} onClick={() => setSticker(null)}>
                         <CloseRoundedIcon sx={{ fontSize: 14 }} />
                       </button>

@@ -252,7 +252,7 @@ export function PremiumDemoPresentation() {
                 <Button aria-label={t('demo_presentation.open_setup_guide')} component={Link} href="/portal/onboarding/line-setup" variant="text">{t('demo_presentation.open_setup_guide')}</Button>
               </Stack>
             </Box>
-            <Chip label={`STEP ${currentStep} / 6`} sx={{ alignSelf: 'flex-start', bgcolor: '#EAF3DE', color: '#0a7043', fontWeight: 800 }} />
+            <Chip label={ta('sim.step_of', undefined, { n: currentStep, total: 6 })} sx={{ alignSelf: 'flex-start', bgcolor: '#EAF3DE', color: '#0a7043', fontWeight: 800 }} />
           </Stack>
         </CardContent>
       </Card>
@@ -268,7 +268,7 @@ export function PremiumDemoPresentation() {
                   return (
                     <Button
                       key={k}
-                      aria-label={`Go to step ${step}`}
+                      aria-label={ta('pres.go_to_step', undefined, { n: step })}
                       variant={active ? 'contained' : 'outlined'}
                       onClick={() => setCurrentStep(step)}
                       sx={{ justifyContent: 'flex-start', textTransform: 'none', bgcolor: active ? '#12a862' : undefined, '&:hover': { bgcolor: active ? '#5ead77' : undefined } }}

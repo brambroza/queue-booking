@@ -72,7 +72,7 @@ export function StepContentRenderer({
             );
           case 2:
             return (
-              <MobileFrame title="LINE Chat Simulator">
+              <MobileFrame title={t('pres.f_chat')}>
                 <LineChatSimulator
                   messages={messages}
                   typing={typing}
@@ -85,7 +85,7 @@ export function StepContentRenderer({
             );
           case 3:
             return (
-              <MobileFrame title="LIFF Booking Simulator">
+              <MobileFrame title={t('pres.f_booking')}>
                 <Box sx={{ p: 1.2 }}>
                   <LiffBookingSimulator onBooked={onBooked} />
                 </Box>
@@ -93,7 +93,7 @@ export function StepContentRenderer({
             );
           case 4:
             return (
-              <MobileFrame title="Booking Success">
+              <MobileFrame title={t('pres.f_success')}>
                 <Box sx={{ p: 2, bgcolor: '#0f172a', minHeight: 700 }}>
                   {booking ? <FlexBookingSuccess booking={booking} /> : <Typography color="#fff">{t('pres.no_booking')}</Typography>}
                 </Box>
@@ -101,7 +101,7 @@ export function StepContentRenderer({
             );
           case 5:
             return (
-              <TabletFrame title="Queue Board">
+              <TabletFrame title={t('demo.name_queue_board')}>
                 <Box sx={{ p: 2 }}>
                   <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
                     <Button size="small" variant="outlined" onClick={onQueueCall}>{t('pres.b_call')}</Button>
@@ -112,7 +112,7 @@ export function StepContentRenderer({
             );
           case 6:
             return (
-              <TvFrame title="Signage View">
+              <TvFrame title={t('pres.f_signage')}>
                 <Box sx={{ p: 2.4, bgcolor: signageDark ? '#0f172a' : '#f3f6f8', minHeight: '100%' }}>
                   <DemoSignage items={queueItems} />
                 </Box>

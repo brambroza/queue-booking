@@ -14,7 +14,7 @@ export function ColorModeToggle({ size = 'medium' }: { size?: 'small' | 'medium'
 
   return (
     <Tooltip title={isDark ? t('light_mode') : t('dark_mode')}>
-      <IconButton onClick={toggleMode} size={size} aria-label="Toggle color mode" color="inherit">
+      <IconButton onClick={toggleMode} size={size} aria-label={t('toggle_color_mode')} color="inherit">
         {isDark ? <LightModeRoundedIcon fontSize="small" /> : <DarkModeRoundedIcon fontSize="small" />}
       </IconButton>
     </Tooltip>

@@ -267,11 +267,11 @@ export function ResourcesCrud() {
             <option value="">{tr('all_branches')}</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
           </select>
-          <input className="input" placeholder="Zone" value={filterZone} onChange={(e) => setFilterZone(e.target.value)} />
+          <input className="input" placeholder={tr('zone')} value={filterZone} onChange={(e) => setFilterZone(e.target.value)} />
           <select className="input" value={filterActive} onChange={(e) => setFilterActive(e.target.value)}>
             <option value="">{tr('all_statuses')}</option>
-            <option value="true">active</option>
-            <option value="false">inactive</option>
+            <option value="true">{tr('active')}</option>
+            <option value="false">{tr('inactive')}</option>
           </select>
           <button className="btn-outline col-span-2 inline-flex min-h-[44px] items-center gap-1.5 md:col-span-1 md:min-h-0" onClick={() => void load()}>
             <SearchRoundedIcon fontSize="small" />
@@ -339,16 +339,16 @@ export function ResourcesCrud() {
           <table className="w-full min-w-[880px] text-sm">
             <thead>
               <tr>
-                <th className="px-2 py-2 text-left">Code</th>
-                <th className="px-2 py-2 text-left">Name</th>
-                <th className="px-2 py-2 text-left">Type</th>
-                <th className="px-2 py-2 text-left">Branch</th>
-                <th className="px-2 py-2 text-left">Capacity</th>
-                <th className="px-2 py-2 text-left">Price</th>
-                <th className="px-2 py-2 text-left">Zone</th>
+                <th className="px-2 py-2 text-left">{tr('code')}</th>
+                <th className="px-2 py-2 text-left">{tr('name')}</th>
+                <th className="px-2 py-2 text-left">{tr('svc_col_mode')}</th>
+                <th className="px-2 py-2 text-left">{tr('branch')}</th>
+                <th className="px-2 py-2 text-left">{tr('capacity')}</th>
+                <th className="px-2 py-2 text-left">{tr('price')}</th>
+                <th className="px-2 py-2 text-left">{tr('zone')}</th>
                 <th className="px-2 py-2 text-left">{tr('service')}</th>
-                <th className="px-2 py-2 text-left">Status</th>
-                <th className="px-2 py-2 text-left">Action</th>
+                <th className="px-2 py-2 text-left">{tr('status')}</th>
+                <th className="px-2 py-2 text-left">{tr('manage')}</th>
               </tr>
             </thead>
             <tbody>
@@ -372,7 +372,7 @@ export function ResourcesCrud() {
                   <td className="px-2 py-2 max-w-[220px] truncate" title={linkedServicesLabel(r)}>
                     {(r.service_ids?.length ?? 0) === 0 ? <span className="text-slate-400">{tr('all_services')}</span> : linkedServicesLabel(r)}
                   </td>
-                  <td className="px-2 py-2">{r.active ? 'active' : 'inactive'}</td>
+                  <td className="px-2 py-2">{r.active ? tr('active') : tr('inactive')}</td>
                   <td className="px-2 py-2">
                     <ActionIconGroup
                       actions={[
@@ -380,14 +380,14 @@ export function ResourcesCrud() {
                           key: 'edit',
                           icon: <EditIcon fontSize="small" />,
                           labelKey: 'common.edit',
-                          fallbackLabel: 'Edit',
+                          fallbackLabel: tr('edit'),
                           onClick: () => openEditDrawer(r),
                         },
                         {
                           key: 'delete',
                           icon: <DeleteOutlineIcon fontSize="small" />,
                           labelKey: 'common.delete',
-                          fallbackLabel: 'Delete',
+                          fallbackLabel: tr('delete'),
                           color: 'error',
                           onClick: () => void removeRow(r.id),
                           confirm: {
@@ -421,11 +421,11 @@ export function ResourcesCrud() {
 
       {drawerOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={closeSingleDrawer} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={closeSingleDrawer} aria-label={tr('close_drawer')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <h4 className="text-lg font-semibold">{editing ? tr('res_edit') : tr('res_add')}</h4>
-              <button className="btn-outline" onClick={closeSingleDrawer}>Close</button>
+              <button className="btn-outline" onClick={closeSingleDrawer}>{tr('close')}</button>
             </div>
             <form key={editing?.id ?? 'new'} onSubmit={submitSingle} className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
@@ -442,7 +442,7 @@ export function ResourcesCrud() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-600">Resource Code</label>
+                <label className="text-xs font-medium text-slate-600">{tr('res_code')}</label>
                 <input className="input" name="resource_code" placeholder={tr('res_code_ph')} defaultValue={editing?.resource_code ?? ''} />
               </div>
               <div className="space-y-1">
@@ -484,7 +484,7 @@ export function ResourcesCrud() {
               />
               <label className="sm:col-span-2 text-sm text-slate-600">
                 <input className="mr-2" type="checkbox" name="active" defaultChecked={editing?.active ?? true} />
-                Active
+                {tr('active')}
               </label>
               <div className="sm:col-span-2 flex gap-2 pt-1">
                 <button className="btn-primary">{editing ? tr('save_changes') : tr('res_add')}</button>
@@ -497,11 +497,11 @@ export function ResourcesCrud() {
 
       {bulkOpen ? (
         <>
-          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setBulkOpen(false)} aria-label="Close drawer" />
+          <button className="fixed inset-0 z-40 bg-slate-900/30" onClick={() => setBulkOpen(false)} aria-label={tr('close_drawer')} />
           <aside className="fixed right-0 top-0 z-50 h-dvh w-full overflow-y-auto bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:w-[60%]">
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
-              <h4 className="text-lg font-semibold">Quick Create Resource</h4>
-              <button className="btn-outline" onClick={() => setBulkOpen(false)}>Close</button>
+              <h4 className="text-lg font-semibold">{tr('res_bulk_title')}</h4>
+              <button className="btn-outline" onClick={() => setBulkOpen(false)}>{tr('close')}</button>
             </div>
             <form onSubmit={submitBulk} className="grid gap-3 sm:grid-cols-2">
               <select className="input" name="resource_type" defaultValue="table" required>
@@ -512,8 +512,8 @@ export function ResourcesCrud() {
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
               </select>
               <select className="input" name="mode" defaultValue="range">
-                <option value="range">Range (T01-T20)</option>
-                <option value="list">List (ROOM-A,ROOM-B)</option>
+                <option value="range">{tr('res_bulk_range')}</option>
+                <option value="list">{tr('res_bulk_list')}</option>
               </select>
               <input className="input" name="prefix" placeholder={tr('res_prefix_ph')} defaultValue="T" />
               <input className="input" name="start_number" type="number" min={1} defaultValue={1} />
@@ -523,7 +523,7 @@ export function ResourcesCrud() {
               <input className="input" name="name_prefix" placeholder={tr('res_name_prefix_ph')} defaultValue={tr('res_name_prefix_default')} />
               <input className="input" name="capacity" type="number" min={1} defaultValue={4} />
               <input className="input" name="unit_price" type="number" min={0} step="0.01" placeholder={tr('res_unit_price')} defaultValue={0} />
-              <input className="input" name="floor" placeholder="floor" />
+              <input className="input" name="floor" placeholder={tr('floor')} />
               <input className="input" name="zone" placeholder={tr('res_zone_bulk_ph')} />
               <ServiceLinkPicker
                 services={services}
@@ -532,7 +532,7 @@ export function ResourcesCrud() {
               />
               <label className="sm:col-span-2 text-sm text-slate-600">
                 <input className="mr-2" type="checkbox" name="active" defaultChecked />
-                Active
+                {tr('active')}
               </label>
               <div className="sm:col-span-2 flex gap-2 pt-1">
                 <button className="btn-primary">{tr('res_bulk_submit')}</button>
