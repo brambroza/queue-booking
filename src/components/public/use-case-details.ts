@@ -300,7 +300,7 @@ export const USE_CASE_DETAILS: UseCaseDetail[] = [
       { q: 'ช่างดูงานของตัวเองจากมือถือได้ไหม', a: 'ได้ เชิญช่างเข้าระบบด้วยอีเมลในสิทธิ์พนักงาน หลังบ้านใช้บนมือถือได้ ช่างเห็นคิวของวัน และเปลี่ยนสถานะงานได้' },
       { q: 'ลูกค้าขอเลื่อนวันเข้าติดตั้ง ร้านทำอย่างไร', a: 'พนักงานย้ายคิวไปวันและเวลาใหม่จากหลังบ้าน ระบบตรวจว่าทีมช่างว่าง แล้วส่งข้อความแจ้งวันใหม่ให้ลูกค้ากดรับทราบใน LINE' },
     ],
-    blogMatch: ['reduce-no-show', 'reduce-repetitive', 'start-line-queue'],
+    blogMatch: ['reduce-no-show', 'how-to-choose', 'start-line-queue'],
     sandboxSlug: 'field-service',
   },
 ];

@@ -7,7 +7,7 @@
  */
 import type { ShopCatalog } from './fixtures.mts';
 
-export type BusinessKey = 'barber' | 'clinic' | 'restaurant' | 'buffet' | 'meeting-room' | 'badminton' | 'tennis' | 'bb-gun' | 'golf' | 'workshop' | 'pet' | 'car-care';
+export type BusinessKey = 'barber' | 'clinic' | 'restaurant' | 'buffet' | 'meeting-room' | 'badminton' | 'tennis' | 'bb-gun' | 'golf' | 'workshop' | 'pet' | 'car-care' | 'football';
 
 export type SampleService = { id: string; service_name: string; duration_minutes: number; price: number; image_url: null };
 
@@ -311,6 +311,23 @@ export const BUSINESSES: BusinessCatalog[] = [
       ['ขัดสี', 180, 1500],
     ],
     [{ name: 'ช่องล้าง 1' }, { name: 'ช่องล้าง 2' }, { name: 'ช่องล้าง 3' }],
+  ),
+  business(
+    13,
+    'football',
+    'โกลเด้นคิก อารีน่า',
+    'สาขาลาดพร้าว 71',
+    'day_court',
+    'court',
+    [
+      ['เช่าสนาม 1 ชั่วโมง', 60, 800],
+      ['เหมาสนามจัดแข่ง ครึ่งวัน', 240, 4000],
+    ],
+    [
+      { name: 'สนาม A (7 คน)', capacity: 14, zone: 'หญ้าเทียม' },
+      { name: 'สนาม B (7 คน)', capacity: 14, zone: 'หญ้าเทียม' },
+      { name: 'สนามฟุตซอล (5 คน)', capacity: 10, zone: 'ในร่ม' },
+    ],
   ),
 ];
 

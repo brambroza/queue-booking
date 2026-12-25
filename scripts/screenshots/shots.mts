@@ -8,6 +8,7 @@
 
 import { addDays } from './fixtures.mts';
 import type { BusinessKey } from './catalogs.mts';
+import { BLOG_FOOTBALL } from './shots-blog-football.mts';
 import { BLOG_SERVICES } from './shots-blog-services.mts';
 import { FNB_ORDER_GUIDE } from './shots-fnb-order.mts';
 import { FNB_OPTIONS } from './shots-fnb-options.mts';
@@ -299,6 +300,7 @@ export const SHOTS: Shot[] = [
   ...SIGNAGE_SCENES,
   ...I18N_REVIEW,
   ...BLOG_SERVICES,
+  ...BLOG_FOOTBALL,
   ...RESTAURANT_FLOW,
   ...FNB_OPTIONS,
   ...SHOP_ORDER_GUIDE,

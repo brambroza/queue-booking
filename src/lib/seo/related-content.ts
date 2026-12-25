@@ -161,7 +161,7 @@ export const SANDBOX_TOPICS: SandboxTopic[] = [
   { slug: 'salon', match: ['barber', 'ตัดผม', 'ร้านทำผม', 'ซาลอน'] },
   { slug: 'spa-massage', match: ['spa-massage', 'ร้านนวด', 'สปา'] },
   { slug: 'bb-gun-outdoor', match: ['bb-gun', 'bb gun'] },
-  { slug: 'sports-court', match: ['badminton', 'tennis', 'golf', 'สนามแบด', 'เทนนิส', 'กอล์ฟ'] },
+  { slug: 'sports-court', match: ['badminton', 'tennis', 'golf', 'football', 'สนามแบด', 'เทนนิส', 'กอล์ฟ', 'สนามฟุตบอล', 'ฟุตซอล'] },
   { slug: 'fitness-class', match: ['fitness', 'yoga', 'โยคะ', 'ฟิตเนส'] },
   { slug: 'meeting-room', match: ['meeting-room', 'coworking', 'ห้องประชุม'] },
   { slug: 'car-care', match: ['car-wash', 'car-care', 'ล้างรถ', 'คาร์แคร์'] },
