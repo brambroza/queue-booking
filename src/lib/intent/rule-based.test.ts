@@ -49,4 +49,26 @@ describe('parseIntent — English', () => {
     expect(parseIntent('คิวว่างวันนี้').intent).toBe('ask_available_slots');
     expect(parseIntent('ติดต่อเจ้าหน้าที่').intent).toBe('contact_staff');
   });
+  it('reads a price question in both languages', () => {
+    for (const text of ['ราคา', 'ราคาเท่าไหร่คะ', 'ตัดผมกี่บาท', 'ค่าสนามเท่าไร', 'ค่าบริการ', 'จองราคาเท่าไหร่', 'Prices', 'how much is a court?', 'what are your rates']) {
+      expect(parseIntent(text).intent, text).toBe('ask_price');
+    }
+  });
+
+  it('answers the "…& ราคา" buttons of the rich menu templates', () => {
+    for (const text of ['ขอดูบริการและราคา', 'ขอดูราคาและรอบ', 'ขอดูราคาและโปรโมชัน', 'ขอดูแพ็กเกจและราคา', 'ขอดูคอร์สและราคา']) {
+      expect(parseIntent(text).intent, text).toBe('ask_price');
+    }
+  });
+
+  it('the price rule does not take over other questions', () => {
+    expect(parseIntent('จองคิว 2026-12-27 10:00').intent).toBe('book_queue');
+    expect(parseIntent('ยกเลิกคิว').intent).toBe('cancel_booking');
+    expect(parseIntent('ยกเลิกแล้วได้ราคาคืนไหม').intent).toBe('cancel_booking');
+    expect(parseIntent('รอคิวอีกเท่าไหร่').intent).toBe('unknown');
+    expect(parseIntent('ขอดูบริการ').intent).toBe('unknown');
+    expect(parseIntent('Book a queue').intent).toBe('book_queue');
+    expect(parseIntent('Check my queue').intent).toBe('check_my_booking');
+    expect(parseIntent('cancel, the price is too high').intent).toBe('cancel_booking');
+  });
 });

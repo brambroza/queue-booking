@@ -5,6 +5,7 @@ export type Intent =
   | 'reschedule_booking'
   | 'check_my_booking'
   | 'ask_shop_info'
+  | 'ask_price'
   | 'contact_staff'
   | 'unknown';
 
@@ -60,6 +61,8 @@ export function parseIntent(text: string): ParsedIntent {
   if (/คิวว่าง|ว่างไหม|มีคิว|ช่วงบ่าย|ช่วงเช้า/.test(t)) return { intent: 'ask_available_slots', date, time, raw: text };
   // "ยกเลิก" first: "ยกเลิกการจอง" must not read as a new booking.
   if (/ยกเลิกคิว|ยกเลิก/.test(t)) return { intent: 'cancel_booking', date, time, raw: text };
+  // Before "จอง": "จองราคาเท่าไหร่" asks the price. No bare "เท่าไหร่": "รอคิวอีกเท่าไหร่" does not.
+  if (/ราคา|กี่บาท|ค่าบริการ|ค่าสนาม|ค่าเช่า|ค่าใช้จ่าย|เรท/.test(t)) return { intent: 'ask_price', date, time, raw: text };
   if (/จองคิว|จอง|นัด/.test(t)) return { intent: 'book_queue', date, time, raw: text };
   if (/เลื่อนนัด|เลื่อนคิว|เปลี่ยนเวลา/.test(t)) return { intent: 'reschedule_booking', date, time, raw: text };
   if (/เช็คคิว|คิวของฉัน|นัดของฉัน/.test(t)) return { intent: 'check_my_booking', date, time, raw: text };
@@ -74,7 +77,7 @@ export function parseIntent(text: string): ParsedIntent {
  * "facebook", "cancel" still wins over "booking" ("cancel my booking").
  * The English buttons on LINE cards send exactly "Check my queue",
  * "Cancel queue", "Book a queue", "Free slots today", "Free slots tomorrow",
- * "Contact staff" and "Book a queue {date} {time}".
+ * "Contact staff", "Prices" and "Book a queue {date} {time}".
  *
  * @param t - Lower-cased, trimmed message text.
  * @returns The intent, or `unknown`.
@@ -84,6 +87,7 @@ function englishIntent(t: string): Intent {
   if (/\bcancel(s|led|ling|lation)?\b/.test(t)) return 'cancel_booking';
   if (/\breschedul(e|ed|ing)\b|\bchange (the |my )?(time|date)\b|\bmove my (queue|booking|appointment)\b/.test(t)) return 'reschedule_booking';
   if (/\bcheck (my )?(queue|booking|appointment)\b|\bmy (queue|bookings?|appointments?|reservations?)\b|\bqueue status\b/.test(t)) return 'check_my_booking';
+  if (/\bprices?\b|\bpricing\b|\bhow much\b|\brates?\b|\bfees?\b|\bcost\b/.test(t)) return 'ask_price';
   if (/\bbook(ing)?\b|\bappointment\b|\breserv(e|ation)\b/.test(t)) return 'book_queue';
   if (/\bshop info(rmation)?\b|\baddress\b|\bopening hours\b|\bopen(ing)? times?\b|\bphone number\b|\blocation\b/.test(t)) return 'ask_shop_info';
   if (/\bcontact\b|\bstaff\b|\badmin\b|\bagent\b|\bhuman\b/.test(t)) return 'contact_staff';

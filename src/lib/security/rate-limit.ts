@@ -49,6 +49,8 @@ export const RATE_LIMITS = {
   receiptResend: { windowSeconds: 600, max: 3 },
   /** Per LINE user of the platform OA — messages the bot answers; over the limit the bot stays silent. */
   platformBot: { windowSeconds: 60, max: 20, noDb: true },
+  /** Per shop + LINE user — price card replies; over the limit the bot stays silent. */
+  priceCard: { windowSeconds: 60, max: 5, noDb: true },
 } as const satisfies Record<string, RateLimit>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

@@ -235,6 +235,9 @@ export const apiStaffDictionary = defineDictionary(
     bank_connect_failed: 'เชื่อมต่อธนาคารไม่สำเร็จ ({code})',
     connect_failed: 'เชื่อมต่อไม่สำเร็จ ({code})',
     weekdays_short: 'อา.,จ.,อ.,พ.,พฤ.,ศ.,ส.',
+    price_card_load_failed: 'โหลดการ์ดราคาไม่สำเร็จ กรุณาลองใหม่',
+    price_card_bad_request: 'บันทึกการตั้งค่าการ์ดราคาไม่สำเร็จ กรุณาลองใหม่',
+    price_card_not_ready: 'ยังบันทึกสวิตช์การ์ดราคาไม่ได้ กรุณาแจ้งผู้ดูแลระบบ (การ์ดยังทำงานตามค่าเริ่มต้น)',
   },
   {
     invalid_payload: 'The data sent is not valid.',
@@ -468,5 +471,8 @@ export const apiStaffDictionary = defineDictionary(
     bank_connect_failed: 'Could not connect to the bank ({code}).',
     connect_failed: 'Could not connect ({code}).',
     weekdays_short: 'Sun,Mon,Tue,Wed,Thu,Fri,Sat',
+    price_card_load_failed: 'The price card could not be loaded. Please try again.',
+    price_card_bad_request: 'The price card setting could not be saved. Please try again.',
+    price_card_not_ready: 'The price card switch cannot be saved yet. Please tell the administrator (the card keeps its default behaviour).',
   },
 );

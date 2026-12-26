@@ -26,6 +26,8 @@ import { looksLikeOwnerLinkMessage, parseOwnerLinkMessage } from '@/lib/line/own
 import { linkOwnerLineFromCode } from '@/lib/line/owner-line-server';
 import { isFallbackReplyEnabled } from '@/lib/line/fallback-reply';
 import { isCheckQueueReplyEnabled, isCheckQueueText } from '@/lib/line/check-queue-reply';
+import { PRICE_CARD_ACTION } from '@/lib/line/price-card';
+import { priceAskStaffText, replyPriceCard } from '@/lib/line/price-card-server';
 import { toBangkokStamp } from '@/lib/line/booking-reminder';
 import type { LineWebhookBody, LineWebhookEvent } from '@/lib/line/types';
 import { env } from '@/lib/utils/env';
@@ -481,6 +483,13 @@ async function handleTextEvent(
     return;
   }
 
+  if (parsed.intent === 'ask_price') {
+    // Card off, or the shop has no price in the system: fall through to the
+    // behaviour before the price card existed (fallback text or silence).
+    const outcome = await replyPriceCard(admin, shop, { userId, replyToken, token, lang: replyLang, bookingUrl: customerLiffUrl(shop, 'booking') });
+    if (outcome === 'sent' || outcome === 'limited') return;
+  }
+
   // Unrecognised text: the shop may prefer to answer by hand in LINE OA Chat.
   // The message is already logged above, so the chat inbox still shows it.
   if (!(await isFallbackReplyEnabled(admin, shop.id))) return;
@@ -663,6 +672,18 @@ async function handlePostbackEvent(
     const bookingId = data.get('booking_id') ?? '';
     if (!UUID_RE.test(bookingId)) return;
     await handleCancelPostback(admin, shop, { userId, replyToken, bookingId, acceptForfeit: data.get('confirm') === '1' }, token);
+    return;
+  }
+
+  // Rich menu button "การ์ดราคา": the shop placed it on purpose, so it answers
+  // with Auto Reply off too. `data` is a constant; no id comes from the client.
+  if (data.get('action') === PRICE_CARD_ACTION) {
+    const lang = eventLang(admin, shop.id, userId, '');
+    const outcome = await replyPriceCard(admin, shop, { userId, replyToken, token, lang, bookingUrl: customerLiffUrl(shop, 'booking') });
+    // A button that stays silent looks broken: say where to ask instead.
+    if (outcome === 'off' || outcome === 'empty' || outcome === 'error') {
+      await replyMessage(token, replyToken, [{ type: 'text', text: priceAskStaffText(await lang()) }]).catch((e) => console.error('[price_card_reply_failed]', e));
+    }
     return;
   }
 

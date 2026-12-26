@@ -122,6 +122,19 @@ export const lineDictionary = defineDictionary(
     late_title: 'ยังไม่ได้ยกเลิกคิว',
     late_note: 'ถ้ายังต้องการยกเลิก กดปุ่มด้านล่างอีกครั้ง',
     late_confirm_display: 'ยืนยันยกเลิกคิว {queue}',
+    // Price card (bot answers "ราคา"; see price-card.ts)
+    price_title: 'ราคา · {shop}',
+    price_every_day: 'ทุกวัน',
+    price_other_times: 'เวลาอื่น',
+    price_from: 'เริ่มต้น {price}',
+    price_per_round: 'ต่อรอบ',
+    price_per_round_min: 'ต่อรอบ ({min} นาที)',
+    price_minutes: '{min} นาที',
+    price_discount_amount: 'จองรอบต่อเนื่อง ลด {v}',
+    price_discount_percent: 'จองรอบต่อเนื่อง ลด {v}%',
+    price_more_detail: 'บางสาขาราคาต่างกัน ดูราคาจริงตอนเลือกเวลา',
+    price_more_detail_list: 'บางสนาม/สาขาราคาต่างกัน ดูราคาจริงตอนเลือกเวลา',
+    price_list_more: 'และอีก {n} รายการ ดูทั้งหมดตอนจองคิว',
   },
   {
     // Shared rows and buttons
@@ -234,5 +247,18 @@ export const lineDictionary = defineDictionary(
     late_title: 'Not cancelled yet',
     late_note: 'If you still want to cancel, tap the button below again.',
     late_confirm_display: 'Confirm cancelling queue {queue}',
+    // Price card (bot answers "price"; see price-card.ts)
+    price_title: 'Prices · {shop}',
+    price_every_day: 'Every day',
+    price_other_times: 'Other times',
+    price_from: 'From {price}',
+    price_per_round: 'per round',
+    price_per_round_min: 'per round ({min} min)',
+    price_minutes: '{min} min',
+    price_discount_amount: 'Back-to-back rounds: {v} off',
+    price_discount_percent: 'Back-to-back rounds: {v}% off',
+    price_more_detail: 'Some branches have other prices. The exact price shows when you pick a time.',
+    price_more_detail_list: 'Some courts or branches have other prices. The exact price shows when you pick a time.',
+    price_list_more: 'and {n} more. See them all when you book.',
   },
 );

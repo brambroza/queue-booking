@@ -1,0 +1,10 @@
+import { createClient } from '@supabase/supabase-js';
+import { loadPriceCardData } from './src/lib/line/price-card-server.ts';
+import { buildPriceCardModel } from './src/lib/line/price-card.ts';
+import { priceCardFlex } from './src/lib/line/messages-price.ts';
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const model = buildPriceCardModel(await loadPriceCardData(db, 'd12b30ac-2ef9-4612-bd35-9a6b35e5852b'));
+console.log(model.layout, model.cards.map((c) => ({ title: c.title, subtitle: c.subtitle, img: c.imageUrl, lines: c.lines.map((l) => `${l.kind}:${l.priceMin}`), dur: c.durationMinutes })));
+const flex = priceCardFlex(model, { shopName: 'vspin', bookingUrl: 'https://liff.line.me/x' });
+console.log(flex.contents.type, flex.contents.contents?.length, JSON.stringify(flex).length, 'bytes');
+console.log(JSON.stringify(flex.contents.contents?.[0]?.body));

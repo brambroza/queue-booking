@@ -10,7 +10,7 @@ import type { RichMenuCaps } from './rich-menu-types';
 type ActionType = RichMenuAction['type'];
 
 /** Tap actions in the order the select shows them; the text is `be.action_<type>`. */
-const ACTION_TYPES: ActionType[] = ['liff_booking', 'liff_member', 'liff_order', 'liff_menu', 'url', 'message'];
+const ACTION_TYPES: ActionType[] = ['liff_booking', 'liff_member', 'price_card', 'liff_order', 'liff_menu', 'url', 'message'];
 
 /** Switch an action to another type, keeping sensible defaults. */
 function actionOfType(type: ActionType, previous: RichMenuAction, label: string): RichMenuAction {
@@ -22,6 +22,8 @@ function actionOfType(type: ActionType, previous: RichMenuAction, label: string)
     case 'liff_order':
       return { type };
     case 'liff_menu':
+      return { type };
+    case 'price_card':
       return { type };
     case 'url':
       return { type, url: previous.type === 'url' ? previous.url : 'https://' };
@@ -125,6 +127,9 @@ export function ButtonEditor({ config, caps, onChange, onUpgrade }: Props) {
                   inputProps={{ maxLength: 300 }}
                   onChange={(e) => onChange(index, { action: { type: 'message', text: e.target.value } })}
                 />
+              ) : null}
+              {button.action.type === 'price_card' ? (
+                <Typography variant="caption" color="text.secondary">{t('be.price_card_help')}</Typography>
               ) : null}
               {isOrder && !caps.fnb_plan_allowed ? (
                 <Stack direction="row" spacing={1} alignItems="center">

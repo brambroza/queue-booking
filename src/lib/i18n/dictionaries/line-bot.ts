@@ -25,6 +25,7 @@ export const lineBotDictionary = defineDictionary(
     when: '{date} เวลา {time}',
     ack_already: 'รับทราบไว้แล้วค่ะ แล้วพบกัน {when} นะคะ',
     ack_done: 'รับทราบแล้ว ขอบคุณค่ะ 🙏 แล้วพบกัน {when} นะคะ',
+    price_ask_staff: 'ร้านยังไม่ได้ลงราคาในระบบค่ะ กรุณาสอบถามเจ้าหน้าที่',
   },
   {
     no_setup: 'This shop has not set up a branch or a service yet.',
@@ -48,5 +49,6 @@ export const lineBotDictionary = defineDictionary(
     when: '{date} at {time}',
     ack_already: 'Already noted. See you on {when}.',
     ack_done: 'Noted, thank you 🙏 See you on {when}.',
+    price_ask_staff: 'This shop has not listed its prices here yet. Please ask the staff.',
   },
 );

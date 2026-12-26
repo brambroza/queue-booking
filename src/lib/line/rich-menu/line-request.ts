@@ -1,5 +1,6 @@
 import { isValidLiffId, normalizeLiffId } from '@/lib/line/liff-id';
 import { buildLiffUri, type LiffTab } from '@/lib/line/liff-url';
+import { PRICE_CARD_POSTBACK } from '@/lib/line/price-card';
 import { LAYOUTS } from './layouts';
 import type { RichMenuConfig } from './schema';
 
@@ -14,7 +15,7 @@ export class RichMenuConfigError extends Error {
 export type LineRichMenuAction =
   | { type: 'uri'; label: string; uri: string }
   | { type: 'message'; label: string; text: string }
-  /** Used by the platform OA menu only; shop menus never build one. */
+  /** Platform OA menu, and the shop button "การ์ดราคา" (`price_card`). */
   | { type: 'postback'; label: string; data: string; displayText?: string };
 
 export type LineRichMenuArea = {
@@ -101,6 +102,9 @@ function toLineAction(label: string, action: RichMenuConfig['buttons'][number]['
       const { liffId } = resolveLiff(ctx, 'member');
       return { type: 'uri', label, uri: buildLiffUri(liffId, ctx.shopKey, 'menu') };
     }
+    case 'price_card':
+      // displayText shows in the chat as if the customer asked; no message event is sent.
+      return { type: 'postback', label, data: PRICE_CARD_POSTBACK, displayText: label };
     case 'url':
       return { type: 'uri', label, uri: action.url };
     case 'message':

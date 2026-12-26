@@ -21,6 +21,8 @@ export const RichMenuActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('liff_order') }),
   /** Opens the e-menu (`tab=menu`): the menu to look at, the order sheet once there is a queue. Same plan rule. */
   z.object({ type: z.literal('liff_menu') }),
+  /** The bot answers with the shop's price card (postback `action=price_card`); every plan. */
+  z.object({ type: z.literal('price_card') }),
   z.object({ type: z.literal('url'), url: z.string().trim().url().startsWith('https://', 'ลิงก์ต้องขึ้นต้นด้วย https://') }),
   z.object({ type: z.literal('message'), text: z.string().trim().min(1).max(300) }),
 ]);

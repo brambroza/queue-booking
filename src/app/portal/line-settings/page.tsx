@@ -5,6 +5,7 @@ import { PageShell } from '@/components/ui/page-shell';
 import { AutomationSettingsCard } from '@/components/automation/automation-settings-card';
 import { CustomerGuideCard } from '@/components/line-settings/customer-guide-card';
 import { OwnerLineCard } from '@/components/line-settings/owner-line-card';
+import { PriceCardSettingsCard } from '@/components/line-settings/price-card-settings-card';
 import { PlatformLineLinksCard } from '@/components/line-settings/platform-line-links-card';
 import { LineQuotaCard } from '@/components/line-settings/line-quota-card';
 import { LiffAutoCard } from '@/components/line-settings/liff-auto-card';
@@ -328,6 +329,8 @@ export default function LineSettingsPage() {
           </ul>
         )}
       </form>
+
+      <PriceCardSettingsCard />
 
       <LineQuotaCard />
 

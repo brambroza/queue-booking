@@ -106,6 +106,15 @@ describe('buildLineAreas', () => {
     expect(areas[1].action).toEqual({ type: 'uri', label: 'สมาชิก', uri: 'https://liff.line.me/1234567890-abcdefgh?shop_key=SHOP-ABC123&tab=account' });
   });
 
+  it('a price card button is a postback with no id, on every plan', () => {
+    const cfg = templateForBusiness('salon');
+    cfg.buttons[1] = { ...cfg.buttons[1], label: 'ราคา', action: { type: 'price_card' } };
+    expect(RichMenuConfigSchema.safeParse(cfg).success).toBe(true);
+    expect(configUsesFnbOrder(cfg)).toBe(false);
+    const areas = buildLineAreas(cfg, ctx);
+    expect(areas[1].action).toEqual({ type: 'postback', label: 'ราคา', data: 'action=price_card', displayText: 'ราคา' });
+  });
+
   it('buildRichMenuRequest carries size + chat bar text', () => {
     const req = buildRichMenuRequest(templateForBusiness('mobile_repair'), ctx, 'QueueBooking – ร้าน');
     expect(req.size).toEqual({ width: 2500, height: 843 });
